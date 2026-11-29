@@ -90,7 +90,8 @@ SCREENS.clients = {
       "<div class=\"caltile\"><div class=\"mbar\"><div class=\"mmid\"><button type=\"button\" class=\"mlabel\" id=\"mlabel\" data-do=\"mlabel\" data-fid=\"mlabel\" aria-live=\"polite\"></button><button type=\"button\" class=\"mcounts\" id=\"mcounts\" data-do=\"mkey\" data-fid=\"mcounts\" aria-expanded=\"false\" aria-controls=\"mkey\"></button></div>" +
       "<div class=\"mpair\"><button type=\"button\" data-do=\"month\" data-by=\"-1\" data-fid=\"prev\" aria-label=\"Previous month\">" + TURN_L + "</button><button type=\"button\" data-do=\"month\" data-by=\"1\" data-fid=\"next\" aria-label=\"Next month\">" + TURN_R + "</button></div></div>" +
       "<div class=\"mkey\" id=\"mkey\" hidden><span><i class=\"dot\" aria-hidden=\"true\"></i>Booked</span><span><i class=\"dot deposit\" aria-hidden=\"true\"></i>Deposit received</span><span><i class=\"dot waiting\" aria-hidden=\"true\"></i>Waiting on deposit</span><span><i class=\"keyq\" aria-hidden=\"true\"></i>Enquiry</span><span><i class=\"dot done\" aria-hidden=\"true\"></i>Done</span><span><i class=\"bang\" aria-hidden=\"true\">!</i>Clash</span></div>" +
-      "<div class=\"calwrap\"><div class=\"grid\" id=\"grid\"></div></div></div></div>" +
+      "<div class=\"calwrap\"><div class=\"grid dows\" aria-hidden=\"true\">" + ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(d => "<div class=\"dow\">" + d + "</div>").join("") + "</div>" +
+      "<div class=\"czoom\"><div class=\"ccube\"><div class=\"cface c0\"><div class=\"grid\" id=\"grid\"></div><i class=\"cshade\"></i></div><div class=\"cface c1\" aria-hidden=\"true\" inert><div class=\"grid\" id=\"gridnext\"></div><i class=\"cshade\"></i></div></div></div></div></div></div>" +
       "<div class=\"list\" id=\"list\"></div></div>";
   },
   fill(first) { drawFilter(); drawCal(); drawList(); if (first) swipeHint(); }
@@ -223,14 +224,23 @@ function calHead(big, small, action, unit) {
 const freeDay = (iso, out) => !out && iso >= todayIso() && !S.items.some(i => i.date === iso);
 function drawCal() {
   if (!$("#grid")) return;
+  if (cube) cubeClear();                         /* drawn again mid-turn (fresh data): the turn stops where the title is */
   if (S.yv != null) { drawYear(); return; }
-  const P = phone(), [y, m] = S.ym, today = todayIso(), first = new Date(Date.UTC(y, m, 1)), lead = (first.getUTCDay() + 6) % 7;
+  calHeadNow(); $("#grid").classList.remove("yv");
+  $("#grid").innerHTML = monthGrid(S.ym[0], S.ym[1]);
+  if (typeof fc !== "undefined" && fc) cardRedrawn();          /* a card is out: its day stays empty */
+  $("#clashes").innerHTML = [...S.clash].filter(e => e[0].slice(0, 7) === ymKey()).sort().map(([iso, its]) => {
+    const q = its.find(i => !i.booking);
+    return "<div class=\"clash wm-card\"><span class=\"bang\" aria-hidden=\"true\">!</span><span class=\"t\"><b>Clash on " + fmt(iso) + ".</b> " + esc(listAnd(its.map(said))) + ", on the same day.</span>" + (q ? "<button class=\"cardbtn wm-card\" type=\"button\" data-do=\"item\" data-item=\"" + q.id + "\" data-fid=\"x-" + iso + "\" aria-haspopup=\"dialog\">Open</button>" : "") + "</div>";
+  }).join("");
+}
+/** One month's days on the calendar, as HTML: what drawCal shows, and the face a turn brings in. */
+function monthGrid(y, m) {
+  const P = phone(), today = todayIso(), first = new Date(Date.UTC(y, m, 1)), lead = (first.getUTCDay() + 6) % 7, key = isoOf(y, m, 1).slice(0, 7);
   const days = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(), cells = Math.ceil((lead + days) / 7) * 7, start = addDays(isoOf(y, m, 1), -lead);
-  calHead(MONTHS[m], String(y), "Show the year", "month"); $("#grid").classList.remove("yv"); $("#mcounts").hidden = false;
   const byDay = new Map();                       /* one pass over the items, instead of one per day cell */
-  S.items.forEach(i => { if (inMonth(i) && match(i)) byDay.set(i.date, (byDay.get(i.date) || []).concat(i)); });
-  drawCounts();
-  let h = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(d => "<div class=\"dow\" aria-hidden=\"true\">" + d + "</div>").join("");
+  S.items.forEach(i => { if (i.date && i.date.slice(0, 7) === key && match(i)) byDay.set(i.date, (byDay.get(i.date) || []).concat(i)); });
+  let h = "";
   for (let c = 0; c < cells; c++) {
     const iso = addDays(start, c), p = dParts(iso), out = p.m !== m;
     const its = (!out && byDay.get(iso)) || [], clash = !out && S.clash.has(iso);
@@ -252,12 +262,12 @@ function drawCal() {
         "<button type=\"button\" class=\"pill " + i.kind + (i.booking && its.filter(o => o.booking).length > 1 ? " multi" : "") + "\" data-do=\"item\" data-item=\"" + i.id + "\" data-fid=\"c-" + i.id + "\" aria-haspopup=\"dialog\" aria-label=\"Open " + esc(i.name) + ", " + word(i) + ", " + fmt(iso) + "\">" + esc(i.short) + "</button>").join("") + "" + "</div>";
     }
   }
-  $("#grid").innerHTML = h;
-  if (typeof fc !== "undefined" && fc) cardRedrawn();          /* a card is out: its day stays empty */
-  $("#clashes").innerHTML = [...S.clash].filter(e => e[0].slice(0, 7) === ymKey()).sort().map(([iso, its]) => {
-    const q = its.find(i => !i.booking);
-    return "<div class=\"clash wm-card\"><span class=\"bang\" aria-hidden=\"true\">!</span><span class=\"t\"><b>Clash on " + fmt(iso) + ".</b> " + esc(listAnd(its.map(said))) + ", on the same day.</span>" + (q ? "<button class=\"cardbtn wm-card\" type=\"button\" data-do=\"item\" data-item=\"" + q.id + "\" data-fid=\"x-" + iso + "\" aria-haspopup=\"dialog\">Open</button>" : "") + "</div>";
-  }).join("");
+  return h;
+}
+/** The title and the counts of what the calendar shows now: a month, or in the year view a year. */
+function calHeadNow() {
+  if (S.yv != null) { calHead(String(S.yv), "", "Back to " + MONTHS[S.ym[1]] + " " + S.ym[0], "year"); $("#mcounts").hidden = true; showKey(false); return; }
+  calHead(MONTHS[S.ym[1]], String(S.ym[0]), "Show the year", "month"); $("#mcounts").hidden = false; drawCounts();
 }
 
 /* ---------- the year view: twelve month tiles (version 22; Aadil's layout 2 since version 23) ----------
@@ -284,11 +294,10 @@ function yearTile(Y, m, today) {
     (income > 0 ? "<span class=\"yinc\" aria-hidden=\"true\">" + esc(money(income)) + "</span>" : "") + "</button>";
 }
 function drawYear() {
-  const Y = S.yv, today = todayIso();
-  calHead(String(Y), "", "Back to " + MONTHS[S.ym[1]] + " " + S.ym[0], "year");
-  $("#mcounts").hidden = true; showKey(false);
-  const g = $("#grid"); g.classList.add("yv"); g.innerHTML = MONTHS.map((x, m) => yearTile(Y, m, today)).join("");
+  calHeadNow();
+  const g = $("#grid"); g.classList.add("yv"); g.innerHTML = yearGrid(S.yv);
 }
+const yearGrid = Y => { const today = todayIso(); return MONTHS.map((x, m) => yearTile(Y, m, today)).join(""); };
 /** One month (or in the year view one year) on: < and >, and a swipe across. */
 function shiftCal(by) {
   if (S.yv != null) S.yv += by;
@@ -297,42 +306,95 @@ function shiftCal(by) {
   keepFocus(() => { drawCal(); if (S.yv == null) drawList(); });
 }
 
-/* ---------- swiping the calendar across: the next month (or year) to the left, the one before to the right (version 22) ----------
-   Only a clearly sideways drag counts (10 px sideways, and more sideways than up or down), so scrolling the page, a tap on a
-   day and the sheets' swipe down all still work. The grid follows the finger; let go past a fifth of its width, or with a
-   flick, and it slides off while the next one springs in; otherwise it springs back. A new touch while it slides takes it
-   where it is. With reduced motion nothing slides: the month just changes. The < and > buttons stay. */
-const SPRING = "cubic-bezier(.3,1.25,.5,1)";
-let calSw = null, calAnim = null, calDragged = -1e9;
-const calWrap = () => $(".caltile .calwrap");
-function calSet(x, msecs, ease) {
-  const g = $("#grid"); if (!g) return;
-  g.style.transition = msecs ? "transform " + msecs + "ms " + (ease || SPRING) : "none";
-  g.style.transform = x ? "translateX(" + x.toFixed(1) + "px)" : "";
+/* ---------- turning the months like a cube (Aadil's "Step back", version 23; a sideways slide in version 22) ----------
+   Only the days turn, as the side of a box: the month showing, and the next one at 90° to it on the outside. As it turns, the
+   box steps back and comes forward again (scale 1 − 0.16 × sin(π × progress)), the face turning away darkens and the one
+   coming in lightens, and the month's name and counts change once it passes halfway. The title and the weekdays stay put.
+   It follows the finger (the grid's width is 110°): let go past 45°, or with a flick, and it finishes; otherwise it springs
+   back. Only a clearly sideways drag counts (10 px, and more sideways than up or down), so the page still scrolls and a tap
+   still opens a day. A new touch while it turns takes it where it is. < and > turn it in 620 ms. The box is as tall as the
+   taller of the two months. The year view turns its years the same way. With Reduce Motion it crossfades instead. */
+let cube = null, cubeSw = null, calDragged = -1e9, cubeEases = null;
+const cubeEase = () => cubeEases || (cubeEases = { eio: cardEase(.65, 0, .35, 1), eo: cardEase(.22, .9, .24, 1) });
+function cubeBox() {
+  const w = $(".caltile .calwrap"); if (!w || !$(".czoom", w)) return null;
+  return { w, zoom: $(".czoom", w), box: $(".ccube", w), f0: $(".c0", w), f1: $(".c1", w), s0: $(".c0 .cshade", w), s1: $(".c1 .cshade", w), next: $("#gridnext") };
 }
-const calAt = () => { const g = $("#grid"), t = g && getComputedStyle(g).transform; return t && t !== "none" ? new DOMMatrix(t).m41 : 0; };
-function calDone() { calAnim = null; calSet(0, 0); const w = calWrap(); if (w) w.classList.remove("sliding"); }
-/**
- * Stops a slide where it is (a new touch caught it): gives back where the grid now is. Nothing is drawn again while the
- * finger is down: the day under it would leave the page, and its touchend would never arrive here. Let go, and it goes to
- * the nearer month.
- */
-function calCatch() {
-  if (!calAnim) return 0;
-  clearTimeout(calAnim.timer);
-  const x = calAt();
-  calAnim = null; calSet(x, 0);
-  return x;
+/** Shows the title and counts of a place on the calendar: { ym: [year, month] } or { yv: year }. */
+function calGoTo(t) { if (t.yv != null) S.yv = t.yv; else S.ym = t.ym.slice(); calHeadNow(); }
+/** Sets up the box for a turn by d (1 = on, −1 = back), the face coming in drawn on its side. */
+function cubeStart(d) {
+  const b = cubeBox(); if (!b) return false;
+  if (cube && cube.past) calGoTo(cube.from);                 /* it was turning the other way, past halfway: its title goes back */
+  const from = cube ? cube.from : S.yv != null ? { yv: S.yv } : { ym: S.ym.slice() };
+  const n = from.ym ? from.ym[0] * 12 + from.ym[1] + d : 0, to = from.yv != null ? { yv: from.yv + d } : { ym: [Math.floor(n / 12), n % 12] };
+  if (cube) cancelAnimationFrame(cube.raf);
+  b.next.className = "grid" + (to.yv != null ? " yv" : "");
+  b.next.innerHTML = to.yv != null ? yearGrid(to.yv) : monthGrid(to.ym[0], to.ym[1]);
+  b.w.classList.add("turning");
+  const W = b.w.clientWidth, h0 = $("#grid").offsetHeight, h1 = b.next.offsetHeight, H = Math.max(h0, h1);
+  b.zoom.style.height = H + "px"; b.s0.style.height = h0 + "px"; b.s1.style.height = h1 + "px";
+  b.w.style.perspective = Math.round(W * 3) + "px"; b.w.style.perspectiveOrigin = "50% " + Math.round(b.zoom.offsetTop + H / 2) + "px";
+  cube = { d, from, to, W, ang: 0, past: false, raf: 0, goal: null, b, fade: reduced() };
+  cubePlace();
+  return true;
+}
+/** Puts the box where cube.ang says (0 to 90°, a little past while a finger pulls it). */
+function cubePlace() {
+  const c = cube, b = c.b, half = c.W / 2, p = Math.min(1.2, c.ang / 90), q = Math.min(1, p);
+  if (c.fade) { b.f0.style.opacity = (1 - q).toFixed(3); b.f1.style.opacity = q.toFixed(3); }
+  else {
+    b.f0.style.transform = "translateZ(" + half + "px)";
+    b.f1.style.transform = "rotateY(" + 90 * c.d + "deg) translateZ(" + half + "px)";
+    b.box.style.transform = "translateZ(" + -half + "px) rotateY(" + (-c.ang * c.d).toFixed(2) + "deg)";
+    b.zoom.style.transform = "scale(" + (1 - .16 * Math.sin(q * Math.PI)).toFixed(4) + ")";
+    b.s0.style.opacity = (q * .55).toFixed(3); b.s1.style.opacity = (Math.max(0, 1 - p) * .55).toFixed(3);
+  }
+  const past = c.ang >= 45;
+  if (past !== c.past) { c.past = past; calGoTo(past ? c.to : c.from); }       /* the name and counts change halfway round */
+}
+function cubeTween(to, msecs, ease, done) {
+  const c = cube; cancelAnimationFrame(c.raf); c.goal = to;
+  const from = c.ang, t0 = performance.now();
+  const step = now => {
+    if (cube !== c) return;
+    const t = Math.min(1, (now - t0) / msecs); c.ang = from + (to - from) * ease(t); cubePlace();
+    if (t < 1) c.raf = requestAnimationFrame(step); else { c.raf = 0; done(); }
+  };
+  c.raf = requestAnimationFrame(step);
+}
+/** Takes the box away: the grid is flat again, the side face empty. */
+function cubeClear() {
+  const c = cube; if (!c) return;
+  cube = null; cancelAnimationFrame(c.raf);
+  const b = c.b; b.w.classList.remove("turning"); b.w.style.perspective = ""; b.w.style.perspectiveOrigin = "";
+  [b.zoom, b.box, b.f0, b.f1].forEach(e => { e.style.transform = ""; e.style.opacity = ""; });
+  b.zoom.style.height = ""; b.next.innerHTML = "";
+}
+/** The turn is done: the calendar is the new month (or year). */
+function cubeFinish() {
+  const to = cube.to; cubeClear();
+  if (to.yv != null) S.yv = to.yv; else S.ym = to.ym.slice();
+  closeHold(true);
+  keepFocus(() => { drawCal(); if (S.yv == null) drawList(); });
+}
+/** < and >: a whole turn, 620 ms, or a quick crossfade with Reduce Motion. A tap while one turns finishes it first. */
+function calTurn(d) {
+  if (cubeSw && cubeSw.on) return;
+  if (cube) { if (cube.goal === 90) cubeFinish(); else cubeClear(); }
+  if (!cubeStart(d)) { shiftCal(d); return; }
+  cubeTween(90, cube.fade ? 200 : 620, cube.fade ? (t => t) : cubeEase().eio, cubeFinish);
 }
 document.addEventListener("touchstart", e => {
-  calSw = null;
+  cubeSw = null;
   const wrap = e.target.closest && e.target.closest(".caltile .calwrap");
-  if (!wrap || e.touches.length !== 1 || dlg.open) return;                    /* a touch elsewhere lets a slide finish */
-  const t = e.touches[0], base = calCatch();
-  calSw = { x: t.clientX, y: t.clientY, base, now: base, last: t.clientX, at: e.timeStamp, v: 0, on: base !== 0, off: false, w: wrap.clientWidth };
+  if (!wrap || e.touches.length !== 1 || dlg.open || (cube && cube.fade)) return;
+  const t = e.touches[0], caught = !!cube;
+  if (caught) { cancelAnimationFrame(cube.raf); cube.raf = 0; cube.goal = null; }      /* a new touch takes a turn where it is */
+  cubeSw = { x: t.clientX, y: t.clientY, dx: 0, a0: caught ? cube.ang : 0, d0: caught ? cube.d : 0, on: caught, off: false, hist: [[t.clientX, e.timeStamp]] };
 }, { passive: true });
 document.addEventListener("touchmove", e => {
-  const d = calSw; if (!d || d.off || e.touches.length !== 1) return;
+  const d = cubeSw; if (!d || d.off || e.touches.length !== 1) return;
   const t = e.touches[0], dx = t.clientX - d.x, dy = t.clientY - d.y;
   if (!d.on) {
     if (Math.abs(dy) >= 10 && Math.abs(dy) >= Math.abs(dx)) { d.off = true; return; }      /* up or down: the page scrolls */
@@ -340,28 +402,35 @@ document.addEventListener("touchmove", e => {
     d.on = true;
   }
   if (e.cancelable) e.preventDefault();
-  const w = calWrap(); if (w) w.classList.add("sliding");
   if ($("#holdm")) closeHold(true);
-  if (e.timeStamp > d.at) d.v = (t.clientX - d.last) / (e.timeStamp - d.at);
-  d.last = t.clientX; d.at = e.timeStamp; d.now = d.base + dx;
-  if (!reduced()) calSet(d.now, 0);
+  d.hist.push([t.clientX, e.timeStamp]); while (d.hist.length > 2 && e.timeStamp - d.hist[0][1] > 100) d.hist.shift();
+  d.dx = dx;
+  if (!reduced()) cubeDrag(d);                                /* with Reduce Motion nothing follows the finger */
 }, { passive: false });
-const calEnd = e => {
-  const d = calSw; calSw = null;
+/** The box follows the finger: the grid's width is 110°. Nothing is drawn again while it's down (the day under the finger
+    stays on the page, or its touchend would never arrive). */
+function cubeDrag(d) {
+  const W = cube ? cube.W : $(".caltile .calwrap").clientWidth, signed = (d.d0 ? d.a0 * d.d0 : 0) - d.dx / W * 110, want = Math.sign(signed);
+  if (want && (!cube || cube.d !== want) && !cubeStart(want)) return;
+  if (!cube) return;
+  cube.goal = null; cube.ang = want ? Math.min(100, Math.abs(signed)) : 0; cubePlace();
+}
+const cubeLetGo = e => {
+  const d = cubeSw; cubeSw = null;
   if (!d || !d.on) return;
   calDragged = performance.now();
-  const v = e.timeStamp - d.at > 100 ? 0 : d.v, x = d.now, cut = d.base ? d.w / 2 : d.w / 5;      /* caught while sliding: it goes to the nearer month */
-  const by = v < -0.4 ? 1 : v > 0.4 ? -1 : x < -cut ? 1 : x > cut ? -1 : 0;
-  if (reduced()) { calDone(); if (by) shiftCal(by); return; }
-  if (!by) { calSet(0, 380); calAnim = { phase: "in", timer: setTimeout(calDone, 400) }; return; }      /* not far enough: it springs back */
-  const W = d.w + 16;
-  calSet(-by * W, 170, "cubic-bezier(.4,0,1,1)");
-  calAnim = { phase: "out", by, w: W, timer: setTimeout(() => {
-    shiftCal(by); calSet(by * W, 0); void $("#grid").offsetWidth; calSet(0, 420);
-    calAnim = { phase: "in", timer: setTimeout(calDone, 440) };
-  }, 175) };
+  const a = d.hist[0], z = d.hist[d.hist.length - 1], v = e.timeStamp - z[1] > 100 ? 0 : (z[0] - a[0]) / Math.max(1, z[1] - a[1]);
+  if (reduced()) {                                             /* let go far enough, or a flick: it crossfades to the next */
+    const signed = -d.dx / $(".caltile .calwrap").clientWidth * 110, by = Math.abs(v) > .45 ? -Math.sign(v) : Math.abs(signed) > 45 ? Math.sign(signed) : 0;
+    if (by) calTurn(by);
+    return;
+  }
+  if (!cube) return;
+  const flick = Math.abs(v) > .45 && -Math.sign(v) === cube.d;
+  if (cube.ang > 45 || flick) cubeTween(90, Math.max(180, Math.min(620, (90 - cube.ang) / 90 * 620 * (Math.abs(v) > .6 ? .6 : 1))), cubeEase().eo, cubeFinish);
+  else cubeTween(0, 300, cubeEase().eo, cubeClear);              /* not far enough: it springs back */
 };
-document.addEventListener("touchend", calEnd); document.addEventListener("touchcancel", calEnd);
+document.addEventListener("touchend", cubeLetGo); document.addEventListener("touchcancel", cubeLetGo);
 /* the tap that ends a swipe opens no day */
 document.addEventListener("click", e => { if (performance.now() - calDragged < 400 && e.target.closest && e.target.closest("#grid")) { e.preventDefault(); e.stopPropagation(); } }, true);
 
@@ -516,7 +585,7 @@ Object.assign(TAPS, {
   "filter-reset": () => { Object.keys(S.f).forEach(k => S.f[k] = true); filterChanged(); },
   "acc": el => { S.acc = S.acc === el.dataset.acc ? "" : el.dataset.acc; SHEETS.filter.sync(); },
   "tick": el => { S.f[el.dataset.tick] = !S.f[el.dataset.tick]; filterChanged(); },
-  "month": el => shiftCal(+el.dataset.by),
+  "month": el => calTurn(+el.dataset.by),
   "mlabel": () => { S.yv = S.yv == null ? S.ym[0] : null; keepFocus(() => drawCal()); },                    /* the month view and the year view */
   "ymonth": el => { S.ym = [S.yv, +el.dataset.m]; S.yv = null; drawCal(); drawList(); focusForKeys($("#mlabel")); },
   "mkey": () => { const key = $("#mkey"); if (key) showKey(key.hidden); },

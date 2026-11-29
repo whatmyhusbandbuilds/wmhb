@@ -1169,7 +1169,6 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 @media (min-width:1000px){.grid.yv{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.ymt{min-height:112px;padding:12px 14px}.ymn{font-size:18px}}
 /* a month swiped across: the page still scrolls up and down; sideways is the calendar's (the grid is clipped while it slides) */
 .caltile .calwrap{touch-action:pan-y}
-.calwrap.sliding{overflow:hidden;overflow:clip}
 @media (prefers-reduced-motion:reduce){.mchev{transition:none}}
 /* the Deposit received tile (Aadil's A): it stays dark and yellow fills it from the bottom, a third once the deposit is in,
    then up to the total; two small white notches at a third mark the deposit; the fill has a light line along its top. The
@@ -1281,3 +1280,14 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 .ysq .ys-booked{background:#2B7B4F}
 .ysq .ys-done{background:#63666C}
 .yinc{margin-top:auto;font:800 21px/1 var(--font);letter-spacing:-.03em}
+/* the months turn like a cube (Aadil's "Step back"): the weekdays stay put; while it turns, the grid is the front face of a
+   box and the month coming in its side face, each with a shade that darkens it as it turns away */
+.dows{margin-bottom:5px}
+.caltile.yv .dows{display:none}
+.czoom,.ccube,.cface{position:relative}
+.c1,.cshade{display:none}
+.calwrap.turning .czoom,.calwrap.turning .ccube{transform-style:preserve-3d;-webkit-transform-style:preserve-3d}
+.calwrap.turning .ccube{height:100%}
+.calwrap.turning .cface{position:absolute;left:0;top:0;width:100%;height:100%;-webkit-backface-visibility:hidden;backface-visibility:hidden}
+.calwrap.turning .c1{display:block}
+.calwrap.turning .cshade{display:block;position:absolute;left:0;top:0;width:100%;border-radius:6px;background:#000;opacity:0;pointer-events:none}
