@@ -87,7 +87,8 @@ SCREENS.clients = {
     return "<div class=\"fbar ph\" data-screen=\"clients\"><button class=\"cardbtn wm-card\" type=\"button\" id=\"fopen\" data-do=\"filter-open\" data-fid=\"fopen\" aria-haspopup=\"dialog\"><svg aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\"><path d=\"M4 6h16M7 12h10M10 18h4\"/></svg>Filters<span class=\"ontag\" id=\"fon\" hidden>On</span></button><p class=\"fsum\" id=\"fsum\"></p></div>" +
       "<div class=\"cols\"><div class=\"panel wm-card lp\" id=\"panel\" aria-label=\"Filter the calendar\"></div>" +
       "<div class=\"cal\"><div id=\"clashes\"></div>" +
-      "<div class=\"caltile\"><div class=\"mbar\"><button type=\"button\" data-do=\"month\" data-by=\"-1\" data-fid=\"prev\" aria-label=\"Previous month\">&lt;</button><div class=\"mmid\"><button type=\"button\" class=\"mlabel\" id=\"mlabel\" data-do=\"mlabel\" data-fid=\"mlabel\" aria-live=\"polite\"></button><button type=\"button\" class=\"mcounts\" id=\"mcounts\" data-do=\"mkey\" data-fid=\"mcounts\" aria-expanded=\"false\" aria-controls=\"mkey\"></button></div><button type=\"button\" data-do=\"month\" data-by=\"1\" data-fid=\"next\" aria-label=\"Next month\">&gt;</button></div>" +
+      "<div class=\"caltile\"><div class=\"mbar\"><div class=\"mmid\"><button type=\"button\" class=\"mlabel\" id=\"mlabel\" data-do=\"mlabel\" data-fid=\"mlabel\" aria-live=\"polite\"></button><button type=\"button\" class=\"mcounts\" id=\"mcounts\" data-do=\"mkey\" data-fid=\"mcounts\" aria-expanded=\"false\" aria-controls=\"mkey\"></button></div>" +
+      "<div class=\"mpair\"><button type=\"button\" data-do=\"month\" data-by=\"-1\" data-fid=\"prev\" aria-label=\"Previous month\">" + TURN_L + "</button><button type=\"button\" data-do=\"month\" data-by=\"1\" data-fid=\"next\" aria-label=\"Next month\">" + TURN_R + "</button></div></div>" +
       "<div class=\"mkey\" id=\"mkey\" hidden><span><i class=\"dot\" aria-hidden=\"true\"></i>Booked</span><span><i class=\"dot deposit\" aria-hidden=\"true\"></i>Deposit received</span><span><i class=\"dot waiting\" aria-hidden=\"true\"></i>Waiting on deposit</span><span><i class=\"keyq\" aria-hidden=\"true\"></i>Enquiry</span><span><i class=\"dot done\" aria-hidden=\"true\"></i>Done</span><span><i class=\"bang\" aria-hidden=\"true\">!</i>Clash</span></div>" +
       "<div class=\"calwrap\"><div class=\"grid\" id=\"grid\"></div></div></div></div>" +
       "<div class=\"list\" id=\"list\"></div></div>";
@@ -195,9 +196,25 @@ function tileDeco(its, bk, clash) {
   return h;
 }
 /* the month's name (or the year's) is a button: it switches between the month and the year view (version 22) */
-const CHEV = "<svg class=\"mchev\" aria-hidden=\"true\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\"><path d=\"M6 9l6 6 6-6\"/></svg>";
-function calHead(words, action, unit) {
-  const lab = $("#mlabel"); lab.innerHTML = "<span class=\"mlt\">" + esc(words) + "</span>" + CHEV; lab.setAttribute("aria-label", words + ". " + action);
+/* the calendar's title (Aadil's layout A, version 23): the month large on the left with its year lighter beside it and a small
+   chevron (turned up in the year view), the month's counts under it, and one metal button on the right split into ‹ and › */
+const CHEV = "<svg class=\"mchev\" aria-hidden=\"true\" width=\"13\" height=\"13\" viewBox=\"0 0 24 24\"><path d=\"M6 9l6 6 6-6\"/></svg>";
+const turnIcon = d => "<svg class=\"mtch\" aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\"><path d=\"" + d + "\"/></svg>";
+const TURN_L = turnIcon("M15 5l-7 7 7 7"), TURN_R = turnIcon("M9 5l7 7-7 7");
+/** A long month on a narrow phone ("September 2026" at 340 or 375 px) would run under the ‹ › button: the title gets just
+    small enough to fit, 30 px otherwise. */
+function fitTitle() {
+  const lab = $("#mlabel"), bar = lab && lab.closest(".mbar"), pair = bar && $(".mpair", bar); if (!pair) return;
+  lab.style.fontSize = "";
+  const room = bar.clientWidth - pair.offsetWidth - 10 + 6, w = lab.offsetWidth;
+  if (w > room) lab.style.fontSize = Math.max(20, Math.floor(30 * room / w)) + "px";
+}
+addEventListener("resize", () => { if ($("#mlabel")) fitTitle(); });
+/** big = "December" (or the year in the year view), small = its year beside it, lighter (none in the year view). */
+function calHead(big, small, action, unit) {
+  const words = big + (small ? " " + small : ""), lab = $("#mlabel");
+  lab.innerHTML = "<span class=\"mlt\">" + esc(big) + (small ? "<i class=\"mly\">" + esc(small) + "</i>" : "") + "</span>" + CHEV; lab.setAttribute("aria-label", words + ". " + action);
+  fitTitle();
   $$(".mbar [data-do=month]").forEach(b => b.setAttribute("aria-label", (+b.dataset.by < 0 ? "Previous " : "Next ") + unit));
   $(".caltile").classList.toggle("yv", unit === "year");
 }
@@ -209,7 +226,7 @@ function drawCal() {
   if (S.yv != null) { drawYear(); return; }
   const P = phone(), [y, m] = S.ym, today = todayIso(), first = new Date(Date.UTC(y, m, 1)), lead = (first.getUTCDay() + 6) % 7;
   const days = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(), cells = Math.ceil((lead + days) / 7) * 7, start = addDays(isoOf(y, m, 1), -lead);
-  calHead(MONTHS[m] + " " + y, "Show the year", "month"); $("#grid").classList.remove("yv"); $("#mcounts").hidden = false;
+  calHead(MONTHS[m], String(y), "Show the year", "month"); $("#grid").classList.remove("yv"); $("#mcounts").hidden = false;
   const byDay = new Map();                       /* one pass over the items, instead of one per day cell */
   S.items.forEach(i => { if (inMonth(i) && match(i)) byDay.set(i.date, (byDay.get(i.date) || []).concat(i)); });
   drawCounts();
@@ -243,23 +260,32 @@ function drawCal() {
   }).join("");
 }
 
-/* ---------- the year view: twelve month tiles (version 22; just income since version 23) ----------
-   Tapping the month's name shows its year. Each month shows only its name and the income that came in during it: the hire
-   money on the tracker's Payments tab dated in that month, not removed. Bonds are left out, and so is anything still owed or
-   expected, and no costs are taken off. It counts by the day the money came in, like a bank statement (a deposit paid on
-   4 Nov for a December event counts in November), and this month shows its income so far. A month with none is dim.
+/* ---------- the year view: twelve month tiles (version 22; Aadil's layout 2 since version 23) ----------
+   Tapping the month's name shows its year. Each month shows its short name, its counts in small squares of their status
+   colours, and its income large at the bottom. A month that is over shows only how many events were done; this month and
+   the months ahead show enquiries, waiting on deposit, deposit in, booked and done, where there are any. Income is the hire
+   money on the tracker's Payments tab dated in that month, not removed: no bonds, nothing still owed or expected, no costs
+   taken off. It counts by the day the money came in, like a bank statement (a deposit paid on 4 Nov for a December event
+   counts in November), so this month shows its income so far and months ahead have none yet. A month with nothing is dim.
    Tapping a month opens it; tapping the year goes back to the month that was showing. < and > change the year. */
 /** The hire money that came in during one month ("2026-11"). */
 const incomeIn = key => sum(kept(S.data.payments).filter(p => p.what === "Hire" && txt(p.date).slice(0, 7) === key));
+/** The year tile's squares, in Aadil's order: [kind, one, many]. */
+const YEAR_SQ = [["enquiry", "enquiry", "enquiries"], ["waiting", "waiting on deposit", "waiting on deposit"], ["deposit", "deposit in", "deposit in"], ["booked", "booked", "booked"], ["done", "done", "done"]];
 function yearTile(Y, m, today) {
-  const key = isoOf(Y, m, 1).slice(0, 7), income = incomeIn(key);
-  return "<button type=\"button\" class=\"ymt" + (income > 0 ? "" : " dim") + (key === today.slice(0, 7) ? " now" : "") + "\" data-do=\"ymonth\" data-m=\"" + m + "\" data-fid=\"ym-" + m + "\" aria-label=\"" +
-    esc(MONTHS[m] + " " + Y + ": " + (income > 0 ? money(income) + " income" : "no income") + ". Open " + MONTHS[m]) + "\">" +
-    "<span class=\"ymn\">" + MONTHS[m].slice(0, 3) + "</span>" + (income > 0 ? "<span class=\"ymw\" aria-hidden=\"true\"><span>" + esc(money(income)) + "</span></span>" : "") + "</button>";
+  const key = isoOf(Y, m, 1).slice(0, 7), income = incomeIn(key), over = key < today.slice(0, 7);
+  const on = S.items.filter(i => i.date && i.date.slice(0, 7) === key && match(i));
+  const sq = YEAR_SQ.filter(k => !over || k[0] === "done").map(k => [k, on.filter(i => i.kind === k[0]).length]).filter(x => x[1] > 0);
+  const said = sq.map(x => x[1] + " " + (x[1] === 1 ? x[0][1] : x[0][2])).concat(income > 0 ? [money(income) + " income"] : []);
+  return "<button type=\"button\" class=\"ymt" + (sq.length || income > 0 ? "" : " dim") + (key === today.slice(0, 7) ? " now" : "") + "\" data-do=\"ymonth\" data-m=\"" + m + "\" data-fid=\"ym-" + m + "\" aria-label=\"" +
+    esc(MONTHS[m] + " " + Y + ": " + (said.length ? said.join(", ") : "nothing") + ". Open " + MONTHS[m]) + "\">" +
+    "<span class=\"ymn\">" + MONTHS[m].slice(0, 3) + "</span>" +
+    (sq.length ? "<span class=\"ysq\" aria-hidden=\"true\">" + sq.map(x => "<b class=\"ys-" + x[0][0] + "\">" + x[1] + "</b>").join("") + "</span>" : "") +
+    (income > 0 ? "<span class=\"yinc\" aria-hidden=\"true\">" + esc(money(income)) + "</span>" : "") + "</button>";
 }
 function drawYear() {
   const Y = S.yv, today = todayIso();
-  calHead(String(Y), "Back to " + MONTHS[S.ym[1]] + " " + S.ym[0], "year");
+  calHead(String(Y), "", "Back to " + MONTHS[S.ym[1]] + " " + S.ym[0], "year");
   $("#mcounts").hidden = true; showKey(false);
   const g = $("#grid"); g.classList.add("yv"); g.innerHTML = MONTHS.map((x, m) => yearTile(Y, m, today)).join("");
 }
