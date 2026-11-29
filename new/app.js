@@ -68,9 +68,11 @@ function readTerms(data) {
   if (hr >= 0) {
     const head = g[hr].map(txt), find = (re, spare) => { const i = head.findIndex((h, c) => c > 1 && re.test(h)); return i >= 0 ? i : spare; };
     const forCol = find(/^for$/i, 2), bondCol = find(/bond/i, 5), dueCol = find(/due/i, 14), depositCol = find(/deposit/i, 15), weeks = /week/i.test(head[dueCol] || "");
+    const noPowerCol = find(/no power point/i, -1);          /* one of the included ticks (H to N): "No power point needed" (version 22) */
+    const included = v => !!v && !/^(no|false|0|-|–|—|n\/a|✗|✘)$/i.test(v);        /* a tick, a Yes or a TRUE; not an empty cell, a No or a FALSE */
     for (let r = hr + 1; r < g.length && cell(r, 1); r++) {
       const due = firstNumber(cell(r, dueCol));
-      T.packages[cell(r, 1)] = { for: cell(r, forCol), bond: /^yes$/i.test(cell(r, bondCol)), dueDays: due == null ? null : due * (weeks ? 7 : 1), deposit: cell(r, depositCol) };
+      T.packages[cell(r, 1)] = { for: cell(r, forCol), bond: /^yes$/i.test(cell(r, bondCol)), dueDays: due == null ? null : due * (weeks ? 7 : 1), deposit: cell(r, depositCol), noPower: noPowerCol >= 0 && included(cell(r, noPowerCol)) };
     }
   }
   /* a term is in its usual row unless that row is labelled as something else; then it is looked for by its label */
@@ -340,8 +342,23 @@ function refresh() {
 }
 function keepFocus(fn) {
   const a = document.activeElement, id = a && a.dataset && a.dataset.fid; fn();
-  if (id) { const el = document.querySelector("[data-fid=\"" + id + "\"]"); if (el) el.focus(); }
+  if (id) { const el = document.querySelector("[data-fid=\"" + id + "\"]"); if (el) focusQuietly(el); }      /* never scrolls: a plain focus() scrolled a swiped row's box sideways in WebKit (version 22) */
 }
+/* How the last thing was done: by a key, or by a touch or a click. Focus is moved for someone using keys; after a touch or
+   a click it stays where it is, since Safari draws its focus ring on whatever a script focuses (the white box round Board,
+   version 22). */
+let keyed = false;
+document.addEventListener("keydown", e => { if (!e.metaKey && !e.ctrlKey && !e.altKey) keyed = true; }, true);
+["pointerdown", "touchstart", "mousedown"].forEach(t => document.addEventListener(t, () => { keyed = false; }, { capture: true, passive: true }));
+/** Moves focus to el only for someone using keys. */
+function focusForKeys(el) { if (el && keyed) el.focus({ preventScroll: true }); }
+/** Moves focus to el (so a screen reader follows), without a ring after a touch or a click; a key shows it again. Never scrolls. */
+function focusQuietly(el) {
+  if (!el) return;
+  if (!keyed) { el.classList.add("qf"); el.addEventListener("blur", () => el.classList.remove("qf"), { once: true }); }
+  el.focus({ preventScroll: true });
+}
+document.addEventListener("keydown", () => { const a = document.activeElement; if (a && a.classList && a.classList.contains("qf")) a.classList.remove("qf"); }, true);
 function troubleHtml() {
   const lines = S.trouble ? [S.trouble] : (S.data && S.data.problems || []).slice(0, 4);
   if (!lines.length) return "";
@@ -375,6 +392,7 @@ function hide() { if (dlg.open) { closing = true; dlg.close(); unlockPage(); } }
 dlg.addEventListener("close", () => {
   const kind = sheetKind, sheet = SHEETS[kind], lost = !closing && !!(sheet && sheet.dirty && sheet.dirty() && sheet.reopen);
   closing = false; discarding = false; sheetReturn = null; sheetKind = ""; dlg.innerHTML = ""; dlg.removeAttribute("style"); unlockPage();
+  if (typeof closeSwiped === "function") closeSwiped();                /* a row swiped open closes with any sheet (version 22) */
   if (lost) { sheet.reopen(); askDiscard(); return; }          /* closed by the browser while it held changes: back, asking first */
   if (heldToast) { const m = heldToast; heldToast = ""; toast(m); }
 });
@@ -396,12 +414,12 @@ const sheetFoot = (main, said, wrong) => "<div class=\"sfoot\" id=\"sfoot\"><p c
 function askDiscard() {
   const foot = $("#sfoot", dlg); if (!foot) { hide(); return; }
   discarding = true; foot.classList.add("asking");
-  const keep = $("[data-do=keep-editing]", foot); if (keep && !foot.contains(document.activeElement)) keep.focus({ preventScroll: true });
+  const keep = $("[data-do=keep-editing]", foot); if (keep && !foot.contains(document.activeElement)) focusQuietly(keep);
 }
 function keepEditing() {
   discarding = false; const foot = $("#sfoot", dlg); if (!foot) return;
   foot.classList.remove("asking");
-  const main = $(".sfmain button", foot); if (main) main.focus({ preventScroll: true });
+  const main = $(".sfmain button", foot); if (main) focusQuietly(main);
 }
 /* Escape, and the back gesture on Android: the sheet asks first if it holds changes */
 dlg.addEventListener("cancel", e => { if (isDirty()) { e.preventDefault(); askDiscard(); } else if (sheetReturn) { e.preventDefault(); backOrHide(); } });

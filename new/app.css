@@ -85,6 +85,7 @@ button,input,select,textarea{font-family:var(--font)}
 button{color:var(--text);cursor:pointer;-webkit-tap-highlight-color:transparent}
 h1,h2,h3,p{margin:0}
 :focus-visible{outline:3px solid var(--text);outline-offset:2px}
+.qf:focus-visible{outline:none}            /* focus a script moved after a touch or a click: no ring (app.js focusQuietly, version 22) */
 [hidden]{display:none!important}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media (max-width:999px){.lp{display:none!important}}
@@ -892,15 +893,17 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 .dayrow{width:100%;min-height:56px;border:0;border-bottom:1.5px solid var(--line);background:transparent;color:var(--text);font-family:var(--font);text-align:left}
 .dayrow .dgo{flex-shrink:0;font-size:14px;font-weight:800;text-decoration:underline;text-underline-offset:3px}
 
-/* the Clients list on a phone: swiping a booking's row left brings four round buttons in from the right, Board, Screen,
-   Details and Cancel (look B; version 21), over the end of the row. The row moves only --shift (its date column and gap),
-   so the client's name stays in sight at the left. --sw = the buttons' panel: four 44 px circles, 12 px gaps and a margin
-   each side; on a narrow phone 40 px circles with 8 px gaps. */
-.srow{position:relative;overflow:hidden;--sw:236px;--shift:70px}
+/* the Clients list on a phone: swiping a booking's row left brings five round buttons in from the right, Board, Screen,
+   Money, Details and Cancel (look B; version 22), over the end of the row. The row moves only --shift (its date column and
+   gap), so the client's name stays in sight at the left. --sw = the buttons' panel: five 40 px circles (44 px left too little
+   of the name), 10 px gaps and a margin each side; on a narrow phone 36 px circles with 6 px gaps. The box clips and never
+   scrolls (overflow:clip, with hidden for an older Safari, and app.js puts any scroll back): a focus() on a hidden button
+   used to scroll it sideways in WebKit. */
+.srow{position:relative;overflow:hidden;overflow:clip;--sw:264px;--shift:70px}
 .srow .row{position:relative;z-index:1;background:#0E0E0F;transition:transform 300ms cubic-bezier(.32,.72,0,1)}
 .srow.drag .row,.srow.drag .sacts{transition:none}
 .srow.open .row{transform:translateX(calc(var(--shift) * -1))}
-.sacts{position:absolute;z-index:2;top:0;right:0;bottom:1.5px;width:var(--sw);display:flex;align-items:center;justify-content:center;gap:12px;background:#0E0E0F;transform:translateX(100%);transition:transform 300ms cubic-bezier(.32,.72,0,1)}
+.sacts{position:absolute;z-index:2;top:0;right:0;bottom:1.5px;width:var(--sw);display:flex;align-items:center;justify-content:center;gap:10px;background:#0E0E0F;transform:translateX(100%);transition:transform 300ms cubic-bezier(.32,.72,0,1)}
 .srow.open .sacts{transform:none}
 .srow.open .sacts,.srow.drag .sacts,.srow.hint .sacts{box-shadow:-10px 0 18px rgba(0,0,0,.55)}
 .qbtn{display:flex;flex-direction:column;align-items:center;gap:5px;padding:0;border:0;background:transparent;color:var(--mute);font-family:var(--font)}
@@ -910,7 +913,9 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 .qc.red{color:#E8867A}
 .qc svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .ql{font-size:11px;font-weight:800;line-height:1;color:var(--mute)}
-@media (max-width:359px){.srow{--sw:204px}.sacts{gap:8px}.qc{width:40px;height:40px}}
+.sacts .qbtn{min-width:40px}
+.sacts .qc{width:40px;height:40px}
+@media (max-width:359px){.srow{--sw:228px}.sacts{gap:6px}.sacts .qbtn{min-width:36px}.sacts .qc{width:36px;height:36px}}
 .srow.hint .row{animation:swHint 1.6s cubic-bezier(.32,.72,0,1) both}
 .srow.hint .sacts{animation:swHintActs 1.6s cubic-bezier(.32,.72,0,1) both}
 @keyframes swHint{0%{transform:none}30%,62%{transform:translateX(calc(var(--shift) * -1))}100%{transform:none}}
@@ -922,7 +927,7 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 }
 @keyframes swHintStep{0%{transform:none}10%{transform:translateX(calc(var(--shift) * -1))}75%{transform:none}}
 @keyframes swHintActsStep{0%{transform:translateX(100%)}10%{transform:none}75%{transform:translateX(100%)}}
-/* a laptop has no swipe: the same three buttons show at the end of a booking's row while the pointer is on it (or a key is) */
+/* a laptop has no swipe: the same five buttons show at the end of a booking's row while the pointer is on it (or a key is) */
 .lrow{position:relative}
 .lacts{position:absolute;top:50%;right:0;display:flex;gap:14px;padding:4px 0 4px 28px;transform:translateY(-50%);background:linear-gradient(90deg,rgba(14,14,15,0),#0E0E0F 28px);opacity:0;pointer-events:none;transition:opacity 160ms ease}
 .lrow:hover .lacts,.lrow:focus-within .lacts{opacity:1;pointer-events:auto}
@@ -1135,3 +1140,61 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 .holdc{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border:0;border-radius:12px;color:#FAFAF7;font:800 15px var(--font);text-align:left;text-shadow:0 -1px 0 rgba(0,0,0,.6);background:linear-gradient(180deg,#848890 0%,#62666D 36%,#51555B 62%,#45494F 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),inset 0 -1px 0 rgba(0,0,0,.7),0 2px 0 #050505}
 @keyframes holdIn{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.holdm{animation:none}}
+
+/* ======================================================================
+   Version 22 (Aadil, 29 Nov 2026): the client sheet's rows, a day's menu by a tap, the year view, a month swiped across
+   ====================================================================== */
+/* the client sheet: a label and what it says, one row each; a dash when the tracker has nothing there yet */
+.kvs{display:flex;flex-direction:column}
+.kv{display:flex;align-items:baseline;gap:12px;padding:9px 0;border-bottom:1.5px solid var(--line)}
+.kv .k{flex:0 0 40%;max-width:160px;font-size:14px;font-weight:700;color:var(--mute)}
+.kv .v{flex:1;min-width:0;font-size:15px;line-height:1.35;color:var(--text);white-space:pre-line;overflow-wrap:anywhere}
+.kv .v.nil{color:var(--mute)}
+/* "Which client?" on a day with a booking and an enquiry: the enquiry with the dashed ring of the month's counts */
+.holdc .keyq{display:inline-block;flex-shrink:0;width:12px;height:12px;border-radius:50%;border:1.5px dashed var(--text)}
+/* the month's name is a button: a tap switches to the year view and back (its chevron turns over) */
+.mbar .mlabel{width:auto;height:auto;min-height:40px;display:inline-flex;align-items:center;gap:6px;padding:0 8px;border:0;border-radius:10px;background:none;box-shadow:none;color:var(--text);font:900 22px/1.1 var(--font);letter-spacing:-.03em}
+.mbar .mlabel:active{box-shadow:none;background:rgba(255,255,255,.07)}
+.mchev{flex-shrink:0;fill:none;stroke:#DEE1E4;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;transition:transform 200ms ease}
+.caltile.yv .mchev{transform:rotate(180deg)}
+/* the year view: twelve month tiles in the calendar's chrome (look L); this month has the silver ring; a month with nothing is dim */
+.grid.yv{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ymt{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0;min-height:92px;padding:9px 10px;border:0;border-radius:10px;color:#FAFAF7;font-family:var(--font);text-align:left;text-shadow:0 -1px 0 rgba(0,0,0,.55);
+  background:linear-gradient(180deg,#4B4E54,#2E3034);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -1px 0 rgba(0,0,0,.6),0 1px 2px rgba(0,0,0,.8)}
+.ymt.now{box-shadow:inset 0 0 0 2px #E9ECEF,inset 0 1px 0 rgba(255,255,255,.35),0 1px 2px rgba(0,0,0,.8)}
+.ymt.dim{background:#18191B;box-shadow:inset 0 1px 2px rgba(0,0,0,.8)}
+.ymt.dim .ymn{color:#80838A}
+.ymt.dim.now{box-shadow:inset 0 0 0 2px #E9ECEF,inset 0 1px 2px rgba(0,0,0,.8)}
+.ymn{font-size:16px;font-weight:900;letter-spacing:-.02em}
+.ymd{display:flex;flex-wrap:wrap;gap:4px 8px;font:700 12px/1 var(--font);color:#DEE1E4}
+.ymd .mc{display:inline-flex;align-items:center;gap:3px}
+.ymd .dot{width:8px;height:8px;border:0}
+.ymd .keyq{display:inline-block;flex-shrink:0;width:9px;height:9px;border-radius:50%;border:1.5px dashed var(--text)}
+.ymw{display:flex;flex-direction:column;gap:3px;font:700 12px/1.2 var(--font);color:#DEE1E4}
+@media (min-width:1000px){.grid.yv{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.ymt{min-height:112px;padding:12px 14px}.ymn{font-size:18px}.ymd,.ymw{font-size:13px}}
+/* a month swiped across: the page still scrolls up and down; sideways is the calendar's (the grid is clipped while it slides) */
+.caltile .calwrap{touch-action:pan-y}
+.calwrap.sliding{overflow:hidden;overflow:clip}
+@media (prefers-reduced-motion:reduce){.mchev{transition:none}}
+/* the Deposit received tile (Aadil's A): it stays dark and yellow fills it from the bottom, a third once the deposit is in,
+   then up to the total; two small white notches at a third mark the deposit; the fill has a light line along its top. The
+   day and the name stay white with a soft shadow, so they read over the dark and the yellow (his choice). */
+.pc.st-deposit,.lc.st-deposit{overflow:hidden;border:0;background:linear-gradient(180deg,#4B4E54,#2E3034);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -1px 0 rgba(0,0,0,.6),0 1px 2px rgba(0,0,0,.8)}
+.dfill{position:absolute;z-index:0;left:0;right:0;bottom:0;background:var(--st-glint),linear-gradient(180deg,#FFD978,#F6A623 55%,#E8900F);box-shadow:inset 0 1px 0 rgba(255,255,255,.7);pointer-events:none}
+.dnotch{position:absolute;z-index:1;bottom:calc(33.333% - 1px);width:7px;height:2px;background:rgba(255,255,255,.75);pointer-events:none}
+.dnotch.l{left:0;border-radius:0 2px 2px 0}
+.dnotch.r{right:0;border-radius:2px 0 0 2px}
+.pc.st-deposit .pcb,.lc.st-deposit{color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.75)}
+.pc.st-deposit .pcb{position:relative;z-index:2}
+.pc.st-deposit .bang,.lc.st-deposit .ctag{z-index:3}
+.lc.st-deposit .dn,.lc.st-deposit .pill{position:relative;z-index:2}
+.lc.st-deposit .pill.enquiry{color:#fff}
+.pc.today.st-deposit::after,.lc.today.st-deposit::after{content:"";position:absolute;inset:0;z-index:3;border-radius:inherit;box-shadow:inset 0 0 0 2px #E9ECEF;pointer-events:none}
+/* a Booked tile (Aadil's B): a small white shield in the top corner, with a tick once the bond is held, an outline while it is
+   still to pay; none when the package takes no bond. On a phone's clash day it moves to the left of the "!" */
+.bshield{position:absolute;z-index:3;top:4px;right:4px;line-height:0;pointer-events:none;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}
+.bshield:not(.on){opacity:.9}
+.pc .bshield{top:2px;right:2px}                                   /* a phone tile is narrow: smaller, in the very corner, above the day number */
+.pc .bshield svg{width:11px;height:13px}
+.pc .bshield.l{right:auto;left:2px}
+@media (min-width:1000px){.lc .bshield{top:7px;right:8px}.lc .bshield.l{right:58px}}
