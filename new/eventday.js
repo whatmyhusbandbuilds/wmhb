@@ -277,7 +277,7 @@ async function confirmWhy() {
   if (!whyFor || whyFor.row !== row || whyFor.key !== key) return;
   whyFor.saving = false;
   if (ok) { whyFor.hand = null; whyFor.bond = null; }
-  if (sheetKind === "why") openWhy(row, key, true, ok ? "Saved: " + (ch.bond ? ch.bond.words : t[0].toLowerCase() + (ch.hand ? " ticked" : " unticked")) + "." : "");
+  if (sheetKind === "why") openWhy(row, key, true, ok ? "Saved: " + (ch.bond ? ch.bond.words : t[3].toLowerCase() + (ch.hand ? " ticked" : " unticked")) + "." : "");
 }
 
 /* ---------- the Details sheet: one client's checklist on its own, from a swiped row or a held calendar day (version 21) ----------

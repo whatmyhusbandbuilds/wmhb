@@ -425,7 +425,7 @@ function swipeHint() {
    about 10 px is a scroll or a swipe, and stops the hold. A day with more than one booking asks which client first; a day
    with only an enquiry has no menu. A short tap still opens the day as before. */
 const HOLD_MS = 1000, HOLD_SLOP = 10;
-let press = null, lastTouch = 0, pressFired = 0, holdFrom = null;
+let press = null, lastTouch = -1e9, pressFired = -1e9, holdFrom = null;      /* times from performance.now(), which never jumps */
 const HOLD_ACTS = [["board", "Board"], ["screen", "Screen"], ["money", "Money"], ["details", "Details"]];
 /** The bookings a held day (or a held name on a laptop) stands for, as the calendar shows them. */
 function heldBookings(cell, pill) {
@@ -436,12 +436,13 @@ function heldBookings(cell, pill) {
 }
 function startPress(x, y, cell, pill) {
   if (!heldBookings(cell, pill).length) return;
-  press = { x, y, cell, pill, fired: false, timer: setTimeout(() => { if (!press) return; press.fired = true; pressFired = Date.now(); try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) {} openHold(press.cell, press.pill); }, HOLD_MS) };
+  holdFrom = cell;
+  press = { x, y, cell, pill, fired: false, timer: setTimeout(() => { if (!press) return; press.fired = true; pressFired = performance.now(); try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) {} openHold(press.cell, press.pill); }, HOLD_MS) };
 }
-function endPress() { if (press) { clearTimeout(press.timer); if (press.fired) pressFired = Date.now(); } press = null; }
+function endPress() { if (press) { clearTimeout(press.timer); if (press.fired) pressFired = performance.now(); } press = null; }
 const movedTooFar = (x, y) => press && Math.hypot(x - press.x, y - press.y) > HOLD_SLOP;
 document.addEventListener("touchstart", e => {
-  lastTouch = Date.now(); endPress();
+  lastTouch = performance.now(); endPress();
   if (e.touches.length !== 1 || dlg.open) return;
   const cell = e.target.closest && e.target.closest("#grid .pc[data-iso], #grid .lc[data-iso]"); if (!cell) return;
   startPress(e.touches[0].clientX, e.touches[0].clientY, cell, e.target.closest(".pill"));
@@ -450,7 +451,7 @@ document.addEventListener("touchmove", e => { if (press && (e.touches.length !==
 document.addEventListener("touchend", e => { const fired = press && press.fired; endPress(); if (fired && e.cancelable) e.preventDefault(); }, { passive: false });      /* no tap after a hold */
 document.addEventListener("touchcancel", endPress);
 document.addEventListener("mousedown", e => {
-  if (e.button !== 0 || Date.now() - lastTouch < 1500 || dlg.open) return;              /* a touch's own mouse events are left to the touch */
+  if (e.button !== 0 || performance.now() - lastTouch < 1500 || dlg.open) return;       /* a touch's own mouse events are left to the touch */
   const cell = e.target.closest && e.target.closest("#grid .pc[data-iso], #grid .lc[data-iso]"); if (!cell) return;
   startPress(e.clientX, e.clientY, cell, e.target.closest(".pill"));
 });
@@ -459,10 +460,13 @@ document.addEventListener("mouseup", () => endPress());
 document.addEventListener("contextmenu", e => {
   const cell = e.target.closest && e.target.closest("#grid .pc[data-iso], #grid .lc[data-iso]"); if (!cell) return;
   e.preventDefault();                                                                  /* no browser menu on a day */
-  if (Date.now() - lastTouch < 1500) return;                                           /* a phone's long press: the hold does it, at a second */
+  if (performance.now() - lastTouch < 1500) return;                                    /* a phone's long press: the hold does it, at a second */
   if (heldBookings(cell, e.target.closest(".pill")).length) openHold(cell, e.target.closest(".pill"));
 });
-document.addEventListener("click", e => { if (Date.now() - pressFired < 700) { e.preventDefault(); e.stopPropagation(); } }, true);      /* the tap that ends a hold opens nothing else */
+/* the tap that ends a hold opens nothing else: a click on the held day just after the hold (a tap on the logos is fine) */
+document.addEventListener("click", e => {
+  if (performance.now() - pressFired < 700 && holdFrom && e.target.closest && e.target.closest("#grid") && holdFrom.contains(e.target)) { e.preventDefault(); e.stopPropagation(); pressFired = -1e9; }
+}, true);
 addEventListener("scroll", () => { if (press) endPress(); if ($("#holdm")) closeHold(); }, { passive: true });
 
 /** The menu for a held day: which client first if there are more, then the four buttons. */
