@@ -29,7 +29,7 @@ const STATUS_KEYS = [["booked", "Booked", "Deposit in. Paid, or balance to pay"]
 /* How urgent each stage is, for a day with more than one booking: red over yellow over green, then grey. */
 const URGENT = { waiting: 0, deposit: 1, booked: 2, done: 3 };
 const TYPE_KEYS = ["Celebrations", "Weddings", "Corporate", "Markets"];
-Object.assign(S, { ym: null, f: {}, acc: "status", items: [], refunds: [], clash: new Map(), toAnswer: 0, toChase: 0 });
+Object.assign(S, { ym: null, yv: null, f: {}, acc: "status", items: [], refunds: [], clash: new Map(), toAnswer: 0, toChase: 0 });      /* yv: the year the year view shows; null in the month view */
 STATUS_KEYS.forEach(k => S.f[k[0]] = true); TYPE_KEYS.forEach(k => S.f[k] = true);
 { const t = todayIso(); S.ym = [+t.slice(0, 4), +t.slice(5, 7) - 1]; }
 
@@ -87,7 +87,7 @@ SCREENS.clients = {
     return "<div class=\"fbar ph\" data-screen=\"clients\"><button class=\"cardbtn wm-card\" type=\"button\" id=\"fopen\" data-do=\"filter-open\" data-fid=\"fopen\" aria-haspopup=\"dialog\"><svg aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\"><path d=\"M4 6h16M7 12h10M10 18h4\"/></svg>Filters<span class=\"ontag\" id=\"fon\" hidden>On</span></button><p class=\"fsum\" id=\"fsum\"></p></div>" +
       "<div class=\"cols\"><div class=\"panel wm-card lp\" id=\"panel\" aria-label=\"Filter the calendar\"></div>" +
       "<div class=\"cal\"><div id=\"clashes\"></div>" +
-      "<div class=\"caltile\"><div class=\"mbar\"><button type=\"button\" data-do=\"month\" data-by=\"-1\" data-fid=\"prev\" aria-label=\"Previous month\">&lt;</button><div class=\"mmid\"><div id=\"mlabel\" aria-live=\"polite\"></div><button type=\"button\" class=\"mcounts\" id=\"mcounts\" data-do=\"mkey\" data-fid=\"mcounts\" aria-expanded=\"false\" aria-controls=\"mkey\"></button></div><button type=\"button\" data-do=\"month\" data-by=\"1\" data-fid=\"next\" aria-label=\"Next month\">&gt;</button></div>" +
+      "<div class=\"caltile\"><div class=\"mbar\"><button type=\"button\" data-do=\"month\" data-by=\"-1\" data-fid=\"prev\" aria-label=\"Previous month\">&lt;</button><div class=\"mmid\"><button type=\"button\" class=\"mlabel\" id=\"mlabel\" data-do=\"mlabel\" data-fid=\"mlabel\" aria-live=\"polite\"></button><button type=\"button\" class=\"mcounts\" id=\"mcounts\" data-do=\"mkey\" data-fid=\"mcounts\" aria-expanded=\"false\" aria-controls=\"mkey\"></button></div><button type=\"button\" data-do=\"month\" data-by=\"1\" data-fid=\"next\" aria-label=\"Next month\">&gt;</button></div>" +
       "<div class=\"mkey\" id=\"mkey\" hidden><span><i class=\"dot\" aria-hidden=\"true\"></i>Booked</span><span><i class=\"dot deposit\" aria-hidden=\"true\"></i>Deposit received</span><span><i class=\"dot waiting\" aria-hidden=\"true\"></i>Waiting on deposit</span><span><i class=\"keyq\" aria-hidden=\"true\"></i>Enquiry</span><span><i class=\"dot done\" aria-hidden=\"true\"></i>Done</span><span><i class=\"bang\" aria-hidden=\"true\">!</i>Clash</span></div>" +
       "<div class=\"calwrap\"><div class=\"grid\" id=\"grid\"></div></div></div></div>" +
       "<div class=\"list\" id=\"list\"></div></div>";
@@ -144,11 +144,19 @@ SHEETS.filter = {
 function filterChanged() { keepFocus(() => { drawFilter(); drawCal(); drawList(); }); if (sheetKind === "filter") SHEETS.filter.sync(); }
 
 /* ---------- calendar ---------- */
+/* the month's name (or the year's) is a button: it switches between the month and the year view (version 22) */
+const CHEV = "<svg class=\"mchev\" aria-hidden=\"true\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\"><path d=\"M6 9l6 6 6-6\"/></svg>";
+function calHead(words, action, unit) {
+  const lab = $("#mlabel"); lab.innerHTML = "<span class=\"mlt\">" + esc(words) + "</span>" + CHEV; lab.setAttribute("aria-label", words + ". " + action);
+  $$(".mbar [data-do=month]").forEach(b => b.setAttribute("aria-label", (+b.dataset.by < 0 ? "Previous " : "Next ") + unit));
+  $(".caltile").classList.toggle("yv", unit === "year");
+}
 function drawCal() {
   if (!$("#grid")) return;
+  if (S.yv != null) { drawYear(); return; }
   const P = phone(), [y, m] = S.ym, today = todayIso(), first = new Date(Date.UTC(y, m, 1)), lead = (first.getUTCDay() + 6) % 7;
   const days = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(), cells = Math.ceil((lead + days) / 7) * 7, start = addDays(isoOf(y, m, 1), -lead);
-  $("#mlabel").textContent = MONTHS[m] + " " + y;
+  calHead(MONTHS[m] + " " + y, "Show the year", "month"); $("#grid").classList.remove("yv"); $("#mcounts").hidden = false;
   const byDay = new Map();                       /* one pass over the items, instead of one per day cell */
   S.items.forEach(i => { if (inMonth(i) && match(i)) byDay.set(i.date, (byDay.get(i.date) || []).concat(i)); });
   drawCounts();
@@ -163,8 +171,8 @@ function drawCal() {
       const first = bk || its[0];
       const inner = "<span class=\"num\">" + p.d + "</span><span class=\"nm\">" + (its.length ? esc(first.short) + (its.length > 1 ? " +" + (its.length - 1) : "") : "") + "</span>";
       const bang = clash ? "<span class=\"bang\" role=\"img\" aria-label=\"Clash\">!</span>" : "";
-      /* more than one thing on a day: the day opens a sheet with all of them (the day alone used to reach only the first enquiry) */
-      if (its.length > 1) h += "<div class=\"pc wm-cell" + cls + "\" data-iso=\"" + iso + "\"><button type=\"button\" class=\"pcb\" data-do=\"day\" data-day=\"" + iso + "\" data-fid=\"c-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"" + its.length + " things on " + fmt(iso) + ": " + esc(its.map(i => i.name + ", " + word(i)).join("; ")) + "\">" + inner + "</button>" + bang + "</div>";
+      /* more than one thing on a day: a tap asks which client first (version 22) */
+      if (its.length > 1) h += "<div class=\"pc wm-cell" + cls + "\" data-iso=\"" + iso + "\"><button type=\"button\" class=\"pcb\" data-do=\"day\" data-day=\"" + iso + "\" data-fid=\"c-" + iso + "\" aria-haspopup=\"true\" aria-label=\"" + its.length + " things on " + fmt(iso) + ": " + esc(its.map(i => i.name + ", " + word(i)).join("; ")) + "\">" + inner + "</button>" + bang + "</div>";
       else h += "<div class=\"pc wm-cell" + cls + "\"" + (out ? "" : " data-iso=\"" + iso + "\"") + ">" + (its.length ? "<button type=\"button\" class=\"pcb\" data-do=\"item\" data-item=\"" + its[0].id + "\" data-fid=\"c-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"Open " + esc(its[0].name) + ", " + word(its[0]) + ", " + fmt(iso) + "\">" + inner + "</button>" : inner) + bang + "</div>";      /* anyone on the day opens their sheet: booked, waiting or an enquiry */
     } else {
       h += "<div class=\"lc" + cls + (its.length ? " has" : "") + "\"" + (out ? "" : " data-iso=\"" + iso + "\"") + "><div class=\"dn\">" + p.d + "</div>" + its.slice().sort((a, b) => (a.booking ? URGENT[a.kind] : 9) - (b.booking ? URGENT[b.kind] : 9)).map(i =>
@@ -178,11 +186,109 @@ function drawCal() {
   }).join("");
 }
 
+/* ---------- the year view: twelve month tiles (version 22) ----------
+   Tapping the month's name shows its year. A month already over sums itself up in a few quiet words: how many are done and
+   the income, the hire money received for that month's events (no bonds, nothing removed). A month still to come (this month
+   too) shows its counts in the same dots as the month's counts and what is still to come in. A month with nothing is dim.
+   Tapping a month opens it; tapping the year goes back to the month that was showing. < and > change the year. */
+const hireIn = b => txt(b.invoice) && S.payBy[b.invoice] ? sum(S.payBy[b.invoice].filter(p => p.what === "Hire")) : num(b.received);
+function yearTile(Y, m, today) {
+  const key = isoOf(Y, m, 1).slice(0, 7), its = S.items.filter(i => i.date && i.date.slice(0, 7) === key && match(i)), bks = its.filter(i => i.booking);
+  const n = k => its.filter(i => i.kind === k).length, income = bks.reduce((t, i) => t + hireIn(i.ref), 0), toCome = bks.reduce((t, i) => t + i.owing, 0);
+  const over = addDays(isoOf(m === 11 ? Y + 1 : Y, (m + 1) % 12, 1), -1) < today, words = [];
+  if (over) { if (n("done")) words.push(n("done") + " done"); if (income > 0) words.push(money(income) + " income"); }
+  if (toCome > 0) words.push(money(toCome) + " to come");
+  const shown = COUNTS.filter(c => n(c[0]) > 0), dots = !over || !words.length ? shown.map(c => "<span class=\"mc\">" + c[2] + "<b>" + n(c[0]) + "</b></span>").join("") : "";
+  const said = (over ? words : shown.map(c => n(c[0]) + " " + (c[0] === "enquiry" && n(c[0]) === 1 ? "enquiry" : c[1])).concat(toCome > 0 ? [money(toCome) + " to come"] : [])).join(", ") || "nothing";
+  return "<button type=\"button\" class=\"ymt" + (!its.length && !income ? " dim" : "") + (key === today.slice(0, 7) ? " now" : "") + "\" data-do=\"ymonth\" data-m=\"" + m + "\" data-fid=\"ym-" + m + "\" aria-label=\"" + esc(MONTHS[m] + " " + Y + ": " + said + ". Open " + MONTHS[m]) + "\">" +
+    "<span class=\"ymn\">" + MONTHS[m].slice(0, 3) + "</span>" + (dots ? "<span class=\"ymd\" aria-hidden=\"true\">" + dots + "</span>" : "") +
+    (over && words.length ? "<span class=\"ymw\" aria-hidden=\"true\">" + words.map(w => "<span>" + esc(w) + "</span>").join("") + "</span>" : !over && toCome > 0 ? "<span class=\"ymw\" aria-hidden=\"true\"><span>" + esc(money(toCome) + " to come") + "</span></span>" : "") + "</button>";
+}
+function drawYear() {
+  const Y = S.yv, today = todayIso();
+  calHead(String(Y), "Back to " + MONTHS[S.ym[1]] + " " + S.ym[0], "year");
+  $("#mcounts").hidden = true; showKey(false);
+  const g = $("#grid"); g.classList.add("yv"); g.innerHTML = MONTHS.map((x, m) => yearTile(Y, m, today)).join("");
+}
+/** One month (or in the year view one year) on: < and >, and a swipe across. */
+function shiftCal(by) {
+  if (S.yv != null) S.yv += by;
+  else { const n = S.ym[0] * 12 + S.ym[1] + by; S.ym = [Math.floor(n / 12), n % 12]; }
+  closeHold(true);
+  keepFocus(() => { drawCal(); if (S.yv == null) drawList(); });
+}
+
+/* ---------- swiping the calendar across: the next month (or year) to the left, the one before to the right (version 22) ----------
+   Only a clearly sideways drag counts (10 px sideways, and more sideways than up or down), so scrolling the page, a tap on a
+   day and the sheets' swipe down all still work. The grid follows the finger; let go past a fifth of its width, or with a
+   flick, and it slides off while the next one springs in; otherwise it springs back. A new touch while it slides takes it
+   where it is. With reduced motion nothing slides: the month just changes. The < and > buttons stay. */
+const SPRING = "cubic-bezier(.3,1.25,.5,1)";
+let calSw = null, calAnim = null, calDragged = -1e9;
+const calWrap = () => $(".caltile .calwrap");
+function calSet(x, msecs, ease) {
+  const g = $("#grid"); if (!g) return;
+  g.style.transition = msecs ? "transform " + msecs + "ms " + (ease || SPRING) : "none";
+  g.style.transform = x ? "translateX(" + x.toFixed(1) + "px)" : "";
+}
+const calAt = () => { const g = $("#grid"), t = g && getComputedStyle(g).transform; return t && t !== "none" ? new DOMMatrix(t).m41 : 0; };
+function calDone() { calAnim = null; calSet(0, 0); const w = calWrap(); if (w) w.classList.remove("sliding"); }
+/** Stops a slide where it is (a new touch caught it): gives back where the grid now is. A month still to change changes now. */
+function calCatch() {
+  if (!calAnim) return 0;
+  clearTimeout(calAnim.timer);
+  let x = calAt();
+  if (calAnim.phase === "out") { shiftCal(calAnim.by); x += calAnim.by * calAnim.w; }
+  calAnim = null; calSet(x, 0);
+  return x;
+}
+document.addEventListener("touchstart", e => {
+  calSw = null;
+  const wrap = e.target.closest && e.target.closest(".caltile .calwrap");
+  if (!wrap || e.touches.length !== 1 || dlg.open) { if (calAnim && !wrap) { calCatch(); calDone(); } return; }
+  const t = e.touches[0], base = calCatch();
+  calSw = { x: t.clientX, y: t.clientY, base, now: base, last: t.clientX, at: e.timeStamp, v: 0, on: base !== 0, off: false, w: wrap.clientWidth };
+}, { passive: true });
+document.addEventListener("touchmove", e => {
+  const d = calSw; if (!d || d.off || e.touches.length !== 1) return;
+  const t = e.touches[0], dx = t.clientX - d.x, dy = t.clientY - d.y;
+  if (!d.on) {
+    if (Math.abs(dy) >= 10 && Math.abs(dy) >= Math.abs(dx)) { d.off = true; return; }      /* up or down: the page scrolls */
+    if (Math.abs(dx) < 10) return;
+    d.on = true;
+  }
+  if (e.cancelable) e.preventDefault();
+  const w = calWrap(); if (w) w.classList.add("sliding");
+  if ($("#holdm")) closeHold(true);
+  if (e.timeStamp > d.at) d.v = (t.clientX - d.last) / (e.timeStamp - d.at);
+  d.last = t.clientX; d.at = e.timeStamp; d.now = d.base + dx;
+  if (!reduced()) calSet(d.now, 0);
+}, { passive: false });
+const calEnd = e => {
+  const d = calSw; calSw = null;
+  if (!d || !d.on) return;
+  calDragged = performance.now();
+  const v = e.timeStamp - d.at > 100 ? 0 : d.v, x = d.now;
+  const by = v < -0.4 ? 1 : v > 0.4 ? -1 : x < -d.w / 5 ? 1 : x > d.w / 5 ? -1 : 0;
+  if (reduced()) { calDone(); if (by) shiftCal(by); return; }
+  if (!by) { calSet(0, 380); calAnim = { phase: "in", timer: setTimeout(calDone, 400) }; return; }      /* not far enough: it springs back */
+  const W = d.w + 16;
+  calSet(-by * W, 170, "cubic-bezier(.4,0,1,1)");
+  calAnim = { phase: "out", by, w: W, timer: setTimeout(() => {
+    shiftCal(by); calSet(by * W, 0); void $("#grid").offsetWidth; calSet(0, 420);
+    calAnim = { phase: "in", timer: setTimeout(calDone, 440) };
+  }, 175) };
+};
+document.addEventListener("touchend", calEnd); document.addEventListener("touchcancel", calEnd);
+/* the tap that ends a swipe opens no day */
+document.addEventListener("click", e => { if (performance.now() - calDragged < 400 && e.target.closest && e.target.closest("#grid")) { e.preventDefault(); e.stopPropagation(); } }, true);
+
 /* ---------- the month's counts, under its name: a quiet row of dots and numbers, no words (version 21) ----------
-   Booked, deposit received, waiting on deposit and enquiries in the month on screen, as the filter shows them; a count of
-   none is left out. Tapping the row shows the key in words. */
+   Booked, deposit received, waiting on deposit, enquiries and done (version 22) in the month on screen, as the filter shows
+   them; a count of none is left out. Tapping the row shows the key in words. */
 const COUNTS = [["booked", "booked", "<i class=\"dot\" aria-hidden=\"true\"></i>"], ["deposit", "deposit received", "<i class=\"dot deposit\" aria-hidden=\"true\"></i>"],
-  ["waiting", "waiting on deposit", "<i class=\"dot waiting\" aria-hidden=\"true\"></i>"], ["enquiry", "enquiries", "<i class=\"keyq\" aria-hidden=\"true\"></i>"]];
+  ["waiting", "waiting on deposit", "<i class=\"dot waiting\" aria-hidden=\"true\"></i>"], ["enquiry", "enquiries", "<i class=\"keyq\" aria-hidden=\"true\"></i>"],
+  ["done", "done", "<i class=\"dot done\" aria-hidden=\"true\"></i>"]];
 function drawCounts() {
   const el = $("#mcounts"); if (!el) return;
   const month = S.items.filter(i => inMonth(i) && match(i)), n = k => month.filter(i => i.kind === k).length;
@@ -200,7 +306,7 @@ document.addEventListener("click", e => {                     /* a tap anywhere 
 });
 
 /* ---------- the list ---------- */
-/* The round buttons behind a booking's row swiped left (look B): Board, Screen, Details and Cancel (version 21). [tap, words, icon] */
+/* The round buttons behind a booking's row swiped left (look B): Board, Screen, Money, Details and Cancel (version 22). [tap, words, icon] */
 const QUICK_ICON = {
   board: '<rect x="6" y="2.5" width="12" height="19" rx="2"/><rect x="8.6" y="8.2" width="6.8" height="5.2" rx=".9"/><path d="M9.2 5.3h5.6M9.2 16.4h5.6M10.4 18.7h3.2"/>',
   screen: '<rect x="2.5" y="4.5" width="19" height="12.5" rx="2"/><path d="M9 20.5h6M12 17v3.5"/><path d="M5.6 14l3.6-3.6 2.8 2.8 2-2 4.4 3.4"/><circle cx="16.3" cy="8" r="1.3"/>',
@@ -208,8 +314,8 @@ const QUICK_ICON = {
   details: '<path d="M3.8 6.6l1.7 1.7 3-3M3.8 12.6l1.7 1.7 3-3M3.8 18.6l1.7 1.7 3-3M11.5 7.2h8.7M11.5 13.2h8.7M11.5 19.2h8.7"/>',
   money: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.8"/><path d="M6 9.5v5M18 9.5v5"/>'
 };
-const QUICK = [["q-board", "Board", "board"], ["q-screen", "Screen", "screen"], ["q-details", "Details", "details"], ["q-cancel", "Cancel", "cancel"]];
-/** The three round buttons for one booking. hidden = behind a row that isn't open yet, so not in the tab order. */
+const QUICK = [["q-board", "Board", "board"], ["q-screen", "Screen", "screen"], ["q-money", "Money", "money"], ["q-details", "Details", "details"], ["q-cancel", "Cancel", "cancel"]];
+/** The five round buttons for one booking. hidden = behind a row that isn't open yet, so not in the tab order. */
 const quickHtml = (i, hidden) => QUICK.map(a => "<button type=\"button\" class=\"qbtn\" data-do=\"" + a[0] + "\" data-who=\"" + i.id + "\" data-fid=\"" + a[0] + "-" + i.id + "\"" + (hidden ? " tabindex=\"-1\"" : "") +
   " aria-label=\"" + a[1] + ", " + esc(i.name) + "\"><span class=\"qc wm-qc" + (a[2] === "cancel" ? " red" : "") + "\" aria-hidden=\"true\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\">" + QUICK_ICON[a[2]] + "</svg></span><span class=\"ql\" aria-hidden=\"true\">" + a[1] + "</span></button>").join("");
 function rowHtml(i) {
@@ -238,16 +344,8 @@ function drawList() {
     (enq.length ? sec("Enquiries with no date yet", enq.map(rowHtml).join("")) : "") + (bk.length ? sec("Bookings with no date yet", bk.map(rowHtml).join("")) : "") + refunds;
 }
 
-/* ---------- the day's list, and the date step when an enquiry becomes a booking ---------- */
+/* ---------- the date step when an enquiry becomes a booking ---------- */
 let picked = "";                         /* the enquiry the date step is for */
-/** A day with more than one thing on it: everything on it, each row opening that client's sheet. */
-function openDay(iso) {
-  const its = S.items.filter(i => i.date === iso && match(i)); if (!its.length) return;
-  show("day", "<h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">" + esc(fmt(iso)) + "</h2><p class=\"sub\">" + its.length + " on this day" + (S.clash.has(iso) ? ", a clash" : "") + "</p>" +
-    its.map(i => "<button class=\"dayrow\" type=\"button\" data-do=\"day-change\" data-item=\"" + i.id + "\" data-fid=\"dc-" + i.id + "\" aria-haspopup=\"dialog\" aria-label=\"Open " + esc(i.name) + ", " + esc(statusWords(i)) + "\"><span class=\"dot " + i.kind + "\" aria-hidden=\"true\"></span><span class=\"tl\"><span>" + esc(i.name) + "</span><span>" + esc(statusWords(i)) + "</span></span>" +
-      "<span class=\"dgo\" aria-hidden=\"true\">Open</span></button>").join("") +
-    "<button class=\"btn big done\" type=\"button\" data-do=\"close\">Done</button>");
-}
 /** Confirm on an enquiry moved to Waiting on deposit, with no event date yet: the date first, then it saves (client.js). */
 function askDate(q) {
   picked = "q" + q.row;
@@ -336,15 +434,18 @@ Object.assign(TAPS, {
   "filter-reset": () => { Object.keys(S.f).forEach(k => S.f[k] = true); filterChanged(); },
   "acc": el => { S.acc = S.acc === el.dataset.acc ? "" : el.dataset.acc; SHEETS.filter.sync(); },
   "tick": el => { S.f[el.dataset.tick] = !S.f[el.dataset.tick]; filterChanged(); },
-  "month": el => { const n = S.ym[0] * 12 + S.ym[1] + +el.dataset.by; S.ym = [Math.floor(n / 12), n % 12]; keepFocus(() => { drawCal(); drawList(); }); },
+  "month": el => shiftCal(+el.dataset.by),
+  "mlabel": () => { S.yv = S.yv == null ? S.ym[0] : null; keepFocus(() => drawCal()); },                    /* the month view and the year view */
+  "ymonth": el => { S.ym = [S.yv, +el.dataset.m]; S.yv = null; drawCal(); drawList(); focusForKeys($("#mlabel")); },
   "mkey": () => { const key = $("#mkey"); if (key) showKey(key.hidden); },
   "item": (el, e) => {
+    if (el.closest("#grid")) { calTap(el, e && e.detail === 0); return; }             /* a day or a name on the calendar: the menu (version 22) */
     const sr = el.closest(".srow");
     if (sr && (sr.dataset.dragged || sr.classList.contains("open"))) { if (!sr.dataset.dragged) setOpen(sr, false); return; }      /* a tap on an open row closes it */
-    openSheet(el.dataset.item);
+    const x = whoOf(el.dataset.item);
+    openSheet(el.dataset.item, false, "", x && el.dataset.item[0] === "b" && moneyOf(x).cancelled ? "money" : "");      /* a row under Refunds to send: the Money sheet, with its refund tick */
   },
-  "day": el => openDay(el.dataset.day),
-  "day-change": el => openSheet(el.dataset.item),
+  "day": (el, e) => calTap(el, e && e.detail === 0),
   "make": el => { if (!held || held.id !== picked) return; held.eventDate = el.dataset.skip != null ? "" : $("#edate").value; sheetFor = picked; confirmClient(); },
   "date-back": () => openSheet(picked, true),
   "new": () => openNew(),
@@ -371,10 +472,26 @@ function slide(row, p) {
 const reduced = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
 function setOpen(row, open) {
   if (open && swOpen && swOpen !== row) setOpen(swOpen, false);
-  row.classList.toggle("open", open);
+  row.classList.toggle("open", open); row.scrollLeft = 0;
   const acts = $(".sacts", row); acts.setAttribute("aria-hidden", !open); $$(".qbtn", row).forEach(b => { b.tabIndex = open ? 0 : -1; });
   swOpen = open ? row : swOpen === row ? null : swOpen;
 }
+/**
+ * Closes whatever row is swiped open (version 22: one stayed open after Details on Aadil's iPhone). Every row on screen is
+ * checked, not only the one remembered, since the list may have been drawn again since it opened.
+ */
+function closeSwiped() {
+  $$("#list .srow.open").forEach(r => setOpen(r, false));
+  if (swOpen && !swOpen.isConnected) swOpen = null;
+}
+/* A tap on one of a row's buttons closes the row first, then its sheet opens (this runs before the tap itself, app.js). */
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest(".srow .qbtn"); if (b) { closeSwiped(); return; }
+  if (swOpen && !(e.target.closest && e.target.closest(".srow.open"))) closeSwiped();        /* a click anywhere else (a mouse, or a keyboard) closes it too */
+}, true);
+/* The row's box clips what slides out of it and must never scroll sideways: focus put on a hidden button scrolled it in
+   WebKit, which left the row shifted with its buttons out while it was closed (Aadil's screenshot, 29 Nov 2026). */
+document.addEventListener("scroll", e => { const r = e.target; if (r && r.classList && r.classList.contains("srow") && r.scrollLeft) r.scrollLeft = 0; }, true);
 document.addEventListener("touchstart", e => {
   const row = e.target.closest && e.target.closest(".srow");
   if (swOpen && swOpen !== row) setOpen(swOpen, false);                 /* a touch anywhere else closes the open row */
@@ -419,86 +536,62 @@ function swipeHint() {
   }, 700);
 }
 
-/* ---------- hold a booking's day on the calendar for a menu: Board, Screen, Money and Details (version 21) ----------
-   A hold of a second on a day with a booking (a right-click or a long press on a laptop) puts four round buttons beside the
-   day; each opens its sheet over the calendar, and closing that comes back to the same month. The finger moving more than
-   about 10 px is a scroll or a swipe, and stops the hold. A day with more than one booking asks which client first; a day
-   with only an enquiry has no menu. A short tap still opens the day as before. */
-const HOLD_MS = 1000, HOLD_SLOP = 10;
-let press = null, lastTouch = -1e9, pressFired = -1e9, holdFrom = null;      /* times from performance.now(), which never jumps */
+/* ---------- a tap on a booking's day on the calendar: Board, Screen, Money and Details (version 22) ----------
+   A tap puts four round buttons beside the day (a hold of a second did, in version 21); each opens its sheet over the
+   calendar, and closing that comes back to the same month. A day with more than one client (two bookings, or a booking and
+   an enquiry) asks which client first. A day with only an enquiry opens the enquiry, as before. On a laptop a click on a
+   name does the same for that client. Focus moves into the menu only when it was opened with a key. */
+let holdFrom = null;
 const HOLD_ACTS = [["board", "Board"], ["screen", "Screen"], ["money", "Money"], ["details", "Details"]];
-/** The bookings a held day (or a held name on a laptop) stands for, as the calendar shows them. */
-function heldBookings(cell, pill) {
+/** Who a tapped day (or a clicked name on a laptop) stands for: bookings first, the most urgent first, then enquiries. */
+function dayClients(cell, pill) {
   const iso = cell && cell.dataset.iso; if (!iso) return [];
-  const on = S.items.filter(i => i.booking && i.date === iso && match(i));
+  const on = S.items.filter(i => i.date === iso && match(i)).sort((a, b) => (a.booking ? URGENT[a.kind] : 9) - (b.booking ? URGENT[b.kind] : 9));
   const one = pill && on.find(i => i.id === pill.dataset.item);
   return one ? [one] : on;
 }
-function startPress(x, y, cell, pill) {
-  if (!heldBookings(cell, pill).length) return;
-  holdFrom = cell;
-  press = { x, y, cell, pill, fired: false, timer: setTimeout(() => { if (!press) return; press.fired = true; pressFired = performance.now(); try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) {} openHold(press.cell, press.pill); }, HOLD_MS) };
+/** A tap on a day or a name: the menu for a booking, an enquiry's sheet, or which client first. byKey = Enter or Space. */
+function calTap(el, byKey) {
+  const cell = el.closest("[data-iso]"), list = dayClients(cell, el.classList.contains("pill") ? el : null);
+  if (!list.length) return;
+  if (list.length === 1 && !list[0].booking) { openSheet(list[0].id); return; }
+  openHold(cell, list, byKey);
 }
-function endPress() { if (press) { clearTimeout(press.timer); if (press.fired) pressFired = performance.now(); } press = null; }
-const movedTooFar = (x, y) => press && Math.hypot(x - press.x, y - press.y) > HOLD_SLOP;
-document.addEventListener("touchstart", e => {
-  lastTouch = performance.now(); endPress();
-  if (e.touches.length !== 1 || dlg.open) return;
-  const cell = e.target.closest && e.target.closest("#grid .pc[data-iso], #grid .lc[data-iso]"); if (!cell) return;
-  startPress(e.touches[0].clientX, e.touches[0].clientY, cell, e.target.closest(".pill"));
-}, { passive: true });
-document.addEventListener("touchmove", e => { if (press && (e.touches.length !== 1 || movedTooFar(e.touches[0].clientX, e.touches[0].clientY))) endPress(); }, { passive: true });
-document.addEventListener("touchend", e => { const fired = press && press.fired; endPress(); if (fired && e.cancelable) e.preventDefault(); }, { passive: false });      /* no tap after a hold */
-document.addEventListener("touchcancel", endPress);
-document.addEventListener("mousedown", e => {
-  if (e.button !== 0 || performance.now() - lastTouch < 1500 || dlg.open) return;       /* a touch's own mouse events are left to the touch */
-  const cell = e.target.closest && e.target.closest("#grid .pc[data-iso], #grid .lc[data-iso]"); if (!cell) return;
-  startPress(e.clientX, e.clientY, cell, e.target.closest(".pill"));
-});
-document.addEventListener("mousemove", e => { if (press && movedTooFar(e.clientX, e.clientY)) endPress(); });
-document.addEventListener("mouseup", () => endPress());
-document.addEventListener("contextmenu", e => {
-  const cell = e.target.closest && e.target.closest("#grid .pc[data-iso], #grid .lc[data-iso]"); if (!cell) return;
-  e.preventDefault();                                                                  /* no browser menu on a day */
-  if (performance.now() - lastTouch < 1500) return;                                    /* a phone's long press: the hold does it, at a second */
-  if (heldBookings(cell, e.target.closest(".pill")).length) openHold(cell, e.target.closest(".pill"));
-});
-/* the tap that ends a hold opens nothing else: a click on the held day just after the hold (a tap on the logos is fine) */
-document.addEventListener("click", e => {
-  if (performance.now() - pressFired < 700 && holdFrom && e.target.closest && e.target.closest("#grid") && holdFrom.contains(e.target)) { e.preventDefault(); e.stopPropagation(); pressFired = -1e9; }
-}, true);
-addEventListener("scroll", () => { if (press) endPress(); if ($("#holdm")) closeHold(); }, { passive: true });
+addEventListener("scroll", () => { if ($("#holdm")) closeHold(); }, { passive: true });
 
-/** The menu for a held day: which client first if there are more, then the four buttons. */
-function openHold(cell, pill, chosen) {
-  const list = chosen ? [chosen] : heldBookings(cell, pill); if (!list.length) return;
+/** The menu for a tapped day: which client first if there are more, then the four buttons. */
+function openHold(cell, list, byKey) {
+  if (!list.length) return;
   closeHold(true); holdFrom = cell;
   const wrap = document.createElement("div"); wrap.className = "holdwrap"; wrap.id = "holdm";
   const one = list.length === 1 ? list[0] : null;
   wrap.innerHTML = "<button class=\"holdscrim\" type=\"button\" data-do=\"hold-close\" tabindex=\"-1\" aria-label=\"Close the menu\"></button>" +
     "<div class=\"holdm\" role=\"group\" aria-label=\"" + esc(one ? one.name : "Which client?") + "\">" + (one
       ? "<p class=\"holdn\">" + esc(one.name) + "</p><div class=\"holdacts\">" + HOLD_ACTS.map(a => "<button type=\"button\" class=\"qbtn\" data-do=\"hold-go\" data-act=\"" + a[0] + "\" data-who=\"" + one.id + "\" data-fid=\"hold-" + a[0] + "\" aria-label=\"" + a[1] + ", " + esc(one.name) + "\"><span class=\"qc\" aria-hidden=\"true\"><svg width=\"21\" height=\"21\" viewBox=\"0 0 24 24\">" + QUICK_ICON[a[0]] + "</svg></span><span class=\"ql\" aria-hidden=\"true\">" + a[1] + "</span></button>").join("") + "</div>"
-      : "<p class=\"holdn\">Which client?</p><div class=\"holdpick\">" + list.map(i => "<button type=\"button\" class=\"holdc\" data-do=\"hold-pick\" data-who=\"" + i.id + "\" data-fid=\"hold-pick-" + i.id + "\"><i class=\"dot " + i.kind + "\" aria-hidden=\"true\"></i>" + esc(i.name) + "</button>").join("") + "</div>") + "</div>";
+      : "<p class=\"holdn\">Which client?</p><div class=\"holdpick\">" + list.map(i => "<button type=\"button\" class=\"holdc\" data-do=\"hold-pick\" data-who=\"" + i.id + "\" data-fid=\"hold-pick-" + i.id + "\"" + (i.booking ? "" : " aria-haspopup=\"dialog\"") + ">" + (i.booking ? "<i class=\"dot " + i.kind + "\" aria-hidden=\"true\"></i>" : "<i class=\"keyq\" aria-hidden=\"true\"></i>") + esc(i.name) + (i.booking ? "" : "<span class=\"sr\">, enquiry</span>") + "</button>").join("") + "</div>") + "</div>";
   $("#app").appendChild(wrap);
   /* beside the day: above it, or below it when there is no room above (the phone's top bar covers the top) */
   const m = $(".holdm", wrap), r = cell.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight, topMin = phone() ? $(".bar.ph").getBoundingClientRect().bottom + 6 : 8;
   const left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)), above = r.top - h - 8;
   m.style.left = left + "px"; m.style.top = (above >= topMin ? above : Math.min(innerHeight - h - 8, r.bottom + 8)) + "px";
-  const first = $("button.qbtn, button.holdc", m); if (first) first.focus({ preventScroll: true });
+  if (byKey) { const first = $("button.qbtn, button.holdc", m); if (first) first.focus({ preventScroll: true }); }      /* not after a touch or a click: no ring round Board (version 22) */
 }
 function closeHold(quiet) {
   const wrap = $("#holdm"); if (!wrap) return;
   wrap.remove();
-  if (!quiet && holdFrom) { const back = $(".pcb, .pill", holdFrom); if (back && !dlg.open) back.focus({ preventScroll: true }); }
+  if (!quiet && holdFrom) { const back = $(".pcb, .pill", holdFrom); if (back && !dlg.open) focusForKeys(back); }
 }
 document.addEventListener("keydown", e => { if (e.key === "Escape" && $("#holdm")) { e.preventDefault(); closeHold(); } });
 Object.assign(TAPS, {
   "hold-close": () => closeHold(),
-  "hold-pick": el => { const i = itemOf(el.dataset.who), cell = holdFrom; if (i && cell) openHold(cell, null, i); },
+  "hold-pick": (el, e) => {
+    const i = itemOf(el.dataset.who), cell = holdFrom; if (!i || !cell) return;
+    if (i.booking) openHold(cell, [i], e && e.detail === 0); else { closeHold(true); openSheet(i.id); }      /* an enquiry opens as it does on its own day */
+  },
   "hold-go": el => {
     const id = el.dataset.who, row = +id.slice(1), act = el.dataset.act; closeHold(true);
     if (act === "board" || act === "screen") openPreview(row, act);
-    else if (act === "money") openSheet(id, false, "", "money");
+    else if (act === "money") openMoney(row);
     else openDetails(row);
   }
 });

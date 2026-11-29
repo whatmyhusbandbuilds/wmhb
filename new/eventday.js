@@ -3,7 +3,7 @@
    details for emergencies), the checklist, and the packing list. Five checklist rows go green by themselves from what the
    app knows (the money, the bond, the designs, the start time); every row shows a short answer on its right and opens a
    sheet saying why it is green, or what is missing. A tick on that sheet is held until Confirm, as on the client sheet.
-   The same checklist opens on its own as the Details sheet, from a swiped row or a held calendar day (version 21). */
+   The same checklist opens on its own as the Details sheet, from a swiped row or a calendar day (version 21). */
 
 Object.assign(S, { eopen: {}, popen: {} });        /* which cards, and which packing lists, are open */
 /* The packing list comes from the back end. This copy is only used if it sends none. */
@@ -43,19 +43,29 @@ function daysAway(iso) {
   const n = Math.round((ms(iso) - ms(todayIso())) / DAY);
   return n === 0 ? "Today" : n === 1 ? "Tomorrow" : n < 0 ? fmt(iso) : "In " + n + " days";
 }
-/* The eight checklist rows, in order (Aadil, 29 Nov 2026). Each is [the tracker column a tick by hand is kept in, the tab's name
-   in the app's data, the app's name for it in its data, the name the app shows]. The tracker's headings stay as they are; only
-   the app's names changed. Deposit has no column: it only goes green by itself. A tick by hand keeps the day it was ticked
-   ("2026-11-25"); an older "Yes" still counts. */
+/* The checklist rows, in order (Aadil, 29 Nov 2026). Each is [the tracker column a tick by hand is kept in, the tab's name in
+   the app's data, the app's name for it in its data, the name the app shows]. The tracker's headings stay as they are; only
+   the app's names changed. Deposit has no column: it only goes green by itself. Battery is only there for a booking that
+   needs the power station, and its tick is kept in the old "Power sorted" column (version 22: Power is gone). A tick by hand
+   keeps the day it was ticked ("2026-11-25"); an older "Yes" still counts. */
 const TICKS = {
   deposit: ["", "", "", "Deposit"],
   fee: ["Fee paid in full", "eventDay", "feePaid", "Full payment"], bond: ["Bond paid", "eventDay", "bondPaid", "Bond"],
   venue: ["Venue confirmed", "eventDay", "venueConfirmed", "Venue"], start: ["Start time set", "eventDay", "startSet", "Start time"],
-  power: ["Power sorted", "eventDay", "powerSorted", "Power"], design: ["Board design approved", "eventDay", "designApproved", "Board"],
+  battery: ["Power sorted", "eventDay", "powerSorted", "Battery"], design: ["Board design approved", "eventDay", "designApproved", "Board"],
   sticker: ["Sticker printed", "designs", "stickerPrinted", "Sticker"]
 };
+const noPowerPoint = b => isYes(b.noPowerPoint) || /^(true|✓|✔)$/i.test(txt(b.noPowerPoint));
+/**
+ * A booking that needs the power station (version 22): no power point at the venue (the tracker's No power point is Yes), or
+ * a package that runs without one: the Heirloom package, or any package whose Prices row ticks "No power point needed".
+ */
+function needsBattery(b) {
+  const pkg = (S.T && S.T.packages[txt(b.pkg)]) || {};
+  return noPowerPoint(b) || /heirloom/i.test(txt(b.pkg)) || !!pkg.noPower;
+}
 const handOf = v => /^\d{4}-\d{2}-\d{2}$/.test(txt(v)) ? txt(v) : isYes(v) ? "yes" : "";
-/** Five of the eight go green by themselves: the app knows them from the money, the bond, Designs and the start time. */
+/** Five of the rows go green by themselves: the app knows them from the money, the bond, Designs and the start time. */
 function autoOf(key, x) {
   const f = x.f, d = x.b.designs || {}, e = x.b.eventDay || {};
   if (key === "deposit") return f.received > 0 && f.received >= (f.deposit || 0);      /* the booking's own deposit, as the status keys use */
@@ -65,10 +75,11 @@ function autoOf(key, x) {
   if (key === "start") return !!txt(e.startTime);
   return false;
 }
-/** The eight checklist rows, in order: green when the app knows it is done, or when it was ticked by hand, each with its
-    short answer. Deposit and Bond have no tick by hand: the bond follows the bond tick on the client sheet (version 20). */
+/** The checklist rows, in order: green when the app knows it is done, or when it was ticked by hand, each with its short
+    answer. Deposit and Bond have no tick by hand: the bond follows the bond tick on the Money sheet (version 20). Battery
+    only shows for a booking that needs the power station. */
 function readyOf(x) {
-  return Object.keys(TICKS).map(key => {
+  return Object.keys(TICKS).filter(key => key !== "battery" || needsBattery(x.b)).map(key => {
     const t = TICKS[key], hand = key === "bond" || key === "deposit" ? "" : handOf((x.b[t[1]] || {})[t[2]]), auto = autoOf(key, x);
     const r = { key, label: t[3], auto, hand, done: auto || !!hand };
     r.answer = answerOf(key, x, r);
@@ -85,7 +96,7 @@ function answerOf(key, x, r) {
   if (key === "bond") return f.bond === "none" ? "Not needed" : f.bond === "held" ? "Paid" : f.bond === "back" ? "Given back" : "Not paid";
   if (key === "venue") return txt(b.venue) || "Venue?";
   if (key === "start") return timesWords(timesOf(b)) || "Not set";
-  if (key === "power") return isYes(b.noPowerPoint) ? "Power station" : "Power point";
+  if (key === "battery") return "Bring the power station";
   if (key === "design") return [d.screen, d.board].map(styleShort).filter(Boolean).filter((n, i, a) => a.indexOf(n) === i).join(", ") || "Not chosen";
   if (key === "sticker") return r.hand ? (r.hand === "yes" ? "Printed" : "Printed " + fmt(r.hand)) : "Not yet";
   return "";
@@ -93,7 +104,7 @@ function answerOf(key, x, r) {
 /** The details list. set = one of the three rows that can be set here. A value of '' shows as "Not set yet". */
 function detailsOf(b) {
   const e = b.eventDay || {}, hours = num(e.hours);
-  const power = isYes(b.noPowerPoint) ? ["No power point. Bring the power station.", true] : handOf(e.powerSorted) ? ["Power point at the venue", true] : ["Not checked yet. Needs a power point within 10 m.", false];
+  const power = noPowerPoint(b) ? ["No power point. Bring the power station.", true] : needsBattery(b) ? ["No power point needed with this package. Bring the power station.", true] : ["Needs a power point within 10 m.", true];
   return [
     { label: "Where", value: [txt(b.venue), txt(b.suburb)].filter(Boolean).join(", ") },
     { label: "Arrive", value: timeShown(e.setupTime), set: "arrive" },
@@ -139,7 +150,7 @@ function eventCard(x) {
       "<button class=\"rrow" + (packed.includes(item) ? " on" : "") + "\" type=\"button\" data-do=\"ev-item\" data-item=\"" + n + "\" data-row=\"" + row + "\" data-fid=\"ei-" + n + "-" + row + "\" aria-pressed=\"" + packed.includes(item) + "\">" + box(packed.includes(item)) + "<span class=\"lab\">" + esc(item) + "</span></button>").join("") + "</div></div></div>" +
     "</div></div></div></div>";
 }
-/** One of the eight: red until it is ready, then green, swept across from its box, with its answer on the right. A tap opens
+/** One checklist row: red until it is ready, then green, swept across from its box, with its answer on the right. A tap opens
     why (or what is missing). where = which list it is in ("et" on Event day, "dt" on the Details sheet), so ids stay apart. */
 const readyLabel = r => r.label + ": " + r.answer + ", " + (r.done ? "ready" : "not yet") + ". Why";
 function readyRow(r, row, where) {
@@ -212,15 +223,16 @@ function whyFacts(key, x, r) {
     const t = timesOf(b); if (t && t.end) out.push("Ends " + t.end + ", after " + num(e.hours) + " hour" + (num(e.hours) === 1 ? "" : "s") + ".");
   } else if (key === "venue") {
     out.push(txt(b.venue) ? "Venue: " + [txt(b.venue), txt(b.suburb)].filter(Boolean).join(", ") + "." : "No venue yet.");
-  } else if (key === "power") {
-    out.push(isYes(b.noPowerPoint) ? "No power point at the venue: bring the power station." : "A power point within 10 m of the board.");
+  } else if (key === "battery") {
+    out.push(noPowerPoint(b) ? "No power point at the venue: bring the power station." : "This package runs without a power point: bring the power station.");
+    out.push("Tick it once the power station is charged and packed.");
   }
   if (r.hand) out.push(r.hand === "yes" ? "Ticked by hand." : "Ticked by hand on " + day_(r.hand) + ".");
   else if (!r.auto && key !== "bond" && key !== "deposit") out.push(r.key === "fee" || r.key === "design" || r.key === "start" ? "Not ticked by hand." : "Not ticked yet.");
   return out;
 }
 /* Where each one is changed: [words, tap, more] */
-const WHY_LINK = { deposit: ["Open the client", "ev-client"], fee: ["Open the client", "ev-client"], bond: ["Open the client", "ev-client"], design: ["Open in Designs", "dz-peek-open"], start: ["Set the start time", "ev-set", " data-what=\"start\""] };
+const WHY_LINK = { deposit: ["Open Money", "ev-money"], fee: ["Open Money", "ev-money"], bond: ["Open Money", "ev-money"], design: ["Open in Designs", "dz-peek-open"], start: ["Set the start time", "ev-set", " data-what=\"start\""] };      /* the money is on the Money sheet (version 22) */
 function openWhy(row, key, keep, said) {
   const b = eventAt(row); if (!b) { hide(); return; }
   if (!keep || !whyFor || whyFor.row !== row || whyFor.key !== key) whyFor = { row, key, hand: null, bond: null, saving: false };
@@ -344,6 +356,7 @@ Object.assign(TAPS, {
   },
   "ev-confirm": () => confirmWhy(),
   "ev-client": el => openClient(+el.dataset.row),
+  "ev-money": el => openMoney(+el.dataset.row),
   "ev-item": el => {
     const row = +el.dataset.row, b = eventAt(row); if (!b) return;
     const item = packingList()[+el.dataset.item], had = packedOf(b), items = packingList().filter(i => i === item ? !had.includes(i) : had.includes(i));
