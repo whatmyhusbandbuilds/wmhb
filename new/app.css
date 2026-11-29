@@ -1176,3 +1176,25 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 .caltile .calwrap{touch-action:pan-y}
 .calwrap.sliding{overflow:hidden;overflow:clip}
 @media (prefers-reduced-motion:reduce){.mchev{transition:none}}
+/* the Deposit received tile (Aadil's A): it stays dark and yellow fills it from the bottom, a third once the deposit is in,
+   then up to the total; two small white notches at a third mark the deposit; the fill has a light line along its top. The
+   day and the name stay white with a soft shadow, so they read over the dark and the yellow (his choice). */
+.pc.st-deposit,.lc.st-deposit{overflow:hidden;border:0;background:linear-gradient(180deg,#4B4E54,#2E3034);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -1px 0 rgba(0,0,0,.6),0 1px 2px rgba(0,0,0,.8)}
+.dfill{position:absolute;z-index:0;left:0;right:0;bottom:0;background:var(--st-glint),linear-gradient(180deg,#FFD978,#F6A623 55%,#E8900F);box-shadow:inset 0 1px 0 rgba(255,255,255,.7);pointer-events:none}
+.dnotch{position:absolute;z-index:1;bottom:calc(33.333% - 1px);width:7px;height:2px;background:rgba(255,255,255,.75);pointer-events:none}
+.dnotch.l{left:0;border-radius:0 2px 2px 0}
+.dnotch.r{right:0;border-radius:2px 0 0 2px}
+.pc.st-deposit .pcb,.lc.st-deposit{color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.75)}
+.pc.st-deposit .pcb{position:relative;z-index:2}
+.pc.st-deposit .bang,.lc.st-deposit .ctag{z-index:3}
+.lc.st-deposit .dn,.lc.st-deposit .pill{position:relative;z-index:2}
+.lc.st-deposit .pill.enquiry{color:#fff}
+.pc.today.st-deposit::after,.lc.today.st-deposit::after{content:"";position:absolute;inset:0;z-index:3;border-radius:inherit;box-shadow:inset 0 0 0 2px #E9ECEF;pointer-events:none}
+/* a Booked tile (Aadil's B): a small white shield in the top corner, with a tick once the bond is held, an outline while it is
+   still to pay; none when the package takes no bond. On a phone's clash day it moves to the left of the "!" */
+.bshield{position:absolute;z-index:3;top:4px;right:4px;line-height:0;pointer-events:none;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}
+.bshield:not(.on){opacity:.9}
+.pc .bshield{top:2px;right:2px}                                   /* a phone tile is narrow: smaller, in the very corner, above the day number */
+.pc .bshield svg{width:11px;height:13px}
+.pc .bshield.l{right:auto;left:2px}
+@media (min-width:1000px){.lc .bshield{top:7px;right:8px}.lc .bshield.l{right:58px}}

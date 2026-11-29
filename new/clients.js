@@ -144,6 +144,25 @@ SHEETS.filter = {
 function filterChanged() { keepFocus(() => { drawFilter(); drawCal(); drawList(); }); if (sheetKind === "filter") SHEETS.filter.sync(); }
 
 /* ---------- calendar ---------- */
+/* The marks on a booking's tile (version 22, Aadil's picks A and B).
+   Deposit received: the tile stays dark and yellow fills it from the bottom: a third once the deposit is in, then the rest in
+   proportion to what is paid between the deposit and the total; two small white notches at a third mark the deposit. When it
+   is all paid the tile is green (Booked). Booked: a small white shield in the top corner, filled with a tick once the bond is
+   held, an outline while it is still to pay; none for a package with no bond. Done (grey) has neither. */
+const SHIELD = on => "<svg width=\"15\" height=\"17\" viewBox=\"0 0 24 26\" aria-hidden=\"true\"><path d=\"M12 2l8 3v7c0 5.5-3.6 9.6-8 11-4.4-1.4-8-5.5-8-11V5l8-3z\" fill=\"" + (on ? "#FFFFFF" : "none") + "\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linejoin=\"round\"/>" +
+  (on ? "<path d=\"M8 12.5l3 3 5-6\" fill=\"none\" stroke=\"#2B7B4F\" stroke-width=\"2.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>" : "") + "</svg>";
+/** How full a Deposit received tile is: 1/3 + 2/3 x (received - deposit) / (total - deposit), from a third to all of it. */
+function depositFill(f) { const dep = f.deposit || 0, part = f.total > dep ? (f.received - dep) / (f.total - dep) : 0; return Math.max(1 / 3, Math.min(1, 1 / 3 + 2 / 3 * part)); }
+function tileDeco(bk, clash) {
+  if (!bk) return "";
+  const f = moneyOf(bk.ref);
+  if (bk.kind === "deposit") return "<span class=\"dfill\" style=\"height:" + (depositFill(f) * 100).toFixed(1) + "%\" aria-hidden=\"true\"></span><span class=\"dnotch l\" aria-hidden=\"true\"></span><span class=\"dnotch r\" aria-hidden=\"true\"></span>";
+  if (bk.kind === "booked" && f.bond !== "none") {
+    const on = f.bond === "held" || f.bond === "back";
+    return "<span class=\"bshield" + (on ? " on" : "") + (clash ? " l" : "") + "\" role=\"img\" aria-label=\"" + (on ? "Bond paid" : "Bond still to pay") + "\">" + SHIELD(on) + "</span>";
+  }
+  return "";
+}
 /* the month's name (or the year's) is a button: it switches between the month and the year view (version 22) */
 const CHEV = "<svg class=\"mchev\" aria-hidden=\"true\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\"><path d=\"M6 9l6 6 6-6\"/></svg>";
 function calHead(words, action, unit) {
@@ -167,15 +186,16 @@ function drawCal() {
     /* the whole tile takes the colour of its booking, the most urgent one if there are more; a day with only enquiries keeps the dashed look */
     const bk = its.filter(i => i.booking).sort((a, b) => URGENT[a.kind] - URGENT[b.kind])[0], tone = bk ? " st-" + bk.kind : its.length ? " st-enquiry" : "";
     const cls = (out ? " out" : "") + (iso === today ? " today" : "") + (!out && iso < today ? " past" : "") + tone;      /* days already gone are dulled, with whatever is on them */
+    const deco = out ? "" : tileDeco(bk, clash);
     if (P) {
       const first = bk || its[0];
       const inner = "<span class=\"num\">" + p.d + "</span><span class=\"nm\">" + (its.length ? esc(first.short) + (its.length > 1 ? " +" + (its.length - 1) : "") : "") + "</span>";
       const bang = clash ? "<span class=\"bang\" role=\"img\" aria-label=\"Clash\">!</span>" : "";
       /* more than one thing on a day: a tap asks which client first (version 22) */
-      if (its.length > 1) h += "<div class=\"pc wm-cell" + cls + "\" data-iso=\"" + iso + "\"><button type=\"button\" class=\"pcb\" data-do=\"day\" data-day=\"" + iso + "\" data-fid=\"c-" + iso + "\" aria-haspopup=\"true\" aria-label=\"" + its.length + " things on " + fmt(iso) + ": " + esc(its.map(i => i.name + ", " + word(i)).join("; ")) + "\">" + inner + "</button>" + bang + "</div>";
-      else h += "<div class=\"pc wm-cell" + cls + "\"" + (out ? "" : " data-iso=\"" + iso + "\"") + ">" + (its.length ? "<button type=\"button\" class=\"pcb\" data-do=\"item\" data-item=\"" + its[0].id + "\" data-fid=\"c-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"Open " + esc(its[0].name) + ", " + word(its[0]) + ", " + fmt(iso) + "\">" + inner + "</button>" : inner) + bang + "</div>";      /* anyone on the day opens their sheet: booked, waiting or an enquiry */
+      if (its.length > 1) h += "<div class=\"pc wm-cell" + cls + "\" data-iso=\"" + iso + "\">" + deco + "<button type=\"button\" class=\"pcb\" data-do=\"day\" data-day=\"" + iso + "\" data-fid=\"c-" + iso + "\" aria-haspopup=\"true\" aria-label=\"" + its.length + " things on " + fmt(iso) + ": " + esc(its.map(i => i.name + ", " + word(i)).join("; ")) + "\">" + inner + "</button>" + bang + "</div>";
+      else h += "<div class=\"pc wm-cell" + cls + "\"" + (out ? "" : " data-iso=\"" + iso + "\"") + ">" + deco + (its.length ? "<button type=\"button\" class=\"pcb\" data-do=\"item\" data-item=\"" + its[0].id + "\" data-fid=\"c-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"Open " + esc(its[0].name) + ", " + word(its[0]) + ", " + fmt(iso) + "\">" + inner + "</button>" : inner) + bang + "</div>";      /* anyone on the day opens their sheet: booked, waiting or an enquiry */
     } else {
-      h += "<div class=\"lc" + cls + (its.length ? " has" : "") + "\"" + (out ? "" : " data-iso=\"" + iso + "\"") + "><div class=\"dn\">" + p.d + "</div>" + its.slice().sort((a, b) => (a.booking ? URGENT[a.kind] : 9) - (b.booking ? URGENT[b.kind] : 9)).map(i =>
+      h += "<div class=\"lc" + cls + (its.length ? " has" : "") + "\"" + (out ? "" : " data-iso=\"" + iso + "\"") + ">" + deco + "<div class=\"dn\">" + p.d + "</div>" + its.slice().sort((a, b) => (a.booking ? URGENT[a.kind] : 9) - (b.booking ? URGENT[b.kind] : 9)).map(i =>
         "<button type=\"button\" class=\"pill " + i.kind + (i.booking && its.filter(o => o.booking).length > 1 ? " multi" : "") + "\" data-do=\"item\" data-item=\"" + i.id + "\" data-fid=\"c-" + i.id + "\" aria-haspopup=\"dialog\" aria-label=\"Open " + esc(i.name) + ", " + word(i) + ", " + fmt(iso) + "\">" + esc(i.short) + "</button>").join("") + (clash ? "<span class=\"ctag\">Clash</span>" : "") + "</div>";
     }
   }
@@ -233,19 +253,22 @@ function calSet(x, msecs, ease) {
 }
 const calAt = () => { const g = $("#grid"), t = g && getComputedStyle(g).transform; return t && t !== "none" ? new DOMMatrix(t).m41 : 0; };
 function calDone() { calAnim = null; calSet(0, 0); const w = calWrap(); if (w) w.classList.remove("sliding"); }
-/** Stops a slide where it is (a new touch caught it): gives back where the grid now is. A month still to change changes now. */
+/**
+ * Stops a slide where it is (a new touch caught it): gives back where the grid now is. Nothing is drawn again while the
+ * finger is down: the day under it would leave the page, and its touchend would never arrive here. Let go, and it goes to
+ * the nearer month.
+ */
 function calCatch() {
   if (!calAnim) return 0;
   clearTimeout(calAnim.timer);
-  let x = calAt();
-  if (calAnim.phase === "out") { shiftCal(calAnim.by); x += calAnim.by * calAnim.w; }
+  const x = calAt();
   calAnim = null; calSet(x, 0);
   return x;
 }
 document.addEventListener("touchstart", e => {
   calSw = null;
   const wrap = e.target.closest && e.target.closest(".caltile .calwrap");
-  if (!wrap || e.touches.length !== 1 || dlg.open) { if (calAnim && !wrap) { calCatch(); calDone(); } return; }
+  if (!wrap || e.touches.length !== 1 || dlg.open) return;                    /* a touch elsewhere lets a slide finish */
   const t = e.touches[0], base = calCatch();
   calSw = { x: t.clientX, y: t.clientY, base, now: base, last: t.clientX, at: e.timeStamp, v: 0, on: base !== 0, off: false, w: wrap.clientWidth };
 }, { passive: true });
@@ -268,8 +291,8 @@ const calEnd = e => {
   const d = calSw; calSw = null;
   if (!d || !d.on) return;
   calDragged = performance.now();
-  const v = e.timeStamp - d.at > 100 ? 0 : d.v, x = d.now;
-  const by = v < -0.4 ? 1 : v > 0.4 ? -1 : x < -d.w / 5 ? 1 : x > d.w / 5 ? -1 : 0;
+  const v = e.timeStamp - d.at > 100 ? 0 : d.v, x = d.now, cut = d.base ? d.w / 2 : d.w / 5;      /* caught while sliding: it goes to the nearer month */
+  const by = v < -0.4 ? 1 : v > 0.4 ? -1 : x < -cut ? 1 : x > cut ? -1 : 0;
   if (reduced()) { calDone(); if (by) shiftCal(by); return; }
   if (!by) { calSet(0, 380); calAnim = { phase: "in", timer: setTimeout(calDone, 400) }; return; }      /* not far enough: it springs back */
   const W = d.w + 16;
@@ -439,13 +462,13 @@ Object.assign(TAPS, {
   "ymonth": el => { S.ym = [S.yv, +el.dataset.m]; S.yv = null; drawCal(); drawList(); focusForKeys($("#mlabel")); },
   "mkey": () => { const key = $("#mkey"); if (key) showKey(key.hidden); },
   "item": (el, e) => {
-    if (el.closest("#grid")) { calTap(el, e && e.detail === 0); return; }             /* a day or a name on the calendar: the menu (version 22) */
+    if (el.closest("#grid")) { calTap(el, keyed); return; }             /* a day or a name on the calendar: the menu (version 22) */
     const sr = el.closest(".srow");
     if (sr && (sr.dataset.dragged || sr.classList.contains("open"))) { if (!sr.dataset.dragged) setOpen(sr, false); return; }      /* a tap on an open row closes it */
     const x = whoOf(el.dataset.item);
     openSheet(el.dataset.item, false, "", x && el.dataset.item[0] === "b" && moneyOf(x).cancelled ? "money" : "");      /* a row under Refunds to send: the Money sheet, with its refund tick */
   },
-  "day": (el, e) => calTap(el, e && e.detail === 0),
+  "day": (el, e) => calTap(el, keyed),
   "make": el => { if (!held || held.id !== picked) return; held.eventDate = el.dataset.skip != null ? "" : $("#edate").value; sheetFor = picked; confirmClient(); },
   "date-back": () => openSheet(picked, true),
   "new": () => openNew(),
@@ -586,7 +609,7 @@ Object.assign(TAPS, {
   "hold-close": () => closeHold(),
   "hold-pick": (el, e) => {
     const i = itemOf(el.dataset.who), cell = holdFrom; if (!i || !cell) return;
-    if (i.booking) openHold(cell, [i], e && e.detail === 0); else { closeHold(true); openSheet(i.id); }      /* an enquiry opens as it does on its own day */
+    if (i.booking) openHold(cell, [i], keyed); else { closeHold(true); openSheet(i.id); }      /* an enquiry opens as it does on its own day */
   },
   "hold-go": el => {
     const id = el.dataset.who, row = +id.slice(1), act = el.dataset.act; closeHold(true);
