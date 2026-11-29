@@ -1095,7 +1095,7 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
    sheet, holding a calendar day for a menu, and the month's counts under its name
    ====================================================================== */
 /* a checklist row's quick answer, on its right */
-.rbox>.ans{position:relative;flex-shrink:1;min-width:0;max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:700;text-align:right;color:rgba(250,250,247,.9)}
+.rbox>.ans{position:relative;flex-shrink:1;min-width:0;max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:700;text-align:right;color:var(--text)}
 .dsh{padding-top:12px}
 .dsh+.rrows{margin-top:8px}
 
@@ -1111,7 +1111,7 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 .caltile{position:relative}
 .mmid{display:flex;flex-direction:column;align-items:center;min-width:0}
 .mbar .mmid{font-size:inherit}
-.mbar .mcounts{width:auto;height:auto;min-height:24px;display:inline-flex;align-items:center;gap:10px;margin-top:2px;padding:2px 8px;border:0;border-radius:999px;background:none;box-shadow:none;color:var(--mute);font:700 12px var(--font);letter-spacing:0}
+.mbar .mcounts{width:auto;height:auto;min-height:24px;display:inline-flex;align-items:center;gap:10px;margin-top:2px;padding:2px 8px;border:0;border-radius:999px;background:none;box-shadow:none;color:#DEE1E4;font:700 12px var(--font);letter-spacing:0}      /* quiet, but 4.5:1 on the tile's lightest metal */
 .mbar .mcounts:active{box-shadow:none}
 .mcounts .mc{display:inline-flex;align-items:center;gap:4px}
 .mcounts .mc b{font-weight:700}
