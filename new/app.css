@@ -191,8 +191,12 @@ h1{margin:16px 0 0;font-size:36px;font-weight:900;letter-spacing:-.05em;line-hei
 .rows{margin:0 20px}
 .row{display:flex;align-items:flex-start;gap:12px;width:100%;padding:10px 0;border:0;border-bottom:1.5px solid var(--line);background:transparent;text-align:left;font-family:var(--font);color:var(--text)}
 .when{display:block;width:58px;flex-shrink:0;line-height:1.15}
-.when span:first-child{display:block;font-size:12px;font-weight:700;color:var(--mute)}
-.when span:last-child{display:block;font-size:15px;font-weight:800}
+.when .wd{display:block;font-size:12px;font-weight:700;color:var(--mute)}
+.when .dt{display:block;font-size:15px;font-weight:800}
+.when .tm,.when .te{display:block;margin-top:1px;font-size:12px;font-weight:700;white-space:nowrap}          /* a booking's start and end time (version 21) */
+.when .tm{margin-top:4px}
+.when .te{color:var(--mute)}
+.when .dt+.te{margin-top:4px}
 .who{display:block;flex:1;min-width:0}
 .who .n{display:block;font-size:16px;font-weight:800;line-height:1.2}
 .who .s{display:block;font-size:13px;color:var(--mute);overflow-wrap:anywhere}
@@ -888,29 +892,36 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 .dayrow{width:100%;min-height:56px;border:0;border-bottom:1.5px solid var(--line);background:transparent;color:var(--text);font-family:var(--font);text-align:left}
 .dayrow .dgo{flex-shrink:0;font-size:14px;font-weight:800;text-decoration:underline;text-underline-offset:3px}
 
-/* the Clients list on a phone: a booking's row slides left over three round buttons, Board, Screen and Cancel (look B).
-   --sw = how far it slides: the three 50 px circles, their 18 px gaps and a margin each side. On a narrow phone they shrink
-   to 46 px with 14 px gaps, so part of the client's name stays in sight. */
-.srow{position:relative;overflow:hidden;--sw:216px}
+/* the Clients list on a phone: swiping a booking's row left brings four round buttons in from the right, Board, Screen,
+   Details and Cancel (look B; version 21), over the end of the row. The row moves only --shift (its date column and gap),
+   so the client's name stays in sight at the left. --sw = the buttons' panel: four 44 px circles, 12 px gaps and a margin
+   each side; on a narrow phone 40 px circles with 8 px gaps. */
+.srow{position:relative;overflow:hidden;--sw:236px;--shift:70px}
 .srow .row{position:relative;z-index:1;background:#0E0E0F;transition:transform 300ms cubic-bezier(.32,.72,0,1)}
-.srow.drag .row{transition:none}
-.srow.open .row{transform:translateX(calc(var(--sw) * -1))}
-.sacts{position:absolute;top:0;right:0;bottom:1.5px;width:var(--sw);display:flex;align-items:center;justify-content:center;gap:18px}
+.srow.drag .row,.srow.drag .sacts{transition:none}
+.srow.open .row{transform:translateX(calc(var(--shift) * -1))}
+.sacts{position:absolute;z-index:2;top:0;right:0;bottom:1.5px;width:var(--sw);display:flex;align-items:center;justify-content:center;gap:12px;background:#0E0E0F;transform:translateX(100%);transition:transform 300ms cubic-bezier(.32,.72,0,1)}
+.srow.open .sacts{transform:none}
+.srow.open .sacts,.srow.drag .sacts,.srow.hint .sacts{box-shadow:-10px 0 18px rgba(0,0,0,.55)}
 .qbtn{display:flex;flex-direction:column;align-items:center;gap:5px;padding:0;border:0;background:transparent;color:var(--mute);font-family:var(--font)}
-.qc{display:flex;align-items:center;justify-content:center;width:50px;height:50px;border-radius:50%;color:#F9D65C;border:1.5px solid transparent;
+.qc{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;color:#F9D65C;border:1.5px solid transparent;
   background:linear-gradient(122deg,transparent 58%,rgba(255,255,255,.17) 70%,rgba(255,255,255,.05) 74%,transparent 80%) padding-box,linear-gradient(160deg,#4A4D53 0%,#1E1F22 38%,#0D0E0F 62%,#2A2C30 100%) padding-box,
     linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,.25) 22%,rgba(0,0,0,.5) 60%,rgba(255,255,255,.4)) border-box;box-shadow:0 1px 0 rgba(0,0,0,.9),0 10px 20px rgba(0,0,0,.6)}
 .qc.red{color:#E8867A}
 .qc svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.ql{font-size:11.5px;font-weight:800;line-height:1;color:var(--mute)}
-@media (max-width:359px){.srow{--sw:190px}.sacts{gap:14px}.qc{width:46px;height:46px}}
+.ql{font-size:11px;font-weight:800;line-height:1;color:var(--mute)}
+@media (max-width:359px){.srow{--sw:204px}.sacts{gap:8px}.qc{width:40px;height:40px}}
 .srow.hint .row{animation:swHint 1.6s cubic-bezier(.32,.72,0,1) both}
-@keyframes swHint{0%{transform:none}30%,62%{transform:translateX(calc(var(--sw) * -1))}100%{transform:none}}
+.srow.hint .sacts{animation:swHintActs 1.6s cubic-bezier(.32,.72,0,1) both}
+@keyframes swHint{0%{transform:none}30%,62%{transform:translateX(calc(var(--shift) * -1))}100%{transform:none}}
+@keyframes swHintActs{0%{transform:translateX(100%)}30%,62%{transform:none}100%{transform:translateX(100%)}}
 @media (prefers-reduced-motion:reduce){
-  .srow .row{transition:none}
+  .srow .row,.srow .sacts{transition:none}
   .srow.hint .row{animation:swHintStep 1.6s step-end both}
+  .srow.hint .sacts{animation:swHintActsStep 1.6s step-end both}
 }
-@keyframes swHintStep{0%{transform:none}10%{transform:translateX(calc(var(--sw) * -1))}75%{transform:none}}
+@keyframes swHintStep{0%{transform:none}10%{transform:translateX(calc(var(--shift) * -1))}75%{transform:none}}
+@keyframes swHintActsStep{0%{transform:translateX(100%)}10%{transform:none}75%{transform:translateX(100%)}}
 /* a laptop has no swipe: the same three buttons show at the end of a booking's row while the pointer is on it (or a key is) */
 .lrow{position:relative}
 .lacts{position:absolute;top:50%;right:0;display:flex;gap:14px;padding:4px 0 4px 28px;transform:translateY(-50%);background:linear-gradient(90deg,rgba(14,14,15,0),#0E0E0F 28px);opacity:0;pointer-events:none;transition:opacity 160ms ease}
@@ -1078,3 +1089,49 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 .cxkey i.now{width:12px;height:12px;border-radius:3px;background:transparent;box-shadow:inset 0 0 0 2px #E9ECEF}
 .cxpick{margin:10px 0 0;font-size:15px}
 .whytk{margin-top:12px}
+
+/* ======================================================================
+   Version 21 (Aadil, 29 Nov): times in the list, the checklist with answers, four swipe buttons, previews, the Details
+   sheet, holding a calendar day for a menu, and the month's counts under its name
+   ====================================================================== */
+/* a checklist row's quick answer, on its right */
+.rbox>.ans{position:relative;flex-shrink:1;min-width:0;max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:700;text-align:right;color:var(--text)}
+.dsh{padding-top:12px}
+.dsh+.rrows{margin-top:8px}
+
+/* Board and Screen previews over the list or the calendar */
+.pvbody{margin-top:14px}
+.pvbody .olab{margin:10px 0 6px;font-size:13px;font-weight:800;color:var(--mute)}
+.pvbody .olab:first-child{margin-top:0}
+.pv-board{display:flex;justify-content:center}
+.pvimg{display:block;max-width:100%;height:auto;border-radius:10px;box-shadow:0 14px 26px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.08)}
+.pvedit{display:flex;justify-content:center;margin-top:16px}
+
+/* the month's counts under its name: small dots, muted numbers, no words; tap for the key in words */
+.caltile{position:relative}
+.mmid{display:flex;flex-direction:column;align-items:center;min-width:0}
+.mbar .mmid{font-size:inherit}
+.mbar .mcounts{width:auto;height:auto;min-height:24px;display:inline-flex;align-items:center;gap:10px;margin-top:2px;padding:2px 8px;border:0;border-radius:999px;background:none;box-shadow:none;color:#DEE1E4;font:700 12px var(--font);letter-spacing:0}      /* quiet, but 4.5:1 on the tile's lightest metal */
+.mbar .mcounts:active{box-shadow:none}
+.mcounts .mc{display:inline-flex;align-items:center;gap:4px}
+.mcounts .mc b{font-weight:700}
+.mcounts .mc.none{opacity:.5}
+.mcounts .dot{width:8px;height:8px;border:0}
+.mcounts .keyq,.mkey .keyq{display:inline-block;flex-shrink:0;width:9px;height:9px;border-radius:50%;border:1.5px dashed var(--text)}
+.mkey{position:absolute;top:58px;left:50%;z-index:6;display:flex;flex-direction:column;gap:7px;width:max-content;max-width:calc(100% - 24px);padding:10px 14px;border-radius:12px;transform:translateX(-50%);background:#17181A;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 12px 24px rgba(0,0,0,.7);font-size:13px;font-weight:600;color:var(--text)}
+.mkey[hidden]{display:none}
+.mkey span{display:inline-flex;align-items:center;gap:8px}
+.mkey .dot{width:11px;height:11px}
+.mkey .bang{width:13px;height:13px;font-size:9px;line-height:13px}
+
+/* holding a day: no text selection or iOS callout on the calendar's days */
+#grid .pc,#grid .pcb,#grid .lc,#grid .pill{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.holdwrap{position:fixed;inset:0;z-index:44}
+.holdscrim{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:rgba(0,0,0,.28)}
+.holdm{position:absolute;padding:10px 12px 10px;border-radius:20px;background:rgba(17,18,20,.96);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 16px 32px rgba(0,0,0,.7);animation:holdIn 160ms cubic-bezier(.23,1,.32,1) both}
+.holdn{margin:0 4px 8px;max-width:236px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:800;color:var(--text)}
+.holdacts{display:flex;gap:12px}
+.holdpick{display:flex;flex-direction:column;gap:6px;min-width:200px}
+.holdc{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border:0;border-radius:12px;color:#FAFAF7;font:800 15px var(--font);text-align:left;text-shadow:0 -1px 0 rgba(0,0,0,.6);background:linear-gradient(180deg,#848890 0%,#62666D 36%,#51555B 62%,#45494F 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),inset 0 -1px 0 rgba(0,0,0,.7),0 2px 0 #050505}
+@keyframes holdIn{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.holdm{animation:none}}

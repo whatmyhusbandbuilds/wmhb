@@ -6,7 +6,7 @@
    Nothing has Undo: a payment logged by mistake is removed in History. A payment is never deleted: it is marked removed in
    the tracker, keeps its line in History, and counts for nothing. */
 
-let sheetFor = "", held = null, histOpen = false, keyNote = "", barWas = null;
+let sheetFor = "", sheetPart = "", held = null, histOpen = false, keyNote = "", barWas = null;      /* sheetPart "money": only the money (a held calendar day's Money, version 21) */
 const bookingAt = row => (S.data.bookings || []).find(b => b.row === row);
 const enquiryAt = row => (S.data.enquiries || []).find(q => q.row === row);
 const whoOf = id => !S.data || !id ? null : id[0] === "b" ? bookingAt(+id.slice(1)) : enquiryAt(+id.slice(1));
@@ -25,16 +25,20 @@ const holding = () => held && held.id === sheetFor && !held.saving ? held : fres
 
 /* ---------- the sheet ---------- */
 const openClient = row => openSheet("b" + row);
-/** Opens the client sheet. keep = it is only being drawn again (or came back from a smaller sheet): what it holds stays. said = what was saved. */
-function openSheet(id, keep, said) {
+/**
+ * Opens the client sheet. keep = it is only being drawn again (or came back from a smaller sheet): what it holds stays.
+ * said = what was saved. part = "money" for only its money part: the bar, the amount box, the bond and History (version 21).
+ */
+function openSheet(id, keep, said, part) {
   const x = whoOf(id); if (!x) { hide(); return; }
-  if (!keep || !held || held.id !== id) { held = freshHeld(id); histOpen = false; keyNote = ""; }
+  if (!keep || !held || held.id !== id) { held = freshHeld(id); histOpen = false; keyNote = ""; sheetPart = part || ""; }
   const again = sheetKind === "client" && sheetFor === id;
   const slotSaid = again && $("#said", dlg) ? $("#said", dlg).textContent : "", slotErr = again && $("#err", dlg) ? $("#err", dlg).textContent : "";
   sheetFor = id;
   const booking = id[0] === "b", f = booking ? moneyOf(x) : null;
   const body = !booking ? enquiryHeadOf(x) + statusPart(x, false) + contactPart(x, true) + keenPart(x)
     : f.cancelled ? bookingHead(x) + cancelledPart(x) + historyPart(x) + contactPart(x, false)
+    : sheetPart === "money" ? bookingHead(x) + payPart(x) + bondPart(x) + historyPart(x)
     : bookingHead(x) + statusPart(x, true) + payPart(x) + bondPart(x) + historyPart(x) + contactPart(x, false) + linksPart(x);
   show("client", body + sheetFoot("<button class=\"btn big confirm\" type=\"button\" data-do=\"cs-confirm\" data-fid=\"cs-confirm\"" + (held.saving ? " disabled" : "") + ">" + (held.saving ? "Saving…" : "Confirm") + "</button>", said || slotSaid, said ? "" : slotErr));
   dlg.setAttribute("aria-label", booking ? "Client" : "Enquiry");
@@ -49,7 +53,7 @@ SHEETS.client = {
 function bookingHead(b) {
   const f = moneyOf(b), where = [txt(b.venue), txt(b.suburb)].filter(Boolean).join(", "), src = holding().source || sourceOf(b, false);
   return "<h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">" + esc(b.client) + "</h2>" +
-    "<p class=\"sub\">" + [txt(b.type), f.date ? dayOf(f.date) : "No date yet", where].filter(Boolean).map(p => "<span class=\"nw\">" + esc(p) + "</span>").join(", ") + (txt(b.invoice) ? " <span class=\"csinv\">" + esc(b.invoice) + "</span>" : "") + "</p>" +
+    "<p class=\"sub\">" + [txt(b.type), f.date ? dayOf(f.date) : "No date yet", timesWords(timesOf(b)), where].filter(Boolean).map(p => "<span class=\"nw\">" + esc(p) + "</span>").join(", ") + (txt(b.invoice) ? " <span class=\"csinv\">" + esc(b.invoice) + "</span>" : "") + "</p>" +
     "<div class=\"cstag\">" + sourceTag(src, "b" + b.row) + "</div>";
 }
 function enquiryHeadOf(q) {
@@ -356,9 +360,10 @@ Object.assign(TAPS, {
     const card = $("[data-ecard=\"" + row + "\"]"); if (card) { card.scrollIntoView({ block: "start" }); $(".ehead", card).focus({ preventScroll: true }); }
   },
   "cs-designs": el => { hide(); TAPS["dz-client"]({ dataset: { row: el.dataset.row } }); },
-  /* the round buttons behind a booking row swiped left (or beside it on a laptop) */
-  "q-board": el => designsFor(+el.dataset.who.slice(1), "board"),
-  "q-screen": el => designsFor(+el.dataset.who.slice(1), "screen"),
+  /* the round buttons behind a booking row swiped left (or beside it on a laptop): sheets over the list (version 21) */
+  "q-board": el => openPreview(+el.dataset.who.slice(1), "board"),
+  "q-screen": el => openPreview(+el.dataset.who.slice(1), "screen"),
+  "q-details": el => openDetails(+el.dataset.who.slice(1)),
   "q-cancel": el => openCancel(+el.dataset.who.slice(1))
 });
 /* the amount box: held as it is typed, and shown ahead of what is paid */
