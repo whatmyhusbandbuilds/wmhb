@@ -153,15 +153,46 @@ const SHIELD = on => "<svg width=\"15\" height=\"17\" viewBox=\"0 0 24 26\" aria
   (on ? "<path d=\"M8 12.5l3 3 5-6\" fill=\"none\" stroke=\"#2B7B4F\" stroke-width=\"2.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>" : "") + "</svg>";
 /** How full a Deposit received tile is: 1/3 + 2/3 x (received - deposit) / (total - deposit), from a third to all of it. */
 function depositFill(f) { const dep = f.deposit || 0, part = f.total > dep ? (f.received - dep) / (f.total - dep) : 0; return Math.max(1 / 3, Math.min(1, 1 / 3 + 2 / 3 * part)); }
-function tileDeco(bk, clash) {
-  if (!bk) return "";
-  const f = moneyOf(bk.ref);
-  if (bk.kind === "deposit") return "<span class=\"dfill\" style=\"height:" + (depositFill(f) * 100).toFixed(1) + "%\" aria-hidden=\"true\"></span><span class=\"dnotch l\" aria-hidden=\"true\"></span><span class=\"dnotch r\" aria-hidden=\"true\"></span>";
-  if (bk.kind === "booked" && f.bond !== "none") {
+/* Late money (version 23, Aadil's D). A booking is late when its next payment is past the due date the Money tab shows for
+   it ("Next: Deposit … due …", "Next: Balance … due …"), so the two always agree: the deposit by the date in the tracker's
+   Next step, the final payment by that or by the package's own due time before the event (Prices). Booked and Done owe
+   nothing, so they are never late. An enquiry is urgent when its event is so close that its payment would already be due if
+   it booked today: within the shortest due time of the packages for its kind of event (of all packages if its kind isn't
+   known). */
+/** {days, what} when a booking's money is late, or null. */
+function lateOf(b) {
+  const f = moneyOf(b), today = todayIso();
+  if (f.cancelled || (f.stage !== "waiting" && f.stage !== "deposit") || !f.next || !f.next.due || f.next.due >= today) return null;
+  return { days: Math.round((ms(today) - ms(f.next.due)) / DAY), what: f.stage === "waiting" ? "Deposit" : "Final payment" };
+}
+function urgentEnquiry(q) {
+  const date = parseLoose(q.date), today = todayIso(); if (!date || date < today) return false;
+  const all = Object.values((S.T || readTerms(S.data)).packages).filter(p => p.dueDays != null), kind = kindOfType(q.type);
+  const pool = kind && all.some(p => kindOfPackage(p) === kind) ? all.filter(p => kindOfPackage(p) === kind) : all;
+  return !!pool.length && addDays(date, -Math.min.apply(null, pool.map(p => p.dueDays))) <= today;
+}
+/** The day's late tag: the latest booking on it, or an urgent enquiry ("now"). */
+function dayLate(its) {
+  const late = its.filter(i => i.booking).map(i => lateOf(i.ref)).filter(Boolean).sort((a, b) => b.days - a.days)[0];
+  return late || (its.some(i => !i.booking && urgentEnquiry(i.ref)) ? { now: true } : null);
+}
+/**
+ * The marks on a tile: the deposit's fill (clipped to the tile), the bond's shield (always top right), the clash mark
+ * (always top left, version 23: they no longer swap) and the late tag (top right, over the edge; booked days are never late,
+ * so it never meets the shield).
+ */
+function tileDeco(its, bk, clash) {
+  const P = phone(), f = bk ? moneyOf(bk.ref) : null, late = dayLate(its);
+  let h = "";
+  if (bk && bk.kind === "deposit") h += "<span class=\"dclip\" aria-hidden=\"true\"><span class=\"dfill\" style=\"height:" + (depositFill(f) * 100).toFixed(1) + "%\"></span><span class=\"dnotch l\"></span><span class=\"dnotch r\"></span></span>";
+  if (bk && bk.kind === "booked" && f.bond !== "none") {
     const on = f.bond === "held" || f.bond === "back";
-    return "<span class=\"bshield" + (on ? " on" : "") + (clash ? " l" : "") + "\" role=\"img\" aria-label=\"" + (on ? "Bond paid" : "Bond still to pay") + "\">" + SHIELD(on) + "</span>";
+    h += "<span class=\"bshield" + (on ? " on" : "") + "\" role=\"img\" aria-label=\"" + (on ? "Bond paid" : "Bond still to pay") + "\">" + SHIELD(on) + "</span>";
   }
-  return "";
+  if (late) h += "<span class=\"ltag\" role=\"img\" aria-label=\"" + (late.now ? "An enquiry so close its payment would already be due" : late.what + " " + late.days + " day" + (late.days === 1 ? "" : "s") + " late") + "\">" +
+    (late.now ? (P ? "now" : "pay now") : late.days + "d" + (P ? "" : " late")) + "</span>";
+  if (clash && P) h += "<span class=\"bang\" role=\"img\" aria-label=\"Clash\">!</span>";
+  return h;
 }
 /* the month's name (or the year's) is a button: it switches between the month and the year view (version 22) */
 const CHEV = "<svg class=\"mchev\" aria-hidden=\"true\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\"><path d=\"M6 9l6 6 6-6\"/></svg>";
@@ -186,11 +217,11 @@ function drawCal() {
     /* the whole tile takes the colour of its booking, the most urgent one if there are more; a day with only enquiries keeps the dashed look */
     const bk = its.filter(i => i.booking).sort((a, b) => URGENT[a.kind] - URGENT[b.kind])[0], tone = bk ? " st-" + bk.kind : its.length ? " st-enquiry" : "";
     const cls = (out ? " out" : "") + (iso === today ? " today" : "") + (!out && iso < today ? " past" : "") + tone;      /* days already gone are dulled, with whatever is on them */
-    const deco = out ? "" : tileDeco(bk, clash);
+    const deco = out ? "" : tileDeco(its, bk, clash);
     if (P) {
       const first = bk || its[0];
       const inner = "<span class=\"num\">" + p.d + "</span><span class=\"nm\">" + (its.length ? esc(first.short) + (its.length > 1 ? " +" + (its.length - 1) : "") : "") + "</span>";
-      const bang = clash ? "<span class=\"bang\" role=\"img\" aria-label=\"Clash\">!</span>" : "";
+      const bang = "";                                     /* the clash mark is one of the tile's marks now (tileDeco) */
       /* more than one thing on a day: a tap asks which client first (version 22) */
       if (its.length > 1) h += "<div class=\"pc wm-cell" + cls + "\" data-iso=\"" + iso + "\">" + deco + "<button type=\"button\" class=\"pcb\" data-do=\"day\" data-day=\"" + iso + "\" data-fid=\"c-" + iso + "\" aria-haspopup=\"true\" aria-label=\"" + its.length + " things on " + fmt(iso) + ": " + esc(its.map(i => i.name + ", " + word(i)).join("; ")) + "\">" + inner + "</button>" + bang + "</div>";
       else h += "<div class=\"pc wm-cell" + cls + "\"" + (out ? "" : " data-iso=\"" + iso + "\"") + ">" + deco + (its.length ? "<button type=\"button\" class=\"pcb\" data-do=\"item\" data-item=\"" + its[0].id + "\" data-fid=\"c-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"Open " + esc(its[0].name) + ", " + word(its[0]) + ", " + fmt(iso) + "\">" + inner + "</button>" : inner) + bang + "</div>";      /* anyone on the day opens their sheet: booked, waiting or an enquiry */
@@ -200,6 +231,7 @@ function drawCal() {
     }
   }
   $("#grid").innerHTML = h;
+  if (typeof fc !== "undefined" && fc) cardRedrawn();          /* a card is out: its day stays empty */
   $("#clashes").innerHTML = [...S.clash].filter(e => e[0].slice(0, 7) === ymKey()).sort().map(([iso, its]) => {
     const q = its.find(i => !i.booking);
     return "<div class=\"clash wm-card\"><span class=\"bang\" aria-hidden=\"true\">!</span><span class=\"t\"><b>Clash on " + fmt(iso) + ".</b> " + esc(listAnd(its.map(said))) + ", on the same day.</span>" + (q ? "<button class=\"cardbtn wm-card\" type=\"button\" data-do=\"item\" data-item=\"" + q.id + "\" data-fid=\"x-" + iso + "\" aria-haspopup=\"dialog\">Open</button>" : "") + "</div>";
@@ -559,11 +591,10 @@ function swipeHint() {
   }, 700);
 }
 
-/* ---------- a tap on a booking's day on the calendar: Board, Screen, Money and Details (version 22) ----------
-   A tap puts four round buttons beside the day (a hold of a second did, in version 21); each opens its sheet over the
-   calendar, and closing that comes back to the same month. A day with more than one client (two bookings, or a booking and
-   an enquiry) asks which client first. A day with only an enquiry opens the enquiry, as before. On a laptop a click on a
-   name does the same for that client. Focus moves into the menu only when it was opened with a key. */
+/* ---------- a tap on a booking's day on the calendar: its card (version 23; four round buttons in version 22) ----------
+   A tap flips the day over into its card (card.js). A day with more than one client (two bookings, or a booking and an
+   enquiry) asks which client first, and the card flips out of that day. A day with only an enquiry opens the enquiry, as
+   before. On a laptop a click on a name opens that client's card. */
 let holdFrom = null;
 const HOLD_ACTS = [["board", "Board"], ["screen", "Screen"], ["money", "Money"], ["details", "Details"]];
 /** Who a tapped day (or a clicked name on a laptop) stands for: bookings first, the most urgent first, then enquiries. */
@@ -573,25 +604,22 @@ function dayClients(cell, pill) {
   const one = pill && on.find(i => i.id === pill.dataset.item);
   return one ? [one] : on;
 }
-/** A tap on a day or a name: the menu for a booking, an enquiry's sheet, or which client first. byKey = Enter or Space. */
+/** A tap on a day or a name: a booking's card, an enquiry's sheet, or which client first. byKey = Enter or Space. */
 function calTap(el, byKey) {
   const cell = el.closest("[data-iso]"), list = dayClients(cell, el.classList.contains("pill") ? el : null);
   if (!list.length) return;
-  if (list.length === 1 && !list[0].booking) { openSheet(list[0].id); return; }
+  if (list.length === 1) { if (list[0].booking) openDayCard(cell, list[0], byKey); else openSheet(list[0].id); return; }
   openHold(cell, list, byKey);
 }
 addEventListener("scroll", () => { if ($("#holdm")) closeHold(); }, { passive: true });
 
-/** The menu for a tapped day: which client first if there are more, then the four buttons. */
+/** "Which client?" for a tapped day with more than one client on it. */
 function openHold(cell, list, byKey) {
-  if (!list.length) return;
+  if (list.length < 2) return;
   closeHold(true); holdFrom = cell;
   const wrap = document.createElement("div"); wrap.className = "holdwrap"; wrap.id = "holdm";
-  const one = list.length === 1 ? list[0] : null;
   wrap.innerHTML = "<button class=\"holdscrim\" type=\"button\" data-do=\"hold-close\" tabindex=\"-1\" aria-label=\"Close the menu\"></button>" +
-    "<div class=\"holdm\" role=\"group\" aria-label=\"" + esc(one ? one.name : "Which client?") + "\">" + (one
-      ? "<p class=\"holdn\">" + esc(one.name) + "</p><div class=\"holdacts\">" + HOLD_ACTS.map(a => "<button type=\"button\" class=\"qbtn\" data-do=\"hold-go\" data-act=\"" + a[0] + "\" data-who=\"" + one.id + "\" data-fid=\"hold-" + a[0] + "\" aria-label=\"" + a[1] + ", " + esc(one.name) + "\"><span class=\"qc\" aria-hidden=\"true\"><svg width=\"21\" height=\"21\" viewBox=\"0 0 24 24\">" + QUICK_ICON[a[0]] + "</svg></span><span class=\"ql\" aria-hidden=\"true\">" + a[1] + "</span></button>").join("") + "</div>"
-      : "<p class=\"holdn\">Which client?</p><div class=\"holdpick\">" + list.map(i => "<button type=\"button\" class=\"holdc\" data-do=\"hold-pick\" data-who=\"" + i.id + "\" data-fid=\"hold-pick-" + i.id + "\"" + (i.booking ? "" : " aria-haspopup=\"dialog\"") + ">" + (i.booking ? "<i class=\"dot " + i.kind + "\" aria-hidden=\"true\"></i>" : "<i class=\"keyq\" aria-hidden=\"true\"></i>") + esc(i.name) + (i.booking ? "" : "<span class=\"sr\">, enquiry</span>") + "</button>").join("") + "</div>") + "</div>";
+    "<div class=\"holdm\" role=\"group\" aria-label=\"Which client?\">" + "<p class=\"holdn\">Which client?</p><div class=\"holdpick\">" + list.map(i => "<button type=\"button\" class=\"holdc\" data-do=\"hold-pick\" data-who=\"" + i.id + "\" data-fid=\"hold-pick-" + i.id + "\"" + (i.booking ? "" : " aria-haspopup=\"dialog\"") + ">" + (i.booking ? "<i class=\"dot " + i.kind + "\" aria-hidden=\"true\"></i>" : "<i class=\"keyq\" aria-hidden=\"true\"></i>") + esc(i.name) + (i.booking ? "" : "<span class=\"sr\">, enquiry</span>") + "</button>").join("") + "</div>" + "</div>";
   $("#app").appendChild(wrap);
   /* beside the day: above it, or below it when there is no room above (the phone's top bar covers the top) */
   const m = $(".holdm", wrap), r = cell.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight, topMin = phone() ? $(".bar.ph").getBoundingClientRect().bottom + 6 : 8;
@@ -609,12 +637,7 @@ Object.assign(TAPS, {
   "hold-close": () => closeHold(),
   "hold-pick": (el, e) => {
     const i = itemOf(el.dataset.who), cell = holdFrom; if (!i || !cell) return;
-    if (i.booking) openHold(cell, [i], keyed); else { closeHold(true); openSheet(i.id); }      /* an enquiry opens as it does on its own day */
-  },
-  "hold-go": el => {
-    const id = el.dataset.who, row = +id.slice(1), act = el.dataset.act; closeHold(true);
-    if (act === "board" || act === "screen") openPreview(row, act);
-    else if (act === "money") openMoney(row);
-    else openDetails(row);
+    closeHold(true);
+    if (i.booking) openDayCard(cell, i, keyed); else openSheet(i.id);      /* the booking's card flips out of the day; an enquiry opens as on its own day */
   }
 });
