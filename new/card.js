@@ -6,7 +6,9 @@
    squares. The calendar dims behind it and nothing else moves; the tile's own spot stays empty until the card flies back.
    A swipe down (1:1; past about 100 px, or a flick) or a tap outside flips it back into its day, Escape too; a smaller drag
    springs back. The card's pose is numbers tweened every frame, so a tap outside while it opens turns it round from wherever
-   it is, with no jump. Transform only, with both faces' backs hidden. With Reduce Motion it fades and scales in instead. */
+   it is, with no jump. Transform only, with both faces' backs hidden. With Reduce Motion it fades and scales in instead.
+   An enquiry's day flips the same way into a dark card (Contact, Book them, Details, Not going ahead), and an empty day from
+   today on into a small card with Add a booking (version 23, sections 7 and 8). */
 
 let fc = null, fp = null, fraf = 0, fdrag = null;      /* the card that is out, its pose, the frame asked for, a finger on it */
 /** A cubic-bezier easing, as CSS draws it. */
@@ -44,6 +46,42 @@ function fcTween(steps, done) {
 /* ---------- the card's face ---------- */
 const CARD_CHIP = { booked: "Booked", deposit: "Deposit in", waiting: "Waiting on deposit" };
 const PIN = '<path d="M12 21s-6.5-6.1-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 14.9 12 21 12 21z"/><circle cx="12" cy="9.8" r="2.3"/>';
+const CARD_ICONS = {
+  contact: '<path d="M4 5.5h16v10H9l-4 3.5v-3.5H4z"/><path d="M8 9.5h8M8 12.5h5"/>',
+  book: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.2"/><path d="M3.5 9.5h17M8 3v4M16 3v4M8.5 14.5l2.5 2.5 4.5-5"/>',
+  nope: '<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>',
+  add: '<path d="M12 5v14M5 12h14"/>'
+};
+const ENQ_ACTS = [["contact", "Contact"], ["book", "Book them"], ["details", "Details"], ["nope", "Not going ahead"]];
+const FULL_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+/** How an enquiry got in touch, in words: "Instagram @handle", "Phone 021 …", "Email …". */
+function gotInTouchWords(q) {
+  const s = sourceOf(q, true), h = txt(s.handle);
+  if (!s.source) return "";
+  if (s.source === "Text or call") return h ? "Phone " + h : "Text or call";
+  if (s.source === "Instagram" || s.source === "TikTok") return s.source + (h ? " @" + h.replace(/^@/, "") : "");
+  return s.source + (h ? " " + h : "");
+}
+const actBtn = (act, words, icon, who) => "<button type=\"button\" class=\"fact\" data-act=\"" + act + "\" data-fid=\"fc-" + act + "\" aria-label=\"" + esc(words + (who ? ", " + who : "")) + "\">" + cardIcon(icon, 26) + "<span>" + esc(words) + "</span></button>";
+const cardHint = "<p class=\"fbh\">Swipe down or tap outside to close</p>";
+/** An enquiry's card: the date and its chips, the name, the event, where, how they got in touch and when, and the four. */
+function enquiryFace(item) {
+  const q = item.ref, date = parseLoose(q.date), got = gotInTouchWords(q), recd = parseLoose(q.received) || txt(q.received);
+  return "<div class=\"fbk s-enq\"><div class=\"finfo\"><div class=\"fbt\"><span>" + esc(date ? fmt(date) : txt(q.date) || "No date yet") + "</span><span class=\"fchip\">Enquiry</span>" + (urgentEnquiry(q) ? "<span class=\"fchip now\">Payment due now</span>" : "") + "</div>" +
+    "<h2 class=\"fbn\" id=\"fc-name\" tabindex=\"-1\">" + esc(item.name) + "</h2>" +
+    "<div class=\"fbm\">" + esc(txt(q.type) || "Event type not set yet") + "</div>" +
+    "<div class=\"fbm2 floc\">" + cardIcon(PIN, 15) + "<span>" + esc(item.venue || "Venue not set yet") + "</span></div>" +
+    (got ? "<div class=\"fbm2\">" + esc(got) + "</div>" : "") +
+    (recd ? "<div class=\"fbm2 fdim\">Enquired " + esc(/^\d{4}-/.test(recd) ? dParts(recd).d + " " + dParts(recd).mo : recd) + "</div>" : "") + "</div>" +
+    "<div class=\"facts\" id=\"fc-acts\">" + ENQ_ACTS.map(a => actBtn(a[0], a[1], CARD_ICONS[a[0]] || QUICK_ICON[a[0]], item.name)).join("") + "</div>" + cardHint + "</div>";
+}
+/** An empty day's card: the big day and its weekday, and Add a booking. */
+function emptyFace(item) {
+  const p = dParts(item.iso), wd = FULL_DAYS[new Date(Date.UTC(p.y, p.m, p.d)).getUTCDay()];
+  return "<div class=\"fbk s-empty\"><div class=\"finfo\"><div class=\"fbig\"><b>" + p.d + "</b><span>" + wd + "</span></div>" +
+    "<h2 class=\"fbm2 fnone\" id=\"fc-name\" tabindex=\"-1\">Nothing booked on this day yet.</h2></div>" +
+    "<div class=\"facts one\">" + actBtn("add", "Add a booking", CARD_ICONS.add, fmt(item.iso)) + "</div>" + cardHint + "</div>";
+}
 const cardIcon = (paths, size) => "<svg class=\"fic\" width=\"" + size + "\" height=\"" + size + "\" viewBox=\"0 0 24 24\" aria-hidden=\"true\">" + paths + "</svg>";
 /** The status chip: what is late, if anything ("Deposit 5 days late"), or where it is up to. */
 function cardChip(item) {
@@ -51,6 +89,8 @@ function cardChip(item) {
   return late ? late.what + " " + late.days + " day" + (late.days === 1 ? "" : "s") + " late" : CARD_CHIP[item.kind];
 }
 function cardFace(item) {
+  if (item.empty) return emptyFace(item);
+  if (!item.booking) return enquiryFace(item);
   const b = item.ref, f = moneyOf(b), where = [txt(b.venue), txt(b.suburb)].filter(Boolean).join(", "), times = timesWords(timesOf(b));
   const shield = item.kind === "booked" && f.bond !== "none" ? "<span class=\"fshb\" role=\"img\" aria-label=\"" + (f.bond === "held" || f.bond === "back" ? "Bond paid" : "Bond still to pay") + "\">" + SHIELD(f.bond === "held" || f.bond === "back").replace("width=\"15\" height=\"17\"", "width=\"18\" height=\"20\"") + "</span>" : "";
   return "<div class=\"fbk s-" + item.kind + "\">" +
@@ -94,14 +134,14 @@ function openDayCard(cell, item, byKey) {
   $(".ffront", ov).appendChild(copy);
   cell.style.visibility = "hidden";
   $("#main").inert = true;
-  fc = { ov, card, faces: [$(".ffront", ov), back], scrim: $(".fcscrim", ov), tile: cell, iso: cell.dataset.iso, row: item.ref.row, g, phase: "opening", byKey };
+  fc = { ov, card, faces: [$(".ffront", ov), back], scrim: $(".fcscrim", ov), tile: cell, iso: cell.dataset.iso, item, row: item.ref ? item.ref.row : 0, g, phase: "opening", byKey };
   const done = () => { if (!fc || fc.phase !== "opening") return; fc.phase = "open"; if (fc.byKey) focusForKeys($(".fact", ov)); else focusQuietly($("#fc-name", ov)); };
   if (fcReduced()) { fp = { x: 0, y: 0, sx: .92, sy: .92, ry: 180, scrim: 0, op: 0 }; fcApply(); fcTween([{ to: { sx: 1, sy: 1, scrim: 1, op: 1 }, d: 220, e: FC_FADE }], done); }
   else { fp = { x: g.dx, y: g.dy, sx: g.sx, sy: g.sy, ry: 0, scrim: 0, op: 1 }; fcApply(); fcTween([{ to: { x: 0, y: 0, sx: 1, sy: 1, ry: 180, scrim: 1 }, d: 480, e: FC_OUT }], done); }
   card.addEventListener("pointerdown", fcDown); card.addEventListener("pointermove", fcMove); card.addEventListener("pointerup", fcUp); card.addEventListener("pointercancel", fcUp);
   /* a button acts on its click (a tap or a key), not on the finger's lift: the click that follows a lift would land on the
      sheet that had just opened and close it again. A drag on the card is not a click. */
-  card.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-act]"); if (!b || !fc || fc.phase !== "open" || fc.dragged) return; fcAct(b.dataset.act); });
+  card.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-act]"); if (!b || !fc || fc.phase !== "open" || fc.dragged) return; e.preventDefault(); fcAct(b.dataset.act); });
   ov.addEventListener("wheel", e => e.preventDefault(), { passive: false });
   fc.scrim.addEventListener("click", () => closeDayCard());
 }
@@ -120,15 +160,59 @@ function fcEnd(quiet) {
   const t = cardTile(), was = fc;
   if (t) t.style.visibility = ""; if (was.tile && was.tile !== t) was.tile.style.visibility = "";
   was.ov.remove(); $("#main").inert = false; fc = null; fdrag = null;
-  if (!quiet && t) focusForKeys($(".pcb, .pill", t));
+  if (!quiet && t) focusForKeys($(".pcb, .pill, .lce", t));
 }
 /** A button on the card: the card goes, and its view opens over the calendar, as from the swipe. */
 function fcAct(act) {
   if (!fc) return;
-  const row = fc.row; fcEnd(true);
+  const item = fc.item, row = fc.row;
+  if (item.empty) { const iso = item.iso; fcEnd(true); openNew({ "Event date": iso }); return; }      /* Add a booking, that day filled in */
+  if (!item.booking) { enquiryAct(act, item); return; }
+  fcEnd(true);
   if (act === "board" || act === "screen") openPreview(row, act);
   else if (act === "money") openMoney(row);
   else openDetails(row);
+}
+/* ---------- an enquiry's card: Contact, Book them, Details, Not going ahead (each as on the enquiry sheet) ---------- */
+/** Every way to reach an enquiry, as links: [words, address]: from how they got in touch, and from their contact words when
+    those are a number, a handle or an email (a website form enquiry that left a phone number can still be called). */
+const enquiryLinks = q => { const seen = new Set();
+  return contactRows(q, true).concat(contactRows({ contact: q.contact }, true)).reduce((all, r) => all.concat(r[2].filter(l => !seen.has(l[1]) && seen.add(l[1])).map(l => [l[0] + " " + r[1], l[1]])), []); };
+function goTo(url) { const a = document.createElement("a"); a.href = url; if (/^https:/.test(url)) { a.target = "_blank"; a.rel = "noopener"; } document.body.appendChild(a); a.click(); a.remove(); }
+/** The buttons give way to a question or a choice (or come back), and the card grows or shrinks to fit, still in the middle. */
+function cardPanel(html, panel) {
+  const box = $("#fc-acts", fc.ov); if (!box) return;
+  box.className = panel === false ? "facts" : "facts fpanel"; box.innerHTML = html;
+  const face = fc.faces[1].firstElementChild; face.style.height = "auto";
+  const h = face.offsetHeight; face.style.height = "";
+  fc.g = cardGeo(cardTile(), h); Object.assign(fc.card.style, { top: fc.g.T + "px", height: fc.g.H + "px" });
+  const first = $("a.fact, button.fact", box); if (first) { if (keyed) focusForKeys(first); else focusQuietly(first); }
+}
+function enquiryAct(act, item) {
+  const q = item.ref;
+  if (act === "contact") {
+    const links = enquiryLinks(q), said = contactRows(q, true).filter(r => !r[2].length);
+    if (links.length === 1) { goTo(links[0][1]); return; }                               /* one way: it opens (the call, the text, their app) */
+    cardPanel(links.length ? "<p class=\"fask\">Get in touch with " + esc(item.name) + "</p>" + links.map(l => "<a class=\"fact fpk\" href=\"" + esc(l[1]) + "\"" + (/^https:/.test(l[1]) ? " target=\"_blank\" rel=\"noopener\"" : "") + ">" + esc(l[0]) + "</a>").join("") + "<button type=\"button\" class=\"fact fback2\" data-act=\"back\">Back</button>"
+      : "<p class=\"fask\">" + (said.length ? esc(said[0][1]) : "No way to reach " + esc(item.name) + " yet.") + "</p><button type=\"button\" class=\"fact\" data-act=\"details\">Open the enquiry</button><button type=\"button\" class=\"fact fback2\" data-act=\"back\">Back</button>");
+    return;
+  }
+  if (act === "back") { cardPanel(ENQ_ACTS.map(a => actBtn(a[0], a[1], CARD_ICONS[a[0]] || QUICK_ICON[a[0]], item.name)).join(""), false); return; }
+  if (act === "book") { fcEnd(true); keen(q); return; }                                  /* Keen: Add a booking, filled in from the enquiry */
+  if (act === "details") { fcEnd(true); openSheet(item.id); return; }
+  if (act === "nope") {                                                                    /* asks first, as the sheet's Discard does */
+    cardPanel("<p class=\"fask\">Mark " + esc(item.name) + " as not going ahead?</p><button type=\"button\" class=\"fact fyes\" data-act=\"nope-yes\">Yes, not going ahead</button><button type=\"button\" class=\"fact fback2\" data-act=\"back\">Keep it</button>");
+    return;
+  }
+  if (act === "nope-yes") { saveNotGoingAhead(item); return; }
+}
+/** Not going ahead: the enquiry's status set to Cancelled, as Confirm on its sheet saves it. The card flips home first; the
+    change shows at once, and if it doesn't save the enquiry comes back and the app says so (save). */
+async function saveNotGoingAhead(item) {
+  const q = item.ref;
+  closeDayCard();
+  const res = await save("saveClient", { kind: "enquiry", row: q.row, name: q.name, status: "Cancelled" }, data => { const e = data.enquiries.find(r => r.row === q.row); if (e) { e.status = "Cancelled"; e.what = "Cancelled"; } });
+  if (res) toast(item.name + ": not going ahead.");
 }
 /** The calendar was drawn again while the card was out: its day stays empty. */
 function cardRedrawn() { const t = cardTile(); if (t) t.style.visibility = "hidden"; }

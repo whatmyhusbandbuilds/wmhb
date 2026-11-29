@@ -1234,3 +1234,24 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 .fact:active{transform:scale(.97)}
 .fbh{margin:0;padding:10px 0 12px;text-align:center;font-size:12px;font-weight:700}
 @media (prefers-reduced-motion:reduce){.fact{transition:none}}
+/* an enquiry's card (Aadil's every-day-flips): dark metal with a dashed inner edge, and an empty day's small card */
+.fbk.s-enq,.fbk.s-empty{background:var(--st-glint),linear-gradient(180deg,#55585E,#3A3D42 55%,#2E3034)}
+.fbk.s-enq::before{content:"";position:absolute;inset:7px;border:1.6px dashed rgba(255,255,255,.45);border-radius:18px;pointer-events:none}
+.fchip.now{background:#fff;color:#A3251A;text-shadow:none}
+.fdim{opacity:.65}
+.s-enq .fact,.s-empty .fact{background:rgba(255,255,255,.1)}
+.fbig{display:flex;align-items:baseline;gap:10px}
+.fbig b{font-size:58px;line-height:.95;font-weight:900;letter-spacing:-.06em}
+.fbig span{font-size:18px;font-weight:800;color:var(--mute)}
+.fnone{margin:10px 0 0;font-size:15px;font-weight:700}
+.fnone:focus{outline:none}
+.facts.one,.facts.fpanel{grid-template-columns:1fr}
+.facts.one .fact{flex-direction:row;gap:8px;height:60px;font-size:17px}
+/* Contact with more than one way, and Not going ahead's question: in the buttons' place on the card */
+.fpanel .fact{flex-direction:row;height:52px;font-size:16px;text-decoration:none}
+.fpanel .fback2{height:44px;background:transparent;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.3)}
+.fask{margin:0 0 2px;font-size:15px;font-weight:800;text-align:center;overflow-wrap:anywhere}
+.fpanel .err{margin:0;text-align:center;color:#FFD2CB}
+/* laptop: an empty day from today on is a button over its whole cell */
+.lce{position:absolute;inset:0;z-index:1;width:100%;height:100%;padding:0;border:0;border-radius:inherit;background:transparent;box-shadow:none}
+@media (hover:hover){.lce:hover{background:rgba(255,255,255,.05)}}

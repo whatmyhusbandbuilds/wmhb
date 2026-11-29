@@ -82,7 +82,7 @@ const word = i => i.kind === "booked" ? "booked" : i.kind === "deposit" ? "depos
 
 /* ---------- the screen ---------- */
 SCREENS.clients = {
-  right: "<button class=\"btn\" type=\"button\" data-do=\"new\">Add a booking</button>",
+  /* no Add a booking button in the top bar (version 23): bookings are added from an empty day on the calendar (card.js) */
   html() {
     return "<div class=\"fbar ph\" data-screen=\"clients\"><button class=\"cardbtn wm-card\" type=\"button\" id=\"fopen\" data-do=\"filter-open\" data-fid=\"fopen\" aria-haspopup=\"dialog\"><svg aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\"><path d=\"M4 6h16M7 12h10M10 18h4\"/></svg>Filters<span class=\"ontag\" id=\"fon\" hidden>On</span></button><p class=\"fsum\" id=\"fsum\"></p></div>" +
       "<div class=\"cols\"><div class=\"panel wm-card lp\" id=\"panel\" aria-label=\"Filter the calendar\"></div>" +
@@ -201,6 +201,9 @@ function calHead(words, action, unit) {
   $$(".mbar [data-do=month]").forEach(b => b.setAttribute("aria-label", (+b.dataset.by < 0 ? "Previous " : "Next ") + unit));
   $(".caltile").classList.toggle("yv", unit === "year");
 }
+/** An empty day that flips into its small card (version 23): from today on, in the month shown, with nobody on it at all
+    (a day whose clients are only hidden by the filters is not empty). */
+const freeDay = (iso, out) => !out && iso >= todayIso() && !S.items.some(i => i.date === iso);
 function drawCal() {
   if (!$("#grid")) return;
   if (S.yv != null) { drawYear(); return; }
@@ -224,9 +227,11 @@ function drawCal() {
       const bang = "";                                     /* the clash mark is one of the tile's marks now (tileDeco) */
       /* more than one thing on a day: a tap asks which client first (version 22) */
       if (its.length > 1) h += "<div class=\"pc wm-cell" + cls + "\" data-iso=\"" + iso + "\">" + deco + "<button type=\"button\" class=\"pcb\" data-do=\"day\" data-day=\"" + iso + "\" data-fid=\"c-" + iso + "\" aria-haspopup=\"true\" aria-label=\"" + its.length + " things on " + fmt(iso) + ": " + esc(its.map(i => i.name + ", " + word(i)).join("; ")) + "\">" + inner + "</button>" + bang + "</div>";
-      else h += "<div class=\"pc wm-cell" + cls + "\"" + (out ? "" : " data-iso=\"" + iso + "\"") + ">" + deco + (its.length ? "<button type=\"button\" class=\"pcb\" data-do=\"item\" data-item=\"" + its[0].id + "\" data-fid=\"c-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"Open " + esc(its[0].name) + ", " + word(its[0]) + ", " + fmt(iso) + "\">" + inner + "</button>" : inner) + bang + "</div>";      /* anyone on the day opens their sheet: booked, waiting or an enquiry */
+      else h += "<div class=\"pc wm-cell" + cls + "\"" + (out ? "" : " data-iso=\"" + iso + "\"") + ">" + deco + (its.length ? "<button type=\"button\" class=\"pcb\" data-do=\"item\" data-item=\"" + its[0].id + "\" data-fid=\"c-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"Open " + esc(its[0].name) + ", " + word(its[0]) + ", " + fmt(iso) + "\">" + inner + "</button>"
+        : freeDay(iso, out) ? "<button type=\"button\" class=\"pcb\" data-do=\"empty\" data-fid=\"c-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"" + fmt(iso) + ", nothing booked. Add a booking\">" + inner + "</button>" : inner) + bang + "</div>";      /* anyone on the day opens their sheet: booked, waiting or an enquiry */
     } else {
-      h += "<div class=\"lc" + cls + (its.length ? " has" : "") + "\"" + (out ? "" : " data-iso=\"" + iso + "\"") + ">" + deco + "<div class=\"dn\">" + p.d + "</div>" + its.slice().sort((a, b) => (a.booking ? URGENT[a.kind] : 9) - (b.booking ? URGENT[b.kind] : 9)).map(i =>
+      h += "<div class=\"lc" + cls + (its.length ? " has" : "") + "\"" + (out ? "" : " data-iso=\"" + iso + "\"") + ">" + deco + "<div class=\"dn\">" + p.d + "</div>" +
+        (!its.length && freeDay(iso, out) ? "<button type=\"button\" class=\"lce\" data-do=\"empty\" data-fid=\"c-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"" + fmt(iso) + ", nothing booked. Add a booking\"></button>" : "") + its.slice().sort((a, b) => (a.booking ? URGENT[a.kind] : 9) - (b.booking ? URGENT[b.kind] : 9)).map(i =>
         "<button type=\"button\" class=\"pill " + i.kind + (i.booking && its.filter(o => o.booking).length > 1 ? " multi" : "") + "\" data-do=\"item\" data-item=\"" + i.id + "\" data-fid=\"c-" + i.id + "\" aria-haspopup=\"dialog\" aria-label=\"Open " + esc(i.name) + ", " + word(i) + ", " + fmt(iso) + "\">" + esc(i.short) + "</button>").join("") + "" + "</div>";
     }
   }
@@ -497,6 +502,7 @@ Object.assign(TAPS, {
     openSheet(el.dataset.item, false, "", x && el.dataset.item[0] === "b" && moneyOf(x).cancelled ? "money" : "");      /* a row under Refunds to send: the Money sheet, with its refund tick */
   },
   "day": (el, e) => calTap(el, keyed),
+  "empty": el => { const cell = el.closest("[data-iso]"); if (cell) openDayCard(cell, { empty: true, iso: cell.dataset.iso }, keyed); },
   "make": el => { if (!held || held.id !== picked) return; held.eventDate = el.dataset.skip != null ? "" : $("#edate").value; sheetFor = picked; confirmClient(); },
   "date-back": () => openSheet(picked, true),
   "new": () => openNew(),
@@ -587,10 +593,10 @@ function swipeHint() {
   }, 700);
 }
 
-/* ---------- a tap on a booking's day on the calendar: its card (version 23; four round buttons in version 22) ----------
-   A tap flips the day over into its card (card.js). A day with more than one client (two bookings, or a booking and an
-   enquiry) asks which client first, and the card flips out of that day. A day with only an enquiry opens the enquiry, as
-   before. On a laptop a click on a name opens that client's card. */
+/* ---------- a tap on a day on the calendar: its card (version 23; four round buttons in version 22) ----------
+   A tap flips the day over into its card (card.js): a booking's, an enquiry's, or for an empty day from today on, a small
+   card to add a booking on it. A day with more than one client (two bookings, or a booking and an enquiry) asks which
+   client first, and the card flips out of that day. On a laptop a click on a name opens that client's card. */
 let holdFrom = null;
 const HOLD_ACTS = [["board", "Board"], ["screen", "Screen"], ["money", "Money"], ["details", "Details"]];
 /** Who a tapped day (or a clicked name on a laptop) stands for: bookings first, the most urgent first, then enquiries. */
@@ -600,11 +606,11 @@ function dayClients(cell, pill) {
   const one = pill && on.find(i => i.id === pill.dataset.item);
   return one ? [one] : on;
 }
-/** A tap on a day or a name: a booking's card, an enquiry's sheet, or which client first. byKey = Enter or Space. */
+/** A tap on a day or a name: its client's card, or which client first. byKey = Enter or Space. */
 function calTap(el, byKey) {
   const cell = el.closest("[data-iso]"), list = dayClients(cell, el.classList.contains("pill") ? el : null);
   if (!list.length) return;
-  if (list.length === 1) { if (list[0].booking) openDayCard(cell, list[0], byKey); else openSheet(list[0].id); return; }
+  if (list.length === 1) { openDayCard(cell, list[0], byKey); return; }
   openHold(cell, list, byKey);
 }
 addEventListener("scroll", () => { if ($("#holdm")) closeHold(); }, { passive: true });
@@ -634,6 +640,6 @@ Object.assign(TAPS, {
   "hold-pick": (el, e) => {
     const i = itemOf(el.dataset.who), cell = holdFrom; if (!i || !cell) return;
     closeHold(true);
-    if (i.booking) openDayCard(cell, i, keyed); else openSheet(i.id);      /* the booking's card flips out of the day; an enquiry opens as on its own day */
+    openDayCard(cell, i, keyed);                                            /* the client's card flips out of the day */
   }
 });
