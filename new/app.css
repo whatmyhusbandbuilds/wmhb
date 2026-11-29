@@ -1166,12 +1166,8 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 .ymt.dim .ymn{color:#80838A}
 .ymt.dim.now{box-shadow:inset 0 0 0 2px #E9ECEF,inset 0 1px 2px rgba(0,0,0,.8)}
 .ymn{font-size:16px;font-weight:900;letter-spacing:-.02em}
-.ymd{display:flex;flex-wrap:wrap;gap:4px 8px;font:700 12px/1 var(--font);color:#DEE1E4}
-.ymd .mc{display:inline-flex;align-items:center;gap:3px}
-.ymd .dot{width:8px;height:8px;border:0}
-.ymd .keyq{display:inline-block;flex-shrink:0;width:9px;height:9px;border-radius:50%;border:1.5px dashed var(--text)}
 .ymw{display:flex;flex-direction:column;gap:3px;font:700 12px/1.2 var(--font);color:#DEE1E4}
-@media (min-width:1000px){.grid.yv{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.ymt{min-height:112px;padding:12px 14px}.ymn{font-size:18px}.ymd,.ymw{font-size:13px}}
+@media (min-width:1000px){.grid.yv{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.ymt{min-height:112px;padding:12px 14px}.ymn{font-size:18px}.ymw{font-size:13px}}
 /* a month swiped across: the page still scrolls up and down; sideways is the calendar's (the grid is clipped while it slides) */
 .caltile .calwrap{touch-action:pan-y}
 .calwrap.sliding{overflow:hidden;overflow:clip}
@@ -1204,8 +1200,8 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
    ====================================================================== */
 /* the deposit's fill is clipped to the tile, so the clash mark and the late tag can sit over its edge */
 .dclip{position:absolute;inset:0;z-index:0;overflow:hidden;border-radius:inherit;pointer-events:none}
-/* laptop: the worded clash tag sits top left, beside the day's number (the shield and the late tag keep the top right) */
-@media (min-width:1000px){.lc .ctag{right:auto;left:34px;z-index:3}}
+/* laptop: the same white clash mark, top left just beside the day's number (the shield and the late tag keep the top right) */
+@media (min-width:1000px){.lc .bang{position:absolute;z-index:6;top:8px;left:27px;width:15px;height:15px;font-size:11px;line-height:15px;box-shadow:0 1px 3px rgba(0,0,0,.6)}}
 /* late money (Aadil's D): a small white tag over the tile's top-right corner, how many days late ("5d"), or "now" for an
    enquiry so close its payment would already be due; "5d late" and "pay now" on a laptop */
 .ltag{position:absolute;z-index:6;top:-5px;right:-5px;height:15px;padding:0 4px;border-radius:8px;background:#fff;color:#A3251A;font:900 10px/15px var(--font);letter-spacing:0;white-space:nowrap;text-shadow:none;box-shadow:0 1px 3px rgba(0,0,0,.6);pointer-events:none}

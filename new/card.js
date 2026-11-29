@@ -99,7 +99,9 @@ function openDayCard(cell, item, byKey) {
   if (fcReduced()) { fp = { x: 0, y: 0, sx: .92, sy: .92, ry: 180, scrim: 0, op: 0 }; fcApply(); fcTween([{ to: { sx: 1, sy: 1, scrim: 1, op: 1 }, d: 220, e: FC_FADE }], done); }
   else { fp = { x: g.dx, y: g.dy, sx: g.sx, sy: g.sy, ry: 0, scrim: 0, op: 1 }; fcApply(); fcTween([{ to: { x: 0, y: 0, sx: 1, sy: 1, ry: 180, scrim: 1 }, d: 480, e: FC_OUT }], done); }
   card.addEventListener("pointerdown", fcDown); card.addEventListener("pointermove", fcMove); card.addEventListener("pointerup", fcUp); card.addEventListener("pointercancel", fcUp);
-  card.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-act]"); if (b && e.detail === 0) fcAct(b.dataset.act); });      /* a key (a tap is handled on the finger's lift) */
+  /* a button acts on its click (a tap or a key), not on the finger's lift: the click that follows a lift would land on the
+     sheet that had just opened and close it again. A drag on the card is not a click. */
+  card.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-act]"); if (!b || !fc || fc.phase !== "open" || fc.dragged) return; fcAct(b.dataset.act); });
   ov.addEventListener("wheel", e => e.preventDefault(), { passive: false });
   fc.scrim.addEventListener("click", () => closeDayCard());
 }
@@ -140,6 +142,7 @@ function fcDragTo(bx, by, dx, dy) {
 }
 function fcDown(e) {
   if (!fc || fc.phase === "closing") return;
+  fc.dragged = false;
   fdrag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, bx: fp.x, by: fp.y, moved: false, hist: [[e.clientX, e.clientY, e.timeStamp]], target: e.target };
 }
 function fcMove(e) {
@@ -147,7 +150,7 @@ function fcMove(e) {
   const dx = e.clientX - d.x0, dy = e.clientY - d.y0;
   if (!d.moved) {
     if (Math.hypot(dx, dy) < 8 || fc.phase !== "open") return;
-    d.moved = true; cancelAnimationFrame(fraf); d.bx = fp.x; d.by = fp.y;
+    d.moved = true; fc.dragged = true; cancelAnimationFrame(fraf); d.bx = fp.x; d.by = fp.y;
     try { fc.card.setPointerCapture(d.id); } catch (er) {}
   }
   d.hist.push([e.clientX, e.clientY, e.timeStamp]);
@@ -158,7 +161,8 @@ function fcMove(e) {
 function fcUp() {
   const d = fdrag; fdrag = null;
   if (!d || !fc) return;
-  if (!d.moved) { const b = d.target.closest && d.target.closest("[data-act]"); if (b && fc.phase === "open") fcAct(b.dataset.act); return; }
+  if (!d.moved) return;                                       /* a tap: its click does it */
+  setTimeout(() => { if (fc) fc.dragged = false; }, 350);       /* the drag's own click is past: keys work again */
   const a = d.hist[0], z = d.hist[d.hist.length - 1], vy = (z[1] - a[1]) / Math.max(1, z[2] - a[2]);
   if (fp.y > 100 || vy > .5) closeDayCard();
   else { fc.phase = "open"; fcTween([{ to: { x: 0, y: 0, scrim: 1 }, d: 420, e: FC_SPRING }], null); }

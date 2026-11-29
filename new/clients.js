@@ -191,7 +191,7 @@ function tileDeco(its, bk, clash) {
   }
   if (late) h += "<span class=\"ltag\" role=\"img\" aria-label=\"" + (late.now ? "An enquiry so close its payment would already be due" : late.what + " " + late.days + " day" + (late.days === 1 ? "" : "s") + " late") + "\">" +
     (late.now ? (P ? "now" : "pay now") : late.days + "d" + (P ? "" : " late")) + "</span>";
-  if (clash && P) h += "<span class=\"bang\" role=\"img\" aria-label=\"Clash\">!</span>";
+  if (clash) h += "<span class=\"bang\" role=\"img\" aria-label=\"Clash\">!</span>";
   return h;
 }
 /* the month's name (or the year's) is a button: it switches between the month and the year view (version 22) */
@@ -227,7 +227,7 @@ function drawCal() {
       else h += "<div class=\"pc wm-cell" + cls + "\"" + (out ? "" : " data-iso=\"" + iso + "\"") + ">" + deco + (its.length ? "<button type=\"button\" class=\"pcb\" data-do=\"item\" data-item=\"" + its[0].id + "\" data-fid=\"c-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"Open " + esc(its[0].name) + ", " + word(its[0]) + ", " + fmt(iso) + "\">" + inner + "</button>" : inner) + bang + "</div>";      /* anyone on the day opens their sheet: booked, waiting or an enquiry */
     } else {
       h += "<div class=\"lc" + cls + (its.length ? " has" : "") + "\"" + (out ? "" : " data-iso=\"" + iso + "\"") + ">" + deco + "<div class=\"dn\">" + p.d + "</div>" + its.slice().sort((a, b) => (a.booking ? URGENT[a.kind] : 9) - (b.booking ? URGENT[b.kind] : 9)).map(i =>
-        "<button type=\"button\" class=\"pill " + i.kind + (i.booking && its.filter(o => o.booking).length > 1 ? " multi" : "") + "\" data-do=\"item\" data-item=\"" + i.id + "\" data-fid=\"c-" + i.id + "\" aria-haspopup=\"dialog\" aria-label=\"Open " + esc(i.name) + ", " + word(i) + ", " + fmt(iso) + "\">" + esc(i.short) + "</button>").join("") + (clash ? "<span class=\"ctag\">Clash</span>" : "") + "</div>";
+        "<button type=\"button\" class=\"pill " + i.kind + (i.booking && its.filter(o => o.booking).length > 1 ? " multi" : "") + "\" data-do=\"item\" data-item=\"" + i.id + "\" data-fid=\"c-" + i.id + "\" aria-haspopup=\"dialog\" aria-label=\"Open " + esc(i.name) + ", " + word(i) + ", " + fmt(iso) + "\">" + esc(i.short) + "</button>").join("") + "" + "</div>";
     }
   }
   $("#grid").innerHTML = h;
@@ -238,23 +238,19 @@ function drawCal() {
   }).join("");
 }
 
-/* ---------- the year view: twelve month tiles (version 22) ----------
-   Tapping the month's name shows its year. A month already over sums itself up in a few quiet words: how many are done and
-   the income, the hire money received for that month's events (no bonds, nothing removed). A month still to come (this month
-   too) shows its counts in the same dots as the month's counts and what is still to come in. A month with nothing is dim.
+/* ---------- the year view: twelve month tiles (version 22; just income since version 23) ----------
+   Tapping the month's name shows its year. Each month shows only its name and the income that came in during it: the hire
+   money on the tracker's Payments tab dated in that month, not removed. Bonds are left out, and so is anything still owed or
+   expected, and no costs are taken off. It counts by the day the money came in, like a bank statement (a deposit paid on
+   4 Nov for a December event counts in November), and this month shows its income so far. A month with none is dim.
    Tapping a month opens it; tapping the year goes back to the month that was showing. < and > change the year. */
-const hireIn = b => txt(b.invoice) && S.payBy[b.invoice] ? sum(S.payBy[b.invoice].filter(p => p.what === "Hire")) : num(b.received);
+/** The hire money that came in during one month ("2026-11"). */
+const incomeIn = key => sum(kept(S.data.payments).filter(p => p.what === "Hire" && txt(p.date).slice(0, 7) === key));
 function yearTile(Y, m, today) {
-  const key = isoOf(Y, m, 1).slice(0, 7), its = S.items.filter(i => i.date && i.date.slice(0, 7) === key && match(i)), bks = its.filter(i => i.booking);
-  const n = k => its.filter(i => i.kind === k).length, income = bks.reduce((t, i) => t + hireIn(i.ref), 0), toCome = bks.reduce((t, i) => t + i.owing, 0);
-  const over = addDays(isoOf(m === 11 ? Y + 1 : Y, (m + 1) % 12, 1), -1) < today, words = [];
-  if (over) { if (n("done")) words.push(n("done") + " done"); if (income > 0) words.push(money(income) + " income"); }
-  if (toCome > 0) words.push(money(toCome) + " to come");
-  const shown = COUNTS.filter(c => n(c[0]) > 0), dots = !over || !words.length ? shown.map(c => "<span class=\"mc\">" + c[2] + "<b>" + n(c[0]) + "</b></span>").join("") : "";
-  const said = (over ? words : shown.map(c => n(c[0]) + " " + (c[0] === "enquiry" && n(c[0]) === 1 ? "enquiry" : c[1])).concat(toCome > 0 ? [money(toCome) + " to come"] : [])).join(", ") || "nothing";
-  return "<button type=\"button\" class=\"ymt" + (!its.length && !income ? " dim" : "") + (key === today.slice(0, 7) ? " now" : "") + "\" data-do=\"ymonth\" data-m=\"" + m + "\" data-fid=\"ym-" + m + "\" aria-label=\"" + esc(MONTHS[m] + " " + Y + ": " + said + ". Open " + MONTHS[m]) + "\">" +
-    "<span class=\"ymn\">" + MONTHS[m].slice(0, 3) + "</span>" + (dots ? "<span class=\"ymd\" aria-hidden=\"true\">" + dots + "</span>" : "") +
-    (over && words.length ? "<span class=\"ymw\" aria-hidden=\"true\">" + words.map(w => "<span>" + esc(w) + "</span>").join("") + "</span>" : !over && toCome > 0 ? "<span class=\"ymw\" aria-hidden=\"true\"><span>" + esc(money(toCome) + " to come") + "</span></span>" : "") + "</button>";
+  const key = isoOf(Y, m, 1).slice(0, 7), income = incomeIn(key);
+  return "<button type=\"button\" class=\"ymt" + (income > 0 ? "" : " dim") + (key === today.slice(0, 7) ? " now" : "") + "\" data-do=\"ymonth\" data-m=\"" + m + "\" data-fid=\"ym-" + m + "\" aria-label=\"" +
+    esc(MONTHS[m] + " " + Y + ": " + (income > 0 ? money(income) + " income" : "no income") + ". Open " + MONTHS[m]) + "\">" +
+    "<span class=\"ymn\">" + MONTHS[m].slice(0, 3) + "</span>" + (income > 0 ? "<span class=\"ymw\" aria-hidden=\"true\"><span>" + esc(money(income)) + "</span></span>" : "") + "</button>";
 }
 function drawYear() {
   const Y = S.yv, today = todayIso();
