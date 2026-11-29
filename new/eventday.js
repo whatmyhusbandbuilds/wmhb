@@ -1,8 +1,9 @@
 "use strict";
 /* wmhb app: the Event day screen, a checklist for the day: one card for every event coming up, with the details (contact
-   details for emergencies), what is ready, and the packing list. Four ready items go green by themselves from what the app
-   knows (the money, the designs, the start time); every item opens a sheet saying why it is green, or what is missing.
-   A tick on that sheet is held until Confirm, as on the client sheet (version 20). */
+   details for emergencies), the checklist, and the packing list. Five checklist rows go green by themselves from what the
+   app knows (the money, the bond, the designs, the start time); every row shows a short answer on its right and opens a
+   sheet saying why it is green, or what is missing. A tick on that sheet is held until Confirm, as on the client sheet.
+   The same checklist opens on its own as the Details sheet, from a swiped row or a held calendar day (version 21). */
 
 Object.assign(S, { eopen: {}, popen: {} });        /* which cards, and which packing lists, are open */
 /* The packing list comes from the back end. This copy is only used if it sends none. */
@@ -19,9 +20,20 @@ function clockOf(shown) {
   if (half === "p" && h < 12) h += 12; if (half === "a" && h === 12) h = 0;
   return h > 23 || min > 59 ? "" : String(h).padStart(2, "0") + ":" + String(min).padStart(2, "0");
 }
-/** "16:30" as "4:30 pm". */
-const sayClock = hhmm => { const p = hhmm.split(":").map(Number); return (p[0] % 12 || 12) + ":" + String(p[1]).padStart(2, "0") + (p[0] < 12 ? " am" : " pm"); };
+/** "16:30" as "4:30pm", the New Zealand way (version 21). */
+const sayClock = hhmm => { const p = hhmm.split(":").map(Number); return (p[0] % 12 || 12) + ":" + String(p[1]).padStart(2, "0") + (p[0] < 12 ? "am" : "pm"); };
 const timeShown = shown => { const c = clockOf(shown); return c ? sayClock(c) : txt(shown); };
+/**
+ * When a booking's event is: its start time, and its end, the start plus the Event day Hours (package hours plus extra
+ * hours). {start, end} as "6:00pm" and "9:00pm"; no end when the hours aren't known; null with no start time.
+ */
+function timesOf(b) {
+  const e = b.eventDay || {}, c = clockOf(e.startTime); if (!c) return null;
+  const p = c.split(":").map(Number), hours = num(e.hours), at = p[0] * 60 + p[1] + Math.round(hours * 60);
+  return { start: sayClock(c), end: hours > 0 ? sayClock(String(Math.floor(at / 60) % 24).padStart(2, "0") + ":" + String(at % 60).padStart(2, "0")) : "" };
+}
+/** "6:00pm to 9:00pm", or '' with no start time. */
+const timesWords = t => t ? t.start + (t.end ? " to " + t.end : "") : "";
 
 /* ---------- what a card shows ---------- */
 const comingEvents = () => (S.data.bookings || []).filter(live).map(b => ({ b, f: moneyOf(b) })).filter(x => !x.f.past)       /* today and later, and no date yet */
@@ -31,30 +43,52 @@ function daysAway(iso) {
   const n = Math.round((ms(iso) - ms(todayIso())) / DAY);
   return n === 0 ? "Today" : n === 1 ? "Tomorrow" : n < 0 ? fmt(iso) : "In " + n + " days";
 }
-/* The seven things to have ready. Each is [the tracker column a tick by hand is kept in, the tab's name in the app's data,
-   the app's name for it]. A tick by hand keeps the day it was ticked ("2026-11-25"); an older "Yes" still counts. */
+/* The eight checklist rows, in order (Aadil, 29 Nov 2026). Each is [the tracker column a tick by hand is kept in, the tab's name
+   in the app's data, the app's name for it in its data, the name the app shows]. The tracker's headings stay as they are; only
+   the app's names changed. Deposit has no column: it only goes green by itself. A tick by hand keeps the day it was ticked
+   ("2026-11-25"); an older "Yes" still counts. */
 const TICKS = {
-  fee: ["Fee paid in full", "eventDay", "feePaid"], bond: ["Bond paid", "eventDay", "bondPaid"], design: ["Board design approved", "eventDay", "designApproved"],
-  sticker: ["Sticker printed", "designs", "stickerPrinted"], venue: ["Venue confirmed", "eventDay", "venueConfirmed"],
-  start: ["Start time set", "eventDay", "startSet"], power: ["Power sorted", "eventDay", "powerSorted"]
+  deposit: ["", "", "", "Deposit"],
+  fee: ["Fee paid in full", "eventDay", "feePaid", "Full payment"], bond: ["Bond paid", "eventDay", "bondPaid", "Bond"],
+  venue: ["Venue confirmed", "eventDay", "venueConfirmed", "Venue"], start: ["Start time set", "eventDay", "startSet", "Start time"],
+  power: ["Power sorted", "eventDay", "powerSorted", "Power"], design: ["Board design approved", "eventDay", "designApproved", "Board"],
+  sticker: ["Sticker printed", "designs", "stickerPrinted", "Sticker"]
 };
 const handOf = v => /^\d{4}-\d{2}-\d{2}$/.test(txt(v)) ? txt(v) : isYes(v) ? "yes" : "";
-/** Four of the seven go green by themselves (Aadil, 27 Nov 2026): the app knows them from the money, Designs and the start time. */
+/** Five of the eight go green by themselves: the app knows them from the money, the bond, Designs and the start time. */
 function autoOf(key, x) {
   const f = x.f, d = x.b.designs || {}, e = x.b.eventDay || {};
+  if (key === "deposit") return f.received > 0 && f.received >= (f.deposit || 0);      /* the booking's own deposit, as the status keys use */
   if (key === "fee") return f.total > 0 && f.received >= f.total;                       /* removed payments are not counted */
   if (key === "bond") return f.bond === "held" || f.bond === "back" || f.bond === "none";
   if (key === "design") return !!(txt(d.screen) && txt(d.board));
   if (key === "start") return !!txt(e.startTime);
   return false;
 }
-/** The seven things to have ready, in order: green when the app knows it is done, or when it was ticked by hand.
-    Bond paid has no tick by hand: it follows the bond tick on the client sheet (version 20). */
+/** The eight checklist rows, in order: green when the app knows it is done, or when it was ticked by hand, each with its
+    short answer. Deposit and Bond have no tick by hand: the bond follows the bond tick on the client sheet (version 20). */
 function readyOf(x) {
   return Object.keys(TICKS).map(key => {
-    const t = TICKS[key], hand = key === "bond" ? "" : handOf((x.b[t[1]] || {})[t[2]]), auto = autoOf(key, x);
-    return { key, label: t[0], from: key === "bond" && x.f.bond === "none" ? "No bond needed" : "", auto, hand, done: auto || !!hand };
+    const t = TICKS[key], hand = key === "bond" || key === "deposit" ? "" : handOf((x.b[t[1]] || {})[t[2]]), auto = autoOf(key, x);
+    const r = { key, label: t[3], auto, hand, done: auto || !!hand };
+    r.answer = answerOf(key, x, r);
+    return r;
   });
+}
+/** A style's short name: "Style 4: Arch" is "Arch", the wmhb default is "Default". */
+const styleShort = name => /^wmhb default$/i.test(txt(name)) ? "Default" : txt(name).replace(/^Style \d+:\s*/i, "");
+/** The quick answer on the right of a checklist row (version 21). */
+function answerOf(key, x, r) {
+  const f = x.f, b = x.b, d = b.designs || {};
+  if (key === "deposit") return f.deposit == null ? (r.done ? "In" : "Due") : money(f.deposit) + (r.done ? " in" : " due");
+  if (key === "fee") return f.total > 0 && f.received >= f.total ? "Paid" : f.total > 0 ? money(f.owing) + " to go" : "No total yet";
+  if (key === "bond") return f.bond === "none" ? "Not needed" : f.bond === "held" ? "Paid" : f.bond === "back" ? "Given back" : "Not paid";
+  if (key === "venue") return txt(b.venue) || "Venue?";
+  if (key === "start") return timesWords(timesOf(b)) || "Not set";
+  if (key === "power") return isYes(b.noPowerPoint) ? "Power station" : "Power point";
+  if (key === "design") return [d.screen, d.board].map(styleShort).filter(Boolean).filter((n, i, a) => a.indexOf(n) === i).join(", ") || "Not chosen";
+  if (key === "sticker") return r.hand ? (r.hand === "yes" ? "Printed" : "Printed " + fmt(r.hand)) : "Not yet";
+  return "";
 }
 /** The details list. set = one of the three rows that can be set here. A value of '' shows as "Not set yet". */
 function detailsOf(b) {
@@ -105,12 +139,12 @@ function eventCard(x) {
       "<button class=\"rrow" + (packed.includes(item) ? " on" : "") + "\" type=\"button\" data-do=\"ev-item\" data-item=\"" + n + "\" data-row=\"" + row + "\" data-fid=\"ei-" + n + "-" + row + "\" aria-pressed=\"" + packed.includes(item) + "\">" + box(packed.includes(item)) + "<span class=\"lab\">" + esc(item) + "</span></button>").join("") + "</div></div></div>" +
     "</div></div></div></div>";
 }
-/** One of the seven: red until it is ready, then green, swept across from its box. A tap opens why (or what is missing). */
-const readyLabel = r => r.label + ": " + (r.done ? "ready" : "not yet") + ". Why";
-function readyRow(r, row) {
-  const from = r.from ? "<span class=\"from\">" + r.from + "</span>" : "";
-  return "<button class=\"rrow rbox" + (r.done ? " on" : "") + "\" type=\"button\" data-do=\"ev-why\" data-key=\"" + r.key + "\" data-row=\"" + row + "\" data-fid=\"et-" + r.key + "-" + row + "\" aria-haspopup=\"dialog\" aria-label=\"" + readyLabel(r) + "\">" +
-    "<span class=\"rsweep\" aria-hidden=\"true\"></span>" + box(r.done) + "<span class=\"lab\">" + r.label + "</span>" + from + "</button>";
+/** One of the eight: red until it is ready, then green, swept across from its box, with its answer on the right. A tap opens
+    why (or what is missing). where = which list it is in ("et" on Event day, "dt" on the Details sheet), so ids stay apart. */
+const readyLabel = r => r.label + ": " + r.answer + ", " + (r.done ? "ready" : "not yet") + ". Why";
+function readyRow(r, row, where) {
+  return "<button class=\"rrow rbox" + (r.done ? " on" : "") + "\" type=\"button\" data-do=\"ev-why\" data-key=\"" + r.key + "\" data-row=\"" + row + "\" data-fid=\"" + (where || "et") + "-" + r.key + "-" + row + "\" aria-haspopup=\"dialog\" aria-label=\"" + esc(readyLabel(r)) + "\">" +
+    "<span class=\"rsweep\" aria-hidden=\"true\"></span>" + box(r.done) + "<span class=\"lab\">" + r.label + "</span><span class=\"ans\">" + esc(r.answer) + "</span></button>";
 }
 /** A tick row that is already on screen: turns it on or off in place, so only a new tick pops in. */
 function setRow(el, done) {
@@ -134,7 +168,7 @@ function drawEvents() {
     $(".bars", card).setAttribute("aria-label", done + " of " + ready.length + " ready"); $(".cnt", card).textContent = done + " of " + ready.length + " ready";
     $(".drows", card).innerHTML = detailRows(b);
     $(".left", card).textContent = leftToSort(ready.length - done);
-    ready.forEach(r => { const el = $(".rrows [data-key=" + r.key + "]", card); setRow(el, r.done); el.setAttribute("aria-label", readyLabel(r)); const from = $(".from", el); if (from) from.textContent = r.from; });
+    ready.forEach(r => { const el = $(".rrows [data-key=" + r.key + "]", card); setRow(el, r.done); el.setAttribute("aria-label", readyLabel(r)); $(".ans", el).textContent = r.answer; });
     $(".pcnt", card).textContent = packed.length + " of " + packingList().length + " packed";
     $$(".prows .rrow", card).forEach((el, n) => setRow(el, packed.includes(packingList()[n])));
   });
@@ -157,7 +191,11 @@ const day_ = iso => iso && iso !== "yes" ? dParts(iso).d + " " + dParts(iso).mo 
 function whyFacts(key, x, r) {
   const b = x.b, f = x.f, pays = S.payBy[b.invoice] || [], e = b.eventDay || {}, d = b.designs || {}, out = [];
   const last = (what) => pays.filter(p => p.what === what).slice().sort((p, q) => (p.date || "") < (q.date || "") ? 1 : -1)[0];
-  if (key === "fee") {
+  if (key === "deposit") {
+    out.push(f.deposit == null ? "The deposit for this package can’t be told." : "Deposit: " + money(f.deposit) + ".");
+    out.push(money(f.received) + " of the hire paid.");
+    if (!r.done && f.deposit != null && f.received > 0) out.push(money(f.deposit - f.received) + " still to come for the deposit.");
+  } else if (key === "fee") {
     out.push(money(f.received) + " of " + money(f.total) + " paid.");
     const p = last("Hire"); if (p) out.push("Last payment " + money(num(p.amount)) + (p.date ? " on " + day_(p.date) : "") + ".");
     if (f.owing > 0) out.push(money(f.owing) + " still to pay.");
@@ -171,13 +209,18 @@ function whyFacts(key, x, r) {
     out.push(txt(d.board) ? "Board style: " + txt(d.board) + "." : "No board style picked yet.");
   } else if (key === "start") {
     out.push(txt(e.startTime) ? "Start time: " + timeShown(e.startTime) + "." : "No start time yet.");
+    const t = timesOf(b); if (t && t.end) out.push("Ends " + t.end + ", after " + num(e.hours) + " hour" + (num(e.hours) === 1 ? "" : "s") + ".");
+  } else if (key === "venue") {
+    out.push(txt(b.venue) ? "Venue: " + [txt(b.venue), txt(b.suburb)].filter(Boolean).join(", ") + "." : "No venue yet.");
+  } else if (key === "power") {
+    out.push(isYes(b.noPowerPoint) ? "No power point at the venue: bring the power station." : "A power point within 10 m of the board.");
   }
   if (r.hand) out.push(r.hand === "yes" ? "Ticked by hand." : "Ticked by hand on " + day_(r.hand) + ".");
-  else if (!r.auto && key !== "bond") out.push(r.key === "fee" || r.key === "design" || r.key === "start" ? "Not ticked by hand." : "Not ticked yet.");
+  else if (!r.auto && key !== "bond" && key !== "deposit") out.push(r.key === "fee" || r.key === "design" || r.key === "start" ? "Not ticked by hand." : "Not ticked yet.");
   return out;
 }
 /* Where each one is changed: [words, tap, more] */
-const WHY_LINK = { fee: ["Open the client", "ev-client"], bond: ["Open the client", "ev-client"], design: ["Open in Designs", "dz-peek-open"], start: ["Set the start time", "ev-set", " data-what=\"start\""] };
+const WHY_LINK = { deposit: ["Open the client", "ev-client"], fee: ["Open the client", "ev-client"], bond: ["Open the client", "ev-client"], design: ["Open in Designs", "dz-peek-open"], start: ["Set the start time", "ev-set", " data-what=\"start\""] };
 function openWhy(row, key, keep, said) {
   const b = eventAt(row); if (!b) { hide(); return; }
   if (!keep || !whyFor || whyFor.row !== row || whyFor.key !== key) whyFor = { row, key, hand: null, bond: null, saving: false };
@@ -187,7 +230,7 @@ function openWhy(row, key, keep, said) {
      the four the app knows only while the app can't tell. Either is held until Confirm. */
   let tick = "";
   if (key === "bond") tick = x.f.bond === "none" ? "" : bondTick(b, w.bond == null ? !!(bondState_(b) || {}).was : w.bond, "ev-bond", "ev-bond");
-  else if (r.hand || !r.auto) { const on = w.hand == null ? !!r.hand : w.hand; tick = "<button class=\"tickf whytick" + (on ? " on" : "") + "\" type=\"button\" data-do=\"ev-hand\" data-fid=\"ev-hand\" aria-pressed=\"" + on + "\"><span class=\"box\" aria-hidden=\"true\">" + CHECK + "</span>" + (knows ? "Ticked by hand" : "Ticked") + "</button>"; }
+  else if (key !== "deposit" && (r.hand || !r.auto)) { const on = w.hand == null ? !!r.hand : w.hand; tick = "<button class=\"tickf whytick" + (on ? " on" : "") + "\" type=\"button\" data-do=\"ev-hand\" data-fid=\"ev-hand\" aria-pressed=\"" + on + "\"><span class=\"box\" aria-hidden=\"true\">" + CHECK + "</span>" + (knows ? "Ticked by hand" : "Ticked") + "</button>"; }
   show("why", "<h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">" + esc(r.label.toLowerCase()) + "</h2><p class=\"sub\">" + esc([b.client, x.f.date ? dayOf(x.f.date) : ""].filter(Boolean).join(", ")) + "</p>" +
     "<p class=\"whyst " + (r.done ? "on" : "off") + "\"><span class=\"box\" aria-hidden=\"true\">" + (r.done ? "<span class=\"ck\">" + CHECK + "</span>" : "") + "</span>" + (r.done ? "Ready" : "Not ready yet") + "</p>" +
     "<ul class=\"whyfacts\">" + whyFacts(key, x, r).map(t => "<li>" + esc(t) + "</li>").join("") + "</ul>" +
@@ -214,7 +257,7 @@ SHEETS.why = {
 /** Confirm on the why sheet: the tick by hand (the day it was ticked, or taken away), or the bond, in one save. */
 async function confirmWhy() {
   const w = whyFor, b = w && eventAt(w.row); if (!b || w.saving) return;
-  const ch = whyChanges(); if (!ch) { hide(); return; }
+  const ch = whyChanges(); if (!ch) { closeSheet(); return; }          /* nothing changed: closes, or goes back to the Details sheet it came from */
   const t = TICKS[w.key], row = w.row, key = w.key;
   w.saving = true; SHEETS.why.sync();
   let ok;
@@ -236,6 +279,21 @@ async function confirmWhy() {
   if (ok) { whyFor.hand = null; whyFor.bond = null; }
   if (sheetKind === "why") openWhy(row, key, true, ok ? "Saved: " + (ch.bond ? ch.bond.words : t[0].toLowerCase() + (ch.hand ? " ticked" : " unticked")) + "." : "");
 }
+
+/* ---------- the Details sheet: one client's checklist on its own, from a swiped row or a held calendar day (version 21) ----------
+   Each row opens its why sheet; closing that (a swipe down, a tap outside, Escape) comes back here. */
+let detailsFor = 0;
+function openDetails(row) {
+  const b = eventAt(row); if (!b) { hide(); return; }
+  detailsFor = row;
+  const x = { b, f: moneyOf(b) }, ready = readyOf(x), done = ready.filter(r => r.done).length;
+  const line = [typeShown(b), x.f.date ? dayOf(x.f.date) : "", timesWords(timesOf(b)), txt(b.invoice)].filter(Boolean).map(part => "<span class=\"nw\">" + esc(part) + "</span>").join(", ");
+  show("details", "<h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">" + esc(b.client) + "</h2><p class=\"sub\">" + line + "</p>" +
+    "<div class=\"shead dsh\"><h3>Ready?</h3><span class=\"left\">" + done + " of " + ready.length + " ready</span></div><div class=\"rrows\">" + ready.map(r => readyRow(r, row, "dt")).join("") + "</div>" +
+    "<button class=\"btn big done\" type=\"button\" data-do=\"close\" data-fid=\"dt-done\">Done</button>");
+  dlg.setAttribute("aria-label", "Details");
+}
+SHEETS.details = { sync() { if (detailsFor && eventAt(detailsFor)) keepFocus(() => openDetails(detailsFor)); else hide(); } };
 
 /* ---------- the small sheets: arrive time, start time, who is running it (not designed yet: plain, like the Money sheets) ---------- */
 const SETS = {
@@ -273,7 +331,7 @@ const openClose = (el, box, open) => { el.setAttribute("aria-expanded", open); b
 Object.assign(TAPS, {
   "ev-open": el => { const row = +el.dataset.row; openClose(el, $("#ev-" + row), S.eopen[row] = !S.eopen[row]); },
   "ev-pack": el => { const row = +el.dataset.row; openClose(el, $("#ep-" + row), S.popen[row] = !S.popen[row]); },
-  "ev-why": el => openWhy(+el.dataset.row, el.dataset.key),
+  "ev-why": el => { const from = sheetKind === "details" ? detailsFor : 0; openWhy(+el.dataset.row, el.dataset.key); if (from) sheetReturn = () => openDetails(from); },
   "ev-hand": el => {
     const b = whyFor && eventAt(whyFor.row); if (!b || whyFor.saving) return;
     const r = readyOf({ b, f: moneyOf(b) }).find(y => y.key === whyFor.key), on = el.getAttribute("aria-pressed") !== "true";

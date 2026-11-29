@@ -359,9 +359,12 @@ const dlg = $("#dlg");
    how it opened (then closing it asks first); reopen() draws it again, with what it holds, if it was closed anyway. */
 const SHEETS = {};
 let sheetKind = "", closing = false, discarding = false;
+/* Where closing this sheet goes back to instead of closing, when it was opened from another sheet (a checklist row's why
+   sheet opened from the Details sheet goes back to Details: version 21). Set after show(); any other sheet clears it. */
+let sheetReturn = null;
 const GRAB = "<div class=\"grab\" aria-hidden=\"true\"></div>";
 function show(kind, html, cls) {
-  if (kind !== sheetKind) discarding = false;
+  if (kind !== sheetKind) { discarding = false; sheetReturn = null; }
   sheetKind = kind; dlg.className = "wm-sheet" + (cls ? " " + cls : "") + (dlg.open && dlg.classList.contains("held") ? " held" : "");
   dlg.innerHTML = GRAB + html;      /* a sheet that has been swiped and sprung back doesn't slide in again when it is redrawn */
   if (discarding) askDiscard();
@@ -371,7 +374,7 @@ function show(kind, html, cls) {
 function hide() { if (dlg.open) { closing = true; dlg.close(); unlockPage(); } }        /* the page is let go at once: what is tapped next may scroll it */
 dlg.addEventListener("close", () => {
   const kind = sheetKind, sheet = SHEETS[kind], lost = !closing && !!(sheet && sheet.dirty && sheet.dirty() && sheet.reopen);
-  closing = false; discarding = false; sheetKind = ""; dlg.innerHTML = ""; dlg.removeAttribute("style"); unlockPage();
+  closing = false; discarding = false; sheetReturn = null; sheetKind = ""; dlg.innerHTML = ""; dlg.removeAttribute("style"); unlockPage();
   if (lost) { sheet.reopen(); askDiscard(); return; }          /* closed by the browser while it held changes: back, asking first */
   if (heldToast) { const m = heldToast; heldToast = ""; toast(m); }
 });
@@ -380,7 +383,9 @@ dlg.addEventListener("close", () => {
    first, but only while what it holds still differs from how it opened. */
 const isDirty = () => { const sheet = dlg.open && SHEETS[sheetKind]; return !!(sheet && sheet.dirty && sheet.dirty()); };
 /** Closes the sheet the way a person does: if it holds changes, it asks first. */
-function closeSheet() { if (isDirty()) askDiscard(); else hide(); }
+function closeSheet() { if (isDirty()) askDiscard(); else backOrHide(); }
+/** Goes back to the sheet this one was opened from, if any; otherwise closes. */
+function backOrHide() { const back = sheetReturn; sheetReturn = null; if (back && dlg.open) back(); else hide(); }
 /**
  * The pinned bottom of a sheet: what was saved (or went wrong), then its buttons. The "Discard changes?" question takes its
  * place while it is asked. main = the buttons.
@@ -399,7 +404,7 @@ function keepEditing() {
   const main = $(".sfmain button", foot); if (main) main.focus({ preventScroll: true });
 }
 /* Escape, and the back gesture on Android: the sheet asks first if it holds changes */
-dlg.addEventListener("cancel", e => { if (isDirty()) { e.preventDefault(); askDiscard(); } });
+dlg.addEventListener("cancel", e => { if (isDirty()) { e.preventDefault(); askDiscard(); } else if (sheetReturn) { e.preventDefault(); backOrHide(); } });
 /* While a sheet is open the page behind it never moves: it is held where it was, and put back exactly there when the sheet
    closes. (The sheet's own scrolling stays inside it: overscroll-behavior in app.css.) */
 let pageAt = null;
@@ -458,12 +463,18 @@ dlg.addEventListener("touchend", dragEnd); dlg.addEventListener("touchcancel", d
 function closeSheetDown(v) {
   if (matchMedia("(prefers-reduced-motion:reduce)").matches) {
     dlg.style.transition = "opacity 200ms ease"; dlg.style.opacity = "0"; drag.leaving = true;
-    setTimeout(() => { drag.leaving = false; hide(); }, 210); return;
+    setTimeout(() => { drag.leaving = false; downDone(); }, 210); return;
   }
   const from = Math.max(0, drag.dy), to = dlg.getBoundingClientRect().height + 40, fast = v > 0.3;
   const ms = fast ? Math.max(120, Math.min(360, (to - from) / v)) : 280;
   dlg.style.transition = "transform " + ms + "ms " + (fast ? "linear" : "cubic-bezier(.32,.72,0,1)"); dlg.style.transform = "translateY(" + to + "px)"; drag.leaving = true;
-  setTimeout(() => { drag.leaving = false; hide(); }, ms + 20);
+  setTimeout(() => { drag.leaving = false; downDone(); }, ms + 20);
+}
+/** Swiped away: closed, or back to the sheet it came from, which slides up again. */
+function downDone() {
+  if (!sheetReturn) { hide(); return; }
+  dlg.removeAttribute("style"); dlg.classList.remove("held"); dlg.style.animation = "none"; void dlg.offsetWidth; dlg.style.animation = "";
+  backOrHide();
 }
 
 /* ---------- talking to the tracker ---------- */
@@ -583,7 +594,7 @@ const TAPS = {
   "menu-open": () => menu(true),
   "menu-close": () => menu(false),
   "close": () => closeSheet(),
-  "discard": () => hide(),
+  "discard": () => backOrHide(),
   "keep-editing": () => keepEditing(),
   "refresh": () => { if (!S.data) { S.trouble = ""; go(S.tab); } load(true); }
 };

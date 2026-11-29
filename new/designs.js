@@ -406,6 +406,7 @@ function dzLoadPhotos(b, again) {
   }).catch(() => { box.state = "failed"; }).then(() => dzPhotosChanged(row));
 }
 function dzPhotosChanged(row) {
+  if (sheetKind === "preview" && pv && pv.row === row && S.data) SHEETS.preview.sync();         /* a preview open over the list or the calendar (version 21) */
   if (S.tab !== "designs" || S.dz.row !== row || !S.data) return;
   const b = dzClient(); if (!b) return;
   if (S.dz.page === "brief") drawPhotos(b); else dzPictures();
@@ -440,6 +441,39 @@ async function dzAddPhoto(row, file) {
   }
   dzPhotosChanged(row);
 }
+
+/* ---------- Board and Screen: a preview of a client's chosen design in a sheet, over the Clients list or calendar (version 21) ----------
+   The screen style's three screens, or the board style on the board, drawn as the Designs tab draws them. Edit in Designs
+   opens that client there, on that side. */
+let pv = null, pvPic = { key: "", url: "" };   /* {row, side}; the last board picture drawn for it, kept while the sheet is drawn again */
+function openPreview(row, side) {
+  const b = eventAt(row); if (!b) { hide(); return; }
+  pv = { row, side }; dzLoadPhotos(b);
+  const i = pickOf(b, side), what = side === "screen" ? "Screen design" : "Board design";
+  show("preview", "<h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">" + esc(b.client) + "</h2><p class=\"sub\">" + what + (i >= 0 ? ": " + esc(styleTitle(i)) : "") + "</p>" +
+    (i < 0 ? "<p class=\"none pknone\">No " + side + " style chosen yet.</p>" : "<div class=\"pvbody pv-" + side + "\" id=\"pv-body\"></div>") +
+    "<div class=\"pvedit\"><button class=\"k k-dark k-sm\" type=\"button\" data-do=\"pv-edit\" data-fid=\"pv-edit\">Edit in Designs</button></div>" +
+    "<button class=\"btn big done\" type=\"button\" data-do=\"close\" data-fid=\"pv-done\">Done</button>", "pvsheet");
+  dlg.setAttribute("aria-label", what);
+  if (i >= 0) previewPictures(b, side, i);
+}
+function previewPictures(b, side, i) {
+  const host = $("#pv-body", dlg); if (!host) return;
+  const art = dzArtOf(b), w = Math.floor(host.clientWidth);
+  if (side === "screen") { host.innerHTML = [["default", "Default screen"], ["video", "Video screen"], ["thanks", "Thank you screen"]].map(k => "<div class=\"olab\">" + k[1] + "</div><div class=\"oscr\">" + screenHtml(art[i].screens[k[0]], w) + "</div>").join(""); return; }
+  const bw = Math.min(w, 300), bh = Math.round(bw * 5 / 3), photo = dzPhotoOf(b.row), key = [b.row, i, pickOf(b, "screen"), photo ? photo.url : "", bw, S.dzArt[b.row] ? S.dzArt[b.row].key : ""].join("|");
+  host.innerHTML = "<img class=\"pvimg\" alt=\"\" width=\"" + bw + "\" height=\"" + bh + "\"" + (pvPic.key === key ? " src=\"" + pvPic.url + "\"" : " hidden") + ">";
+  if (pvPic.key === key) return;
+  (photo ? asDataUrl(photo.blob).then(d => ({ [photo.url]: d })) : Promise.resolve({}))
+    .then(swaps => boardPicture(art[i], "front", boardScreen(b), bw * PIC_SCALE(), bh * PIC_SCALE(), swaps, false))
+    .then(url => {
+      if (pvPic.url) URL.revokeObjectURL(pvPic.url);
+      pvPic = { key, url };
+      const img = sheetKind === "preview" && $(".pvimg", dlg); if (img) { img.src = url; img.hidden = false; }
+    })
+    .catch(() => {});
+}
+SHEETS.preview = { sync() { if (pv && eventAt(pv.row)) keepFocus(() => openPreview(pv.row, pv.side)); else hide(); } };
 
 /* ---------- the styles picked, on Event day's sheet for "Board design approved" (not designed: plain) ---------- */
 let pickedPic = { key: "", url: "" };          /* the last board picture drawn for it, kept while the sheet is drawn again */
@@ -539,6 +573,7 @@ Object.assign(TAPS, {
     hide(); TAPS["dz-client"]({ dataset: { row: el.dataset.row } });
   },
   "dz-edit": () => dzGo("brief", "fwd"),
+  "pv-edit": () => { if (pv) designsFor(pv.row, pv.side); },
   "dz-side": el => {
     const side = el.dataset.side, b = dzClient(); if (!b || side === S.dz.side) return;
     S.dz.side = side;
