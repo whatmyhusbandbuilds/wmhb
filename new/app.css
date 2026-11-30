@@ -1291,3 +1291,28 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 .calwrap.turning .cface{position:absolute;left:0;top:0;width:100%;height:100%;-webkit-backface-visibility:hidden;backface-visibility:hidden}
 .calwrap.turning .c1{display:block}
 .calwrap.turning .cshade{display:block;position:absolute;left:0;top:0;width:100%;border-radius:6px;background:#000;opacity:0;pointer-events:none}
+
+/* ======================================================================
+   Version 24 (Aadil, 30 Nov 2026): the open card. The details open the client's sheet, the shield the bond, and a leaf
+   torn off a desk calendar says when the full payment is due (his option E)
+   ====================================================================== */
+/* the time, the event and the venue: one button that looks exactly as the lines did */
+.fdet{display:block;width:100%;margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:inherit;font:inherit;text-align:left;text-shadow:inherit;letter-spacing:inherit}
+.fdet>span{display:block}
+.fdet>.floc{display:flex}
+.fdet:active,.fshb:active,.fleaf:active{transform:none}
+/* the shield: the same look, a 44 px place to tap round it */
+.fshb{position:relative;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:inherit}
+.fshb::before{content:"";position:absolute;left:50%;top:50%;width:44px;height:44px;transform:translate(-50%,-50%)}
+/* the leaf: white, a dark band ("Due", "Late", "Paid"), the day large, the weekday and month under it */
+.fleaf{position:absolute;z-index:1;right:18px;top:62px;width:62px;margin:0;padding:0;border:0;border-radius:10px;overflow:hidden;display:block;background:#fff;color:#1C1B15;text-align:center;text-shadow:none;font-family:var(--font);box-shadow:0 6px 14px rgba(0,0,0,.3)}
+.fleaf .flt{display:block;padding:3px 0;background:#1C1B15;color:#fff;font-size:10.5px;font-weight:800;line-height:1.25}
+.s-deposit .fleaf .flt,.fleaf.late .flt{background:#A3251A}
+.fleaf b{display:block;padding-top:5px;font-size:26px;line-height:1;font-weight:900;letter-spacing:-.04em}
+.fleaf b.fltick{padding:8px 0 4px;font-size:20px;letter-spacing:0}
+.fleaf .fls{display:block;padding:1px 0 6px;font-size:11px;font-weight:800;line-height:1.45}
+/* the details keep clear of the leaf */
+.fbk.hasleaf .fbn{margin-right:72px}
+.fbk.hasleaf .fdet{width:calc(100% - 72px)}
+/* a Done day's card: the grey of a Done tile */
+.fbk.s-done{background:var(--st-glint),var(--st-grey)}
