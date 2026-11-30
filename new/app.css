@@ -1360,8 +1360,12 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 @media (max-width:999px){
   /* the top bar: the magnifier on the left, the logo in the middle, the gear on the right, as 44 px metal buttons */
   .bar.ph{justify-content:space-between}
-  .bar.ph .rbtn{width:44px;height:44px;flex:none}
-  .bar.ph .kgear svg circle{fill:none}
+  .bar.ph .kb{width:44px;height:44px;flex:none;display:inline-flex;align-items:center;justify-content:center;margin:0;padding:0;border:0;border-radius:50%;background:none;color:#E9EAEC;transition:transform 120ms cubic-bezier(.23,1,.32,1),background-color 160ms ease}
+  .wm-root .bar.ph .kb:active{transform:scale(.94);background:rgba(255,255,255,.1)}
+  .bar.ph .kb svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}      /* plain icons on the page: no metal, no shadow (Aadil's additions) */
+  /* the five sections have no title on a phone: the lit icon says where you are. It stays for screen readers, and the page
+     starts about 12 px under the top bar */
+  .head.notitle .titlerow h1{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   /* for a keyboard or a screen reader only (they can't pull the page down): it shows while it has focus */
   .kread{position:absolute;left:76px;top:calc(16px + env(safe-area-inset-top));width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;padding:0;border:0;border-radius:12px;background:#FAFAF7;color:#1C1B15;font:800 14px var(--font)}
   .kread:focus{width:auto;height:44px;padding:0 14px;clip-path:none;z-index:2}
@@ -1369,9 +1373,11 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
   .view{padding-bottom:calc(110px + env(safe-area-inset-bottom))}
   .toast{bottom:calc(92px + env(safe-area-inset-bottom))}
 }
-/* the toolbar: a floating capsule of clear glass, 14 px in from the sides and the bottom, 64 px high */
+/* the toolbar: a floating capsule of clear glass, 14 px in from the sides and the bottom, 64 px high. The reference's dark tint
+   is 36%; at that, the icons over the gold Videos folders measure 1.7:1, so it is 62% here, which gives the brief's 3:1 there
+   (3.2:1, the icon against the glass behind it). Over the dark screens it looks almost the same. */
 .tbar{position:fixed;z-index:35;left:14px;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));height:64px;padding:6px;box-sizing:border-box;display:flex;border-radius:32px;
-  background:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.03)),rgba(26,27,30,.36);
+  background:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.03)),rgba(26,27,30,.62);
   -webkit-backdrop-filter:blur(14px) saturate(1.9) brightness(1.1);backdrop-filter:blur(14px) saturate(1.9) brightness(1.1);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.44),inset 0 -1px 0 rgba(255,255,255,.13),inset 1px 0 0 rgba(255,255,255,.1),inset -1px 0 0 rgba(255,255,255,.1),0 12px 32px rgba(0,0,0,.5),0 2px 6px rgba(0,0,0,.3)}
 .tbar button{position:relative;z-index:1;flex:1;min-width:0;min-height:44px;display:flex;align-items:center;justify-content:center;margin:0;padding:0;border:0;border-radius:26px;background:none;color:#C9CCD1;-webkit-tap-highlight-color:transparent;transition:color 180ms ease}
@@ -1388,6 +1394,9 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 .tbar .lens i{position:absolute;inset:0;border-radius:26px;background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,.1));box-shadow:inset 0 1px 0 rgba(255,255,255,.8),inset 0 -1px 0 rgba(255,255,255,.2),inset 0 0 0 1px rgba(255,255,255,.16),0 4px 14px rgba(0,0,0,.3)}
 @keyframes lensgo{0%{transform:scale(1,1)}42%{transform:scale(1.22,.9)}100%{transform:scale(1,1)}}
 .tbar .lens.go i{animation:lensgo var(--slide,420ms) cubic-bezier(.3,.9,.25,1)}
+/* an enquiry's leaf (version 27): its words keep clear of it, as a booking's do */
+.s-enq.hasleaf .fbm,.s-enq.hasleaf .fbm2{margin-right:72px}
+span.fleaf{cursor:default}
 /* the gear's sheet: four rows, each with its icon, its name and a line */
 .gearlist{display:flex;flex-direction:column;padding:2px 0 6px}
 .gearrow{width:100%;min-height:58px;display:flex;align-items:center;gap:16px;padding:8px 4px;border:0;border-bottom:1px solid rgba(255,255,255,.1);border-radius:0;background:none;color:var(--text);font:700 18px var(--font);text-align:left}

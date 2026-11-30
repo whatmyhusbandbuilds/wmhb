@@ -174,11 +174,17 @@ function lateOf(b) {
   if (f.cancelled || (f.stage !== "waiting" && f.stage !== "deposit") || !f.next || !f.next.due || f.next.due >= today) return null;
   return { days: Math.round((ms(today) - ms(f.next.due)) / DAY), what: f.stage === "waiting" ? "Deposit" : "Final payment" };
 }
-function urgentEnquiry(q) {
-  const date = parseLoose(q.date), today = todayIso(); if (!date || date < today) return false;
+/** The day an enquiry's full payment would be due if it booked: its event date less the shortest "Balance due (days before)"
+    of the packages for its kind of event (all packages if its kind isn't known). Null with no date or no due time. */
+function enquiryDue(q) {
+  const date = parseLoose(q.date); if (!date) return null;
   const all = Object.values((S.T || readTerms(S.data)).packages).filter(p => p.dueDays != null), kind = kindOfType(q.type);
   const pool = kind && all.some(p => kindOfPackage(p) === kind) ? all.filter(p => kindOfPackage(p) === kind) : all;
-  return !!pool.length && addDays(date, -Math.min.apply(null, pool.map(p => p.dueDays))) <= today;
+  return pool.length ? addDays(date, -Math.min.apply(null, pool.map(p => p.dueDays))) : null;
+}
+function urgentEnquiry(q) {
+  const date = parseLoose(q.date), today = todayIso(); if (!date || date < today) return false;
+  const due = enquiryDue(q); return !!due && due <= today;
 }
 /** The day's late tag: the latest booking on it, or an urgent enquiry ("now"). */
 function dayLate(its) {
@@ -467,7 +473,7 @@ document.addEventListener("click", e => {                     /* a tap anywhere 
 /* The round buttons behind a booking's row swiped left (look B): Board, Screen, Money, Details and Cancel (version 22). [tap, words, icon] */
 const QUICK_ICON = {
   board: '<rect x="6" y="2.5" width="12" height="19" rx="2"/><rect x="8.6" y="8.2" width="6.8" height="5.2" rx=".9"/><path d="M9.2 5.3h5.6M9.2 16.4h5.6M10.4 18.7h3.2"/>',
-  screen: '<rect x="2.5" y="4.5" width="19" height="12.5" rx="2"/><path d="M9 20.5h6M12 17v3.5"/><path d="M5.6 14l3.6-3.6 2.8 2.8 2-2 4.4 3.4"/><circle cx="16.3" cy="8" r="1.3"/>',
+  screen: '<rect x="2.5" y="4.5" width="19" height="12.5" rx="2"/><path d="M9 20.5h6M12 17v3.5"/>',      /* a plain screen and stand since version 27: the card, the swipe and the toolbar */
   cancel: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.2"/><path d="M3.5 9.5h17M8 3v4M16 3v4M9.6 12.6l4.8 4.8M14.4 12.6l-4.8 4.8"/>',
   details: '<path d="M3.8 6.6l1.7 1.7 3-3M3.8 12.6l1.7 1.7 3-3M3.8 18.6l1.7 1.7 3-3M11.5 7.2h8.7M11.5 13.2h8.7M11.5 19.2h8.7"/>',
   money: DOLLAR                                             /* a dollar sign since version 27 (app.js), on the card, the swipe and the day chooser */

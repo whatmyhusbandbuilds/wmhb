@@ -9,9 +9,9 @@
 const TB_ICONS = {
   clients: ["<rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4\"/>",
     "<path d=\"M3.5 9.1V7a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v2.1zM3.5 10.9h17V18a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z\"/><path d=\"M8 3v3.2M16 3v3.2\" fill=\"none\" stroke-width=\"1.9\"/>"],
-  money: [DOLLAR, DOLLAR.replace("/>", " fill=\"none\" stroke-width=\"2.7\"/>")],
-  screen: ["<rect x=\"2.5\" y=\"4.5\" width=\"19\" height=\"12.5\" rx=\"2\"/><path d=\"M9 20.5h6M12 17v3.5\"/><path d=\"M5.6 14l3.6-3.6 2.8 2.8 2-2 4.4 3.4\"/><circle cx=\"16.3\" cy=\"8\" r=\"1.3\"/>",
-    "<path d=\"M4.5 4.5h15a2 2 0 0 1 2 2V15a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2zM5.4 14.7l3.8-3.9 2.8 2.8 2-2 4.6 3.6v.2H5.4zM16.3 6.8a1.3 1.3 0 1 0 0 2.6a1.3 1.3 0 1 0 0-2.6z\"/><path d=\"M9 20.5h6M12 17.3v3.2\" fill=\"none\" stroke-width=\"1.9\"/>"],
+  money: [DOLLAR, DOLLAR.replace("stroke-width=\"2.3\"", "fill=\"none\" stroke-width=\"3\"")],
+  screen: [QUICK_ICON.screen,                                /* a plain screen and stand, nothing inside (version 27) */
+    "<path d=\"M4.5 4.5h15a2 2 0 0 1 2 2V15a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2z\"/><path d=\"M9 20.5h6M12 17.3v3.2\" fill=\"none\" stroke-width=\"1.9\"/>"],
   board: ["<rect x=\"6\" y=\"2.5\" width=\"12\" height=\"19\" rx=\"2\"/><rect x=\"8.6\" y=\"8.2\" width=\"6.8\" height=\"5.2\" rx=\".9\"/><path d=\"M9.2 5.3h5.6M9.2 16.4h5.6M10.4 18.7h3.2\"/>",
     "<path d=\"M8 2.5h8a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2zM9.4 8.2h5.2a.8.8 0 0 1 .8.8v3.6a.8.8 0 0 1-.8.8H9.4a.8.8 0 0 1-.8-.8V9a.8.8 0 0 1 .8-.8zM9.2 4.7h5.6v1.2H9.2zM9.2 15.8h5.6V17H9.2z\"/>"],
   prices: ["<path d=\"M3.5 12.2V4.5h7.7l9.3 9.3-7.7 7.7z\"/><circle cx=\"8\" cy=\"9\" r=\"1.4\"/>",

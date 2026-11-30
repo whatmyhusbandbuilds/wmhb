@@ -250,7 +250,8 @@ const contactHtml = rows => rows.map(r => "<div class=\"crow\"><span class=\"cl\
 const dayOf = iso => iso ? fmt(iso) + (dParts(iso).y !== +todayIso().slice(0, 4) ? " " + dParts(iso).y : "") : "no date yet";
 
 /* ---------- the tabs ---------- */
-const DOLLAR = '<path d="M16.5 7.5c-.6-1.6-2.3-2.6-4.5-2.6-2.6 0-4.5 1.4-4.5 3.5 0 2 1.6 2.9 4.5 3.6s4.5 1.6 4.5 3.6c0 2.1-1.9 3.5-4.5 3.5-2.2 0-3.9-1-4.5-2.6M12 2.6v18.8"/>';
+/* Money's dollar sign (version 27): thicker and a little smaller than the first one, its stroke set on the path */
+const DOLLAR = '<path d="M15.6 8.3c-.5-1.3-1.9-2.1-3.6-2.1-2.1 0-3.6 1.1-3.6 2.8 0 1.6 1.3 2.3 3.6 2.9s3.6 1.3 3.6 2.9c0 1.7-1.5 2.8-3.6 2.8-1.7 0-3.1-.8-3.6-2.1M12 4.2v15.6" stroke-width="2.3"/>';
 const ICON = {
   clients: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   money: DOLLAR,                                           /* a dollar sign since version 27, not the banknote */
@@ -307,16 +308,19 @@ const menuOpen = () => $("#menu").classList.contains("open");
    One more button is there only for a keyboard or a screen reader, which can't pull: it shows when it has focus. */
 const FIND_ICON = "<svg aria-hidden=\"true\" width=\"22\" height=\"22\" viewBox=\"0 0 24 24\"><circle cx=\"11\" cy=\"11\" r=\"6.5\"/><path d=\"M16 16l4.6 4.6\"/></svg>";
 const GEAR_ICON = "<svg aria-hidden=\"true\" width=\"22\" height=\"22\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"2.8\"/><circle cx=\"12\" cy=\"12\" r=\"6.3\"/><circle cx=\"12\" cy=\"12\" r=\"8.7\" style=\"stroke-width:2.7;stroke-dasharray:3.416 3.416;stroke-linecap:butt\"/></svg>";
-const barHtml = () => "<div class=\"bar ph\"><button class=\"rbtn kfind\" type=\"button\" data-do=\"find-open\" data-fid=\"find-open\" aria-label=\"Find a client\" aria-haspopup=\"dialog\">" + FIND_ICON + "</button>" +
+const barHtml = () => "<div class=\"bar ph\"><button class=\"kb kfind\" type=\"button\" data-do=\"find-open\" data-fid=\"find-open\" aria-label=\"Find a client\" aria-haspopup=\"dialog\">" + FIND_ICON + "</button>" +
   "<button class=\"kread\" type=\"button\" data-do=\"refresh\" data-fid=\"kread\">Read the tracker again</button>" + LOGO +
-  "<button class=\"rbtn kgear\" type=\"button\" data-do=\"gear-open\" data-fid=\"gear-open\" aria-label=\"More and settings\" aria-haspopup=\"dialog\">" + GEAR_ICON + "</button></div>";
+  "<button class=\"kb kgear\" type=\"button\" data-do=\"gear-open\" data-fid=\"gear-open\" aria-label=\"More and settings\" aria-haspopup=\"dialog\">" + GEAR_ICON + "</button></div>";
 /**
  * The top of every screen: the phone's top bar, then the title.
  * right = a button for right of the title on a laptop. side = what sits right of the title on a laptop instead, if given.
  * cls = a class for a screen whose design has a different gap under the title.
  */
+const SECTION_TABS = ["clients", "money", "designs", "prices"];      /* the toolbar's five sections (Designs is Screen and Board) */
 function headHtml(title, right, side, cls) {
-  return "<div class=\"head" + (cls ? " " + cls : "") + "\">" + barHtml() +
+  /* on a phone the lit icon says where you are, so a section's title is for screen readers only (version 27); the screens
+     behind the gear keep theirs, since nothing in the toolbar is lit there */
+  return "<div class=\"head" + (cls ? " " + cls : "") + (SECTION_TABS.includes(S.tab) ? " notitle" : "") + "\">" + barHtml() +
     "<div class=\"titlerow\"><h1>" + esc(title) + "</h1>" + (side != null ? side : right ? right.replace("class=\"btn\"", "class=\"btn lp\"") : "") + "</div></div>";
 }
 const boxHtml = (lead, lines) => "<div class=\"next wm-card\"><p>" + esc(lead) + "</p>" + lines.map(x => "<div><i aria-hidden=\"true\"></i><span>" + esc(x) + "</span></div>").join("") + "</div>";

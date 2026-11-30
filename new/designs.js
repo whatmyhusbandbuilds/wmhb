@@ -71,7 +71,7 @@ SCREENS.designs = {
   },
   html() {
     const b = dzClient();
-    if (!b) return "<p class=\"lede dzl\" data-screen=\"designs\">Sara's design space. Tap a client to make their screens and board.</p><div class=\"dlist stg\" id=\"dz-list\"></div>";
+    if (!b) return "<p class=\"lede dzl\" data-screen=\"designs\">" + (phone() ? "Tap a client to design their " + (S.dz.side === "board" ? "board" : "screen") + "." : "Sara's design space. Tap a client to make their screens and board.") + "</p><div class=\"dlist stg\" id=\"dz-list\"></div>";      /* a phone's Screen and Board share the list, so the line says which it is (version 27) */
     if (S.dz.page === "brief") return briefHtml(b);
     return "<div id=\"dz-body\" data-screen=\"designs\">" + (S.dz.page === "open" ? openedHtml(b) : stylesHtml(b)) + "</div>";
   },
