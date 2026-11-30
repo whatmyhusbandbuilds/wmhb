@@ -44,7 +44,9 @@ function fcTween(steps, done) {
 }
 
 /* ---------- the card's face ---------- */
-const CARD_CHIP = { booked: "Booked", deposit: "Deposit in", waiting: "Waiting on deposit" };
+const CARD_CHIP = { booked: "Booked", deposit: "Deposit in", waiting: "Waiting on deposit", done: "Done" };
+/* a booking's four: Details reads Checklist on its card (version 24), since it opens the checklist; an enquiry's keeps Details */
+const CARD_ACTS = [["board", "Board"], ["screen", "Screen"], ["money", "Money"], ["details", "Checklist"]];
 const PIN = '<path d="M12 21s-6.5-6.1-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 14.9 12 21 12 21z"/><circle cx="12" cy="9.8" r="2.3"/>';
 const CARD_ICONS = {
   contact: '<path d="M4 5.5h16v10H9l-4 3.5v-3.5H4z"/><path d="M8 9.5h8M8 12.5h5"/>',
@@ -88,18 +90,42 @@ function cardChip(item) {
   const late = lateOf(item.ref);
   return late ? late.what + " " + late.days + " day" + (late.days === 1 ? "" : "s") + " late" : CARD_CHIP[item.kind];
 }
+/* ---------- when the full payment is due: a leaf torn off a desk calendar (Aadil's E, version 24) ----------
+   The same date the Money tab shows in "Next: Balance … due …" for a client whose deposit is in: a date written in the
+   booking's Next step, otherwise the event date less the package's "Balance due (days before)" from Prices (and the old
+   invoices' 7 days), as moneyOf works it out. For a client still waiting on the deposit, the date in Next step is the
+   deposit's, so the full payment's is the event date less the package's days, the second step of its payment plan. Past it
+   and still owing: Late. Paid in full: Paid. No date to be had: no leaf. */
+function dueLeaf(item) {
+  if (item.kind === "booked" || item.kind === "done") return { band: "Paid" };
+  const f = moneyOf(item.ref), iso = f.stage === "deposit" ? f.next && f.next.due : f.stage === "waiting" ? f.balanceDue : null;
+  return iso ? { band: iso < todayIso() ? "Late" : "Due", iso } : null;
+}
+function leafHtml(item, l) {
+  const who = esc(item.ref.client);
+  if (l.band === "Paid") return "<button type=\"button\" class=\"fleaf\" data-act=\"money\" data-fid=\"fc-leaf\" aria-label=\"Paid in full. Open Money, " + who + "\"><span class=\"flt\">Paid</span><b class=\"fltick\" aria-hidden=\"true\">✓</b><span class=\"fls\">in full</span></button>";
+  const p = dParts(l.iso), late = l.band === "Late";
+  return "<button type=\"button\" class=\"fleaf" + (late ? " late" : "") + "\" data-act=\"money\" data-fid=\"fc-leaf\" aria-label=\"Full payment " + (late ? "late, it was due " : "due ") + fmt(l.iso) + ". Open Money, " + who + "\">" +
+    "<span class=\"flt\">" + l.band + "</span><b>" + p.d + "</b><span class=\"fls\">" + p.wd + " " + p.mo + "</span></button>";
+}
 function cardFace(item) {
   if (item.empty) return emptyFace(item);
   if (!item.booking) return enquiryFace(item);
   const b = item.ref, f = moneyOf(b), where = [txt(b.venue), txt(b.suburb)].filter(Boolean).join(", "), times = timesWords(timesOf(b));
-  const shield = item.kind === "booked" && f.bond !== "none" ? "<span class=\"fshb\" role=\"img\" aria-label=\"" + (f.bond === "held" || f.bond === "back" ? "Bond paid" : "Bond still to pay") + "\">" + SHIELD(f.bond === "held" || f.bond === "back").replace("width=\"15\" height=\"17\"", "width=\"18\" height=\"20\"") + "</span>" : "";
-  return "<div class=\"fbk s-" + item.kind + "\">" +
+  const paid = f.bond === "held" || f.bond === "back", leaf = dueLeaf(item);
+  /* the shield opens the bond on the Money sheet (version 24): the same look, a 44 px place to tap */
+  const shield = item.kind === "booked" && f.bond !== "none" ? "<button type=\"button\" class=\"fshb\" data-act=\"bond\" data-fid=\"fc-bond\" aria-label=\"" + (paid ? "Bond paid" : "Bond still to pay") + ". Open the bond, " + esc(b.client) + "\">" + SHIELD(paid).replace("width=\"15\" height=\"17\"", "width=\"18\" height=\"20\"") + "</button>" : "";
+  const lines = [times || "Time not set yet", [txt(b.type), txt(b.pkg)].filter(Boolean).join(", "), where || "Venue not set yet"];
+  return "<div class=\"fbk s-" + item.kind + (leaf ? " hasleaf" : "") + "\">" +
     "<div class=\"finfo\"><div class=\"fbt\"><span>" + esc(f.date ? fmt(f.date) : "No date yet") + "</span><span class=\"fchip" + (lateOf(b) ? " late" : "") + "\">" + esc(cardChip(item)) + "</span>" + shield + "</div>" +
     "<h2 class=\"fbn\" id=\"fc-name\" tabindex=\"-1\">" + esc(b.client) + "</h2>" +
-    "<div class=\"fbm\">" + esc(times || "Time not set yet") + "</div>" +
-    "<div class=\"fbm2\">" + esc([txt(b.type), txt(b.pkg)].filter(Boolean).join(", ")) + "</div>" +
-    "<div class=\"fbm2 floc\">" + cardIcon(PIN, 15) + "<span>" + esc(where || "Venue not set yet") + "</span></div></div>" +
-    "<div class=\"facts\">" + HOLD_ACTS.map(a => "<button type=\"button\" class=\"fact\" data-act=\"" + a[0] + "\" data-fid=\"fc-" + a[0] + "\" aria-label=\"" + a[1] + ", " + esc(b.client) + "\">" + cardIcon(QUICK_ICON[a[0]], 26) + "<span>" + a[1] + "</span></button>").join("") + "</div>" +
+    /* the time, the event and the venue are one button for the client's details (version 24); it looks just as before */
+    "<button type=\"button\" class=\"fdet\" data-act=\"client\" data-fid=\"fc-client\" aria-label=\"" + esc(b.client + "’s details. " + lines.filter(Boolean).join(". ")) + "\">" +
+    "<span class=\"fbm\">" + esc(lines[0]) + "</span>" +
+    "<span class=\"fbm2\">" + esc(lines[1]) + "</span>" +
+    "<span class=\"fbm2 floc\">" + cardIcon(PIN, 15) + "<span>" + esc(lines[2]) + "</span></span></button></div>" +
+    (leaf ? leafHtml(item, leaf) : "") +
+    "<div class=\"facts\">" + CARD_ACTS.map(a => "<button type=\"button\" class=\"fact\" data-act=\"" + a[0] + "\" data-fid=\"fc-" + a[0] + "\" aria-label=\"" + a[1] + ", " + esc(b.client) + "\">" + cardIcon(QUICK_ICON[a[0]], 26) + "<span>" + a[1] + "</span></button>").join("") + "</div>" +
     "<p class=\"fbh\">Swipe down or tap outside to close</p></div>";
 }
 
@@ -171,7 +197,18 @@ function fcAct(act) {
   fcEnd(true);
   if (act === "board" || act === "screen") openPreview(row, act);
   else if (act === "money") openMoney(row);
+  else if (act === "client") openSheet("b" + row);                              /* the client's details, as a tap on them in the list (version 24) */
+  else if (act === "bond") openBond(row);
   else openDetails(row);
+}
+/** The Money sheet with its bond in view and focused, where the bond is ticked as paid (version 24). */
+function openBond(row) {
+  openMoney(row);
+  const tick = $("[data-do=cs-bond]", dlg); if (!tick) return;
+  const box = tick.closest(".bondtick") || tick, sh = box.previousElementSibling && box.previousElementSibling.matches("h3") ? box.previousElementSibling : box;
+  const top = sh.getBoundingClientRect().top - dlg.getBoundingClientRect().top + dlg.scrollTop - 16;
+  dlg.scrollTop = Math.max(0, top);
+  focusQuietly(tick);
 }
 /* ---------- an enquiry's card: Contact, Book them, Details, Not going ahead (each as on the enquiry sheet) ---------- */
 /** Every way to reach an enquiry, as links: [words, address]: from how they got in touch, and from their contact words when
@@ -242,12 +279,13 @@ function fcMove(e) {
   if (fcReduced()) { fp.y = Math.max(0, dy); fp.scrim = 1 - Math.min(1, fp.y / 420) * .8; fcApply(); return; }
   fcDragTo(d.bx, d.by, dx, dy);
 }
-function fcUp() {
+function fcUp(e) {
   const d = fdrag; fdrag = null;
   if (!d || !fc) return;
   if (!d.moved) return;                                       /* a tap: its click does it */
   setTimeout(() => { if (fc) fc.dragged = false; }, 350);       /* the drag's own click is past: keys work again */
-  const a = d.hist[0], z = d.hist[d.hist.length - 1], vy = (z[1] - a[1]) / Math.max(1, z[2] - a[2]);
+  const a = d.hist[0], z = d.hist[d.hist.length - 1], still = e && e.timeStamp - z[2] > 100;      /* held still before letting go: no flick (version 24) */
+  const vy = still ? 0 : (z[1] - a[1]) / Math.max(1, z[2] - a[2]);
   if (fp.y > 100 || vy > .5) closeDayCard();
   else { fc.phase = "open"; fcTween([{ to: { x: 0, y: 0, scrim: 1 }, d: 420, e: FC_SPRING }], null); }
 }
