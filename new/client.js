@@ -380,7 +380,7 @@ Object.assign(TAPS, {
     const row = +el.dataset.row; hide(); S.eopen[row] = true; go("eventday");
     const card = $("[data-ecard=\"" + row + "\"]"); if (card) { card.scrollIntoView({ block: "start" }); $(".ehead", card).focus({ preventScroll: true }); }
   },
-  "cs-designs": el => { hide(); TAPS["dz-client"]({ dataset: { row: el.dataset.row } }); },
+  "cs-designs": el => { hide(); TAPS["dz-client"]({ dataset: { row: el.dataset.row, side: "screen" } }); },
   /* the round buttons behind a booking row swiped left (or beside it on a laptop): sheets over the list (version 21) */
   "q-board": el => openPreview(+el.dataset.who.slice(1), "board"),
   "q-screen": el => openPreview(+el.dataset.who.slice(1), "screen"),

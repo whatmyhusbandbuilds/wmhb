@@ -118,7 +118,7 @@ const filterHead = "<div class=\"f-head\"><h2 id=\"dlg-title\">filter</h2><butto
 function drawFilter() {
   const on = offStatus().length + offType().length > 0, sum = filterSummary();
   /* the phone's Filter button turns into a white "Filter on", and the line under the header says what is showing (version 26) */
-  const fb = $("#mfilt"); if (fb) { fb.classList.toggle("on", on); $("span", fb).textContent = on ? "Filter on" : "Filter"; fb.setAttribute("aria-label", on ? "Filter the calendar, on: " + sum : "Filter the calendar"); }
+  const fb = $("#mfilt"); if (fb) { fb.classList.toggle("on", on); $("span", fb).textContent = on ? "Filter on" : "Filter"; fb.setAttribute("aria-label", on ? "Filter the calendar, on: " + sum : "Filter the calendar"); if ($("#mlabel .mlt")) fitTitle(); }      /* "Filter on" is wider: the month's name fits again */
   const fl = $("#fline"); if (fl) { fl.hidden = !on; $("#fsum").textContent = sum; }
   const panel = $("#panel");
   if (!panel || phone()) return;
@@ -174,11 +174,17 @@ function lateOf(b) {
   if (f.cancelled || (f.stage !== "waiting" && f.stage !== "deposit") || !f.next || !f.next.due || f.next.due >= today) return null;
   return { days: Math.round((ms(today) - ms(f.next.due)) / DAY), what: f.stage === "waiting" ? "Deposit" : "Final payment" };
 }
-function urgentEnquiry(q) {
-  const date = parseLoose(q.date), today = todayIso(); if (!date || date < today) return false;
+/** The day an enquiry's full payment would be due if it booked: its event date less the shortest "Balance due (days before)"
+    of the packages for its kind of event (all packages if its kind isn't known). Null with no date or no due time. */
+function enquiryDue(q) {
+  const date = parseLoose(q.date); if (!date) return null;
   const all = Object.values((S.T || readTerms(S.data)).packages).filter(p => p.dueDays != null), kind = kindOfType(q.type);
   const pool = kind && all.some(p => kindOfPackage(p) === kind) ? all.filter(p => kindOfPackage(p) === kind) : all;
-  return !!pool.length && addDays(date, -Math.min.apply(null, pool.map(p => p.dueDays))) <= today;
+  return pool.length ? addDays(date, -Math.min.apply(null, pool.map(p => p.dueDays))) : null;
+}
+function urgentEnquiry(q) {
+  const date = parseLoose(q.date), today = todayIso(); if (!date || date < today) return false;
+  const due = enquiryDue(q); return !!due && due <= today;
 }
 /** The day's late tag: the latest booking on it, or an urgent enquiry ("now"). */
 function dayLate(its) {
@@ -211,11 +217,20 @@ const turnIcon = d => "<svg class=\"mtch\" aria-hidden=\"true\" width=\"18\" hei
 const TURN_L = turnIcon("M15 5l-7 7 7 7"), TURN_R = turnIcon("M9 5l7 7-7 7");
 /** A long month on a narrow phone ("September 2026" at 340 or 375 px) would run under the ‹ › button: the title gets just
     small enough to fit, 30 px otherwise. */
+/**
+ * The month's name fits beside what is right of it: the ‹ › on a laptop, Filter on a phone (version 27, where the arrows
+ * were). It shrinks down to 24 px with its year in full; past that the year takes its short form ("’26") and it shrinks a
+ * little more if it must, so September fits beside "Filter on" on a 320 px phone. Its spoken name keeps the full year.
+ */
 function fitTitle() {
-  const lab = $("#mlabel"), bar = lab && lab.closest(".mbar"), pair = bar && $(".mpair", bar); if (!pair) return;
-  lab.style.fontSize = "";
-  const room = bar.clientWidth - pair.offsetWidth - 10 + 6, w = lab.offsetWidth;
-  if (w > room) lab.style.fontSize = Math.max(20, Math.floor(30 * room / w)) + "px";
+  const lab = $("#mlabel"), bar = lab && lab.closest(".mbar"); if (!bar) return;
+  const side = [$(".mpair", bar), $("#mfilt", bar)].find(e => e && e.offsetWidth > 0); if (!side) return;
+  const yr = $(".mly", lab); lab.style.fontSize = ""; if (yr && yr.dataset.full) yr.textContent = yr.dataset.full;
+  const room = bar.clientWidth - side.offsetWidth - 10 + 6, size = () => Math.floor(30 * room / lab.offsetWidth);
+  if (lab.offsetWidth <= room) return;
+  if (size() >= 24 || !yr) { lab.style.fontSize = Math.max(18, size()) + "px"; return; }
+  yr.dataset.full = yr.dataset.full || yr.textContent; yr.textContent = "’" + yr.dataset.full.slice(-2);
+  if (lab.offsetWidth > room) lab.style.fontSize = Math.max(18, size()) + "px";
 }
 addEventListener("resize", () => { if ($("#mlabel")) fitTitle(); });
 /** big = "December" (or the year in the year view), small = its year beside it, lighter (none in the year view). */
@@ -467,10 +482,10 @@ document.addEventListener("click", e => {                     /* a tap anywhere 
 /* The round buttons behind a booking's row swiped left (look B): Board, Screen, Money, Details and Cancel (version 22). [tap, words, icon] */
 const QUICK_ICON = {
   board: '<rect x="6" y="2.5" width="12" height="19" rx="2"/><rect x="8.6" y="8.2" width="6.8" height="5.2" rx=".9"/><path d="M9.2 5.3h5.6M9.2 16.4h5.6M10.4 18.7h3.2"/>',
-  screen: '<rect x="2.5" y="4.5" width="19" height="12.5" rx="2"/><path d="M9 20.5h6M12 17v3.5"/><path d="M5.6 14l3.6-3.6 2.8 2.8 2-2 4.4 3.4"/><circle cx="16.3" cy="8" r="1.3"/>',
+  screen: '<rect x="2.5" y="4.5" width="19" height="12.5" rx="2"/><path d="M9 20.5h6M12 17v3.5"/>',      /* a plain screen and stand since version 27: the card, the swipe and the toolbar */
   cancel: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.2"/><path d="M3.5 9.5h17M8 3v4M16 3v4M9.6 12.6l4.8 4.8M14.4 12.6l-4.8 4.8"/>',
   details: '<path d="M3.8 6.6l1.7 1.7 3-3M3.8 12.6l1.7 1.7 3-3M3.8 18.6l1.7 1.7 3-3M11.5 7.2h8.7M11.5 13.2h8.7M11.5 19.2h8.7"/>',
-  money: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.8"/><path d="M6 9.5v5M18 9.5v5"/>'
+  money: DOLLAR                                             /* a dollar sign since version 27 (app.js), on the card, the swipe and the day chooser */
 };
 const QUICK = [["q-board", "Board", "board"], ["q-screen", "Screen", "screen"], ["q-money", "Money", "money"], ["q-details", "Details", "details"], ["q-cancel", "Cancel", "cancel"]];
 /** The five round buttons for one booking. hidden = behind a row that isn't open yet, so not in the tab order. */

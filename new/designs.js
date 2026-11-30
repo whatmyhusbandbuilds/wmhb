@@ -22,6 +22,13 @@ function dzState(b) {
   if (txt(d.madeOn) || txt(d.screen) || txt(d.board)) return "ready";
   return ["names", "line2", "defaultWording", "thanksWording", "colours", "notes", "photos"].some(k => txt(d[k])) ? "written" : "none";
 }
+/** The same for one side, for the phone's Screen and Board sections (version 27): "chosen" once that side's style is ticked. */
+function dzSideState(b, side) {
+  const d = designOf(b);
+  if (txt(d[side])) return "chosen";
+  const st = dzState(b); return st === "chosen" ? "ready" : st;
+}
+const DZ_SIDE_WORDS = { screen: "Screen chosen", board: "Board chosen" };
 const pickOf = (b, side) => styleIndex(designOf(b)[side]);
 const whose = b => withoutBrackets(b.client) + "'s";
 
@@ -64,7 +71,7 @@ SCREENS.designs = {
   },
   html() {
     const b = dzClient();
-    if (!b) return "<p class=\"lede dzl\" data-screen=\"designs\">Sara's design space. Tap a client to make their screens and board.</p><div class=\"dlist stg\" id=\"dz-list\"></div>";
+    if (!b) return "<p class=\"lede dzl\" data-screen=\"designs\">" + (phone() ? "Tap a client to design their " + (S.dz.side === "board" ? "board" : "screen") + "." : "Sara's design space. Tap a client to make their screens and board.") + "</p><div class=\"dlist stg\" id=\"dz-list\"></div>";      /* a phone's Screen and Board share the list, so the line says which it is (version 27) */
     if (S.dz.page === "brief") return briefHtml(b);
     return "<div id=\"dz-body\" data-screen=\"designs\">" + (S.dz.page === "open" ? openedHtml(b) : stylesHtml(b)) + "</div>";
   },
@@ -94,13 +101,13 @@ function dzLive(b) {
 /* ---------- 1. the client list ---------- */
 function drawDesignList(first) {
   const host = $("#dz-list"); if (!host) return;
-  const list = comingEvents(), key = JSON.stringify(list.map(x => [x.b.row, x.b.client, x.b.type, x.f.date, x.b.invoice, dzState(x.b)]));
+  const side = phone() ? S.dz.side : "", list = comingEvents(), key = JSON.stringify([side].concat(list.map(x => [x.b.row, x.b.client, x.b.type, x.f.date, x.b.invoice, dzState(x.b), side && dzSideState(x.b, side)])));      /* a phone's section shows its own side's status */
   if (host.dataset.key === key) return;
   host.dataset.key = key; if (!first) host.classList.remove("stg");        /* only the first drawing arrives row by row */
   host.innerHTML = list.map(x => {
-    const state = dzState(x.b);
+    const state = side ? dzSideState(x.b, side) : dzState(x.b);
     return "<button class=\"dcard wm-card\" type=\"button\" data-do=\"dz-client\" data-row=\"" + x.b.row + "\" data-fid=\"dz-" + x.b.row + "\"><span class=\"top\"><span class=\"dwho\"><span class=\"n\">" + esc(x.b.client) + "</span><span class=\"s\">" + eventLine(x) + "</span></span>" +
-      "<span class=\"in\">" + daysAway(x.f.date) + "</span><span class=\"chev\" aria-hidden=\"true\">›</span></span><span class=\"pl\"><span class=\"dpill " + (state === "none" ? "nobrief" : state) + "\">" + DZ_WORDS[state] + "</span></span></button>";
+      "<span class=\"in\">" + daysAway(x.f.date) + "</span><span class=\"chev\" aria-hidden=\"true\">›</span></span><span class=\"pl\"><span class=\"dpill " + (state === "none" ? "nobrief" : state) + "\">" + (side && state === "chosen" ? DZ_SIDE_WORDS[side] : DZ_WORDS[state]) + "</span></span></button>";
   }).join("") || "<p class=\"empty\">No events coming up.</p>";
 }
 
@@ -555,7 +562,11 @@ async function dzSave(el) {
 
 /* ---------- taps ---------- */
 Object.assign(TAPS, {
-  "dz-client": el => { const b = eventAt(+el.dataset.row); if (!b) return; S.dz.row = b.row; S.dz.side = "screen"; const state = dzState(b); dzGo(state === "ready" || state === "chosen" ? "styles" : "brief", "fwd"); },      /* each client starts on Screen */
+  "dz-client": el => {                                   /* each client starts on Screen; on a phone, on the side of the section it was tapped in (version 27) */
+    const b = eventAt(+el.dataset.row); if (!b) return;
+    S.dz.side = el.dataset.side || (phone() && S.tab === "designs" ? S.dz.side : "screen"); S.dz.row = b.row;
+    const state = dzState(b); dzGo(state === "ready" || state === "chosen" ? "styles" : "brief", "fwd");
+  },
   "dz-back": () => {
     if (S.dz.page === "open") { dzGo("styles", "back"); return; }
     const b = dzClient(); if (b && dzWaiting().some(id => id.split("|")[0] === String(b.row))) load();     /* one more try for anything that didn't save, after reading the tracker afresh (dzRetry) */
@@ -570,7 +581,7 @@ Object.assign(TAPS, {
   },
   "dz-peek-open": el => {                                /* from Event day's sheet: that client in Designs, with "‹ Event day" to come back */
     S.backTo = { tab: "eventday", row: +el.dataset.row, y: pageY() };
-    hide(); TAPS["dz-client"]({ dataset: { row: el.dataset.row } });
+    hide(); TAPS["dz-client"]({ dataset: { row: el.dataset.row, side: "screen" } });
   },
   "dz-edit": () => dzGo("brief", "fwd"),
   "pv-edit": () => { if (pv) designsFor(pv.row, pv.side); },
@@ -578,6 +589,7 @@ Object.assign(TAPS, {
     const side = el.dataset.side, b = dzClient(); if (!b || side === S.dz.side) return;
     S.dz.side = side;
     $$("[data-do=dz-side]").forEach(btn => btn.setAttribute("aria-pressed", btn.dataset.side === side));
+    if (phone()) { drawBar(); const v = $("#view section"); if (v) v.setAttribute("aria-label", side === "board" ? "Board" : "Screen"); }      /* on a phone the slider changes section too: the lens slides across (version 27) */
     const thumb = $("#dz-thumb"); if (side === "board") thumb.dataset.at = "board"; else delete thumb.dataset.at;
     const body = $("#dz-body"); if (!body) return;                          /* on the brief the slider only chooses which wheel comes next */
     dzWheelOff(); $("#dz-sub").innerHTML = dzSub(b);

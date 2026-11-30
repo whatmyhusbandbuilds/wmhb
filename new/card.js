@@ -68,8 +68,8 @@ const actBtn = (act, words, icon, who) => "<button type=\"button\" class=\"fact\
 const cardHint = "<p class=\"fbh\">Swipe down or tap outside to close</p>";
 /** An enquiry's card: the date and its chips, the name, the event, where, how they got in touch and when, and the four. */
 function enquiryFace(item) {
-  const q = item.ref, date = parseLoose(q.date), got = gotInTouchWords(q), recd = parseLoose(q.received) || txt(q.received);
-  return "<div class=\"fbk s-enq\"><div class=\"finfo\"><div class=\"fbt\"><span class=\"fbd\"" + (date ? " data-short=\"" + dParts(date).d + " " + dParts(date).mo + "\"" : "") + ">" + esc(date ? fmt(date) : txt(q.date) || "No date yet") + "</span><span class=\"fchip\">Enquiry</span>" + (urgentEnquiry(q) ? "<span class=\"fchip now\">Payment due now</span>" : "") + "</div>" +
+  const q = item.ref, date = parseLoose(q.date), got = gotInTouchWords(q), recd = parseLoose(q.received) || txt(q.received), leaf = enquiryLeaf(q);
+  return "<div class=\"fbk s-enq" + (leaf ? " hasleaf" : "") + "\">" + leaf + "<div class=\"finfo\"><div class=\"fbt\"><span class=\"fbd\"" + (date ? " data-short=\"" + dParts(date).d + " " + dParts(date).mo + "\"" : "") + ">" + esc(date ? fmt(date) : txt(q.date) || "No date yet") + "</span><span class=\"fchip\">Enquiry</span>" + (urgentEnquiry(q) ? "<span class=\"fchip now\">Payment due now</span>" : "") + "</div>" +
     "<h2 class=\"fbn\" id=\"fc-name\" tabindex=\"-1\">" + esc(item.name) + "</h2>" +
     "<div class=\"fbm\">" + esc(txt(q.type) || "Event type not set yet") + "</div>" +
     "<div class=\"fbm2 floc\">" + cardIcon(PIN, 15) + "<span>" + esc(item.venue || "Venue not set yet") + "</span></div>" +
@@ -102,6 +102,19 @@ function dueLeaf(item) {
   if (item.kind === "booked" || item.kind === "done") return { band: "Paid" };
   const f = moneyOf(item.ref), iso = f.stage === "deposit" ? f.next && f.next.due : f.stage === "waiting" ? f.balanceDue : null;
   return iso ? { band: iso < todayIso() ? "Late" : "Due", iso } : null;
+}
+/**
+ * An enquiry's leaf (version 27): when the full payment would be due if they book, by the rule the "Payment due now" chip
+ * uses (enquiryDue), so the two always agree. Ahead: "Due" on the dark band. Today or past: "Was due" on the red band, and
+ * the chip says "Payment due now". No date, no due time, or the event itself has gone (no chip either): no leaf. It opens
+ * nothing, so it isn't a button.
+ */
+function enquiryLeaf(q) {
+  const date = parseLoose(q.date), due = enquiryDue(q), today = todayIso();
+  if (!due || !date || date < today) return "";
+  const p = dParts(due), was = due <= today;
+  return "<span class=\"fleaf" + (was ? " late" : "") + "\" role=\"img\" aria-label=\"" + (was ? "The full payment was due " + fmt(due) + ", so it’s due as soon as they book" : "If they book, the full payment is due " + fmt(due)) + "\">" +
+    "<span class=\"flt\" aria-hidden=\"true\">" + (was ? "Was due" : "Due") + "</span><b aria-hidden=\"true\">" + p.d + "</b><span class=\"fls\" aria-hidden=\"true\">" + p.wd + " " + p.mo + "</span></span>";
 }
 function leafHtml(item, l) {
   const who = esc(item.ref.client);
@@ -214,7 +227,7 @@ function fcAct(act) {
   if (item.empty) { const iso = item.iso; fcEnd(true); openNew({ "Event date": iso }); return; }      /* Add a booking, that day filled in */
   if (!item.booking) { enquiryAct(act, item); return; }
   fcEnd(true);
-  if (act === "board" || act === "screen") openPreview(row, act);
+  if (act === "board" || act === "screen") designsFor(row, act);               /* that client in the Board or Screen section, lit in the toolbar (version 27) */
   else if (act === "money") openMoney(row);
   else if (act === "client") openSheet("b" + row);                              /* the client's details, as a tap on them in the list (version 24) */
   else if (act === "bond") openBond(row);

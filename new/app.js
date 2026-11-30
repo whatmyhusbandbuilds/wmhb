@@ -250,9 +250,11 @@ const contactHtml = rows => rows.map(r => "<div class=\"crow\"><span class=\"cl\
 const dayOf = iso => iso ? fmt(iso) + (dParts(iso).y !== +todayIso().slice(0, 4) ? " " + dParts(iso).y : "") : "no date yet";
 
 /* ---------- the tabs ---------- */
+/* Money's dollar sign (version 27): thicker and a little smaller than the first one, its stroke set on the path */
+const DOLLAR = '<path d="M15.6 8.3c-.5-1.3-1.9-2.1-3.6-2.1-2.1 0-3.6 1.1-3.6 2.8 0 1.6 1.3 2.3 3.6 2.9s3.6 1.3 3.6 2.9c0 1.7-1.5 2.8-3.6 2.8-1.7 0-3.1-.8-3.6-2.1M12 4.2v15.6" stroke-width="2.3"/>';
 const ICON = {
   clients: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
-  money: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.8"/><path d="M6 9.5v5M18 9.5v5"/>',
+  money: DOLLAR,                                           /* a dollar sign since version 27, not the banknote */
   eventday: '<rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9 3h6v3H9zM8.5 12.8l2.2 2.2 4.8-4.8"/>',
   videos: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.2v5.6l4.8-2.8z"/>',
   designs: '<path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 3L8 18.5zM13.5 7l3 3"/>',
@@ -299,19 +301,26 @@ function focusSoon(el, tries) {
 }
 const menuOpen = () => $("#menu").classList.contains("open");
 
-/* The Refresh button: at the top of every screen on the phone, and at the top of the side menu on a laptop. */
-const REFRESH_ICON = "<svg aria-hidden=\"true\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\"><path d=\"M20 12a8 8 0 1 1-2.4-5.7M20 4.5v4.6h-4.6\"/></svg>";
-const REFRESH = "<button class=\"rbtn wm-card\" type=\"button\" data-do=\"refresh\" data-fid=\"refresh\" aria-label=\"Refresh\">" + REFRESH_ICON + "</button>";
+/* Refresh is a button at the top of the side menu on a laptop (index.html). The phone pulls the page down instead (version 27, nav.js). */
 
+/* The phone's top bar (version 27): the magnifier to find a client, the logo in the middle, and More (three lines) for the
+   screens that aren't in the toolbar. The menu button and Refresh went: the toolbar and a pull down took their places (nav.js).
+   One more button is there only for a keyboard or a screen reader, which can't pull: it shows when it has focus. */
+const FIND_ICON = "<svg aria-hidden=\"true\" width=\"22\" height=\"22\" viewBox=\"0 0 24 24\"><circle cx=\"11\" cy=\"11\" r=\"6.5\"/><path d=\"M16 16l4.6 4.6\"/></svg>";
+const MORE_ICON = "<svg aria-hidden=\"true\" width=\"25\" height=\"25\" viewBox=\"0 0 24 24\"><path d=\"M4 7h16M4 12h16M4 17h16\"/></svg>";      /* three lines (Aadil, 5:50 pm), not a gear */
+const barHtml = () => "<div class=\"bar ph\"><button class=\"kb kfind\" type=\"button\" data-do=\"find-open\" data-fid=\"find-open\" aria-label=\"Find a client\" aria-haspopup=\"dialog\">" + FIND_ICON + "</button>" +
+  "<button class=\"kread\" type=\"button\" data-do=\"refresh\" data-fid=\"kread\">Read the tracker again</button>" + LOGO +
+  "<button class=\"kb kmore\" type=\"button\" data-do=\"more-open\" data-fid=\"more-open\" aria-label=\"More\" aria-haspopup=\"dialog\">" + MORE_ICON + "</button></div>";
 /**
- * The top of every screen: menu button, logo and Refresh on the phone, then the title.
- * right = a button for the top right. side = what sits right of the title on a laptop (the same button, unless given).
+ * The top of every screen: the phone's top bar, then the title.
+ * right = a button for right of the title on a laptop. side = what sits right of the title on a laptop instead, if given.
  * cls = a class for a screen whose design has a different gap under the title.
  */
-/** The phone's top bar: menu button, logo and Refresh. */
-const barHtml = right => "<div class=\"bar ph\"><div class=\"l\"><button class=\"mbtn\" type=\"button\" data-do=\"menu-open\" aria-label=\"Open menu\" aria-expanded=\"false\" aria-controls=\"menu\"><svg aria-hidden=\"true\" width=\"26\" height=\"26\" viewBox=\"0 0 24 24\"><path d=\"M4 7h16M4 12h16M4 17h16\"/></svg></button>" + LOGO + "</div><div class=\"r\">" + REFRESH + (right || "") + "</div></div>";
+const SECTION_TABS = ["clients", "money", "designs", "prices"];      /* the toolbar's five sections (Designs is Screen and Board) */
 function headHtml(title, right, side, cls) {
-  return "<div class=\"head" + (cls ? " " + cls : "") + "\">" + barHtml(right) +
+  /* on a phone the lit icon says where you are, so a section's title is for screen readers only (version 27); the screens
+     behind More keep theirs, since nothing in the toolbar is lit there */
+  return "<div class=\"head" + (cls ? " " + cls : "") + (SECTION_TABS.includes(S.tab) ? " notitle" : "") + "\">" + barHtml() +
     "<div class=\"titlerow\"><h1>" + esc(title) + "</h1>" + (side != null ? side : right ? right.replace("class=\"btn\"", "class=\"btn lp\"") : "") + "</div></div>";
 }
 const boxHtml = (lead, lines) => "<div class=\"next wm-card\"><p>" + esc(lead) + "</p>" + lines.map(x => "<div><i aria-hidden=\"true\"></i><span>" + esc(x) + "</span></div>").join("") + "</div>";
@@ -320,16 +329,16 @@ const footHtml = () => "<p class=\"foot\" id=\"fresh\"></p>";
 /** Shows a tab. Draws the whole screen again, so its parts arrive one after another. */
 function go(tab) {
   S.tab = tab;
-  const t = TABS.find(x => x.id === tab), screen = SCREENS[tab], title = t.label.toLowerCase();
+  const t = TABS.find(x => x.id === tab), screen = SCREENS[tab], name = tab === "designs" && phone() ? (S.dz.side === "board" ? "Board" : "Screen") : t.label, title = name.toLowerCase();      /* Designs is two sections on a phone: Screen and Board (version 27) */
   let body;
   if (t.next || !screen) body = headHtml(title) + (t.next ? boxHtml("We design this screen next. It will have:", t.next) : "") + (tab === "settings" && VERSION ? "<p class=\"ver\">Version " + VERSION + "</p>" : "") +
     (tab === "settings" && !DEMO && S.data && S.readAt ? "<p class=\"ver\" id=\"readat\">Read from the tracker at " + readWhen(S.readAt) + "</p>" : "");
   else if (!S.data) body = headHtml(title, screen.right) + (S.trouble ? troubleHtml() : "<p class=\"wait wm-card\" role=\"status\"><span>Loading your bookings…</span></p>");
   else body = (screen.top && screen.top() || headHtml(title, screen.right, !phone() && screen.side ? screen.side() : null, screen.head)) + troubleHtml() + screen.html() + footHtml();
   /* a screen with no laptop design keeps the phone layout, in a centred column */
-  $("#view").innerHTML = "<section class=\"view wm-scroll" + (screen && screen.narrow ? " narrow" : "") + (screen && screen.cls && S.data ? screen.cls() : "") + "\" aria-label=\"" + esc(t.label) + "\">" + body + "</section>";
+  $("#view").innerHTML = "<section class=\"view wm-scroll" + (screen && screen.narrow ? " narrow" : "") + (screen && screen.cls && S.data ? screen.cls() : "") + "\" aria-label=\"" + esc(name) + "\">" + body + "</section>";
   if (screen && S.data && !t.next) screen.fill(true);
-  drawMenu(); stamp(); scrollTo(0, 0);
+  drawMenu(); drawBar(); stamp(); scrollTo(0, 0);
 }
 /** Brings the screen up to date after the data changes, without drawing it all again. */
 function refresh() {
@@ -340,7 +349,7 @@ function refresh() {
     build(S.data);
   }
   const screen = SCREENS[S.tab];
-  if (screen && S.data && $("#view [data-screen=" + S.tab + "]")) keepFocus(() => { drawMenu(); screen.fill(); });
+  if (screen && S.data && $("#view [data-screen=" + S.tab + "]")) keepFocus(() => { drawMenu(); drawBar(); screen.fill(); });
   else keepFocus(() => go(S.tab));
   stamp();
   if (dlg.open && SHEETS[sheetKind] && SHEETS[sheetKind].sync) SHEETS[sheetKind].sync();
@@ -543,19 +552,25 @@ function apply(data) {
   if (typeof dzFresh === "function") setTimeout(dzFresh, 0);           /* fresh data: the brief follows the tracker, and words that didn't save are tried again (designs.js) */
 }
 let busy = false;
-/** Reads everything from the tracker again. asked = someone pressed Refresh, so say when it is done. */
+/**
+ * Reads everything from the tracker again. asked = someone pressed Refresh, so say when it is done.
+ * Gives back true once it has read, false if it couldn't (and said so), or null when it didn't read now (one is already on
+ * its way, or a change is still saving and it reads once that has landed). The phone's pull down shows its own "Up to date".
+ */
 async function load(asked) {
-  if (!DEMO && !KEY) { S.trouble = "This device doesn’t have the key yet. Open the full private link you were sent, then add that page to your home screen."; go(S.tab); return; }
-  if (saving) { mixed = true; wanted = wanted || !!asked; return; }        /* a change is still saving: read the tracker once it has landed */
-  if (busy) return; busy = true; $("#app").classList.add("reading");
+  if (!DEMO && !KEY) { S.trouble = "This device doesn’t have the key yet. Open the full private link you were sent, then add that page to your home screen."; go(S.tab); return false; }
+  if (saving) { mixed = true; wanted = wanted || !!asked; return null; }        /* a change is still saving: read the tracker once it has landed */
+  if (busy) return null; busy = true; $("#app").classList.add("reading");
   try {
     const data = (await server("getData")).data;
-    if (saving) { mixed = true; wanted = wanted || !!asked; return; }      /* something changed while this was being read, so it is already out of date */
+    if (saving) { mixed = true; wanted = wanted || !!asked; return null; }      /* something changed while this was being read, so it is already out of date */
     apply(data);
     if (asked) toast(DEMO ? "Up to date." : "Up to date. Read from the tracker at " + clock(S.readAt) + ".");
+    return true;
   } catch (x) {
     if (S.data) toast("Couldn’t read the tracker. " + why(x));
     else { S.trouble = "Couldn’t read the tracker. " + why(x); go(S.tab); }
+    return false;
   }
   finally { busy = false; $("#app").classList.remove("reading"); }
 }
@@ -659,7 +674,7 @@ document.addEventListener("click", e => {
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !dlg.open && menuOpen()) menu(false); });
 matchMedia("(min-width:1000px)").addEventListener("change", () => {
   $("#menu").classList.remove("open"); $("#scrim").classList.remove("on"); document.body.classList.remove("lock"); $("#main").inert = false;
-  hide(); go(S.tab);
+  hide(); if (typeof closeFind === "function") closeFind(true); go(S.tab);
 });
 /* coming back to the app reads nothing (version 23): the tracker is read when Refresh is tapped */
 
