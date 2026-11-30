@@ -52,7 +52,8 @@ const CARD_ICONS = {
   contact: '<path d="M4 5.5h16v10H9l-4 3.5v-3.5H4z"/><path d="M8 9.5h8M8 12.5h5"/>',
   book: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.2"/><path d="M3.5 9.5h17M8 3v4M16 3v4M8.5 14.5l2.5 2.5 4.5-5"/>',
   nope: '<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>',
-  add: '<path d="M12 5v14M5 12h14"/>'
+  add: '<path d="M12 5v14M5 12h14"/>',
+  addq: '<path d="M4 5.5h16v10H9l-4 3.5v-3.5H4z"/><path d="M12 7.8v5.4M9.3 10.5h5.4"/>'      /* a speech bubble with a plus: Add an enquiry (version 28) */
 };
 const ENQ_ACTS = [["contact", "Contact"], ["book", "Book them"], ["details", "Details"], ["nope", "Not going ahead"]];
 const FULL_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -77,13 +78,21 @@ function enquiryFace(item) {
     (recd ? "<div class=\"fbm2 fdim\">Enquired " + esc(/^\d{4}-/.test(recd) ? dParts(recd).d + " " + dParts(recd).mo : recd) + "</div>" : "") + "</div>" +
     "<div class=\"facts\" id=\"fc-acts\">" + ENQ_ACTS.map(a => actBtn(a[0], a[1], CARD_ICONS[a[0]] || QUICK_ICON[a[0]], item.name)).join("") + "</div>" + cardHint + "</div>";
 }
-/** An empty day's card: the big day and its weekday, and Add a booking. */
+/**
+ * The add card (version 28): the big day and its weekday, who is already on it, with their times where they're set ("Ruby
+ * Carter, 4:00pm to 10:00pm, is already on this day."), or that nobody is yet, and Add a booking and Add an enquiry. An empty
+ * day's tap opens it; a day with someone on it opens it with a hold, "Add another on this day" or the laptop's + (clients.js).
+ */
 function emptyFace(item) {
-  const p = dParts(item.iso), wd = FULL_DAYS[new Date(Date.UTC(p.y, p.m, p.d)).getUTCDay()];
+  const p = dParts(item.iso), wd = FULL_DAYS[new Date(Date.UTC(p.y, p.m, p.d)).getUTCDay()], on = dayAlready(item.iso);
+  const words = on.map(i => { const t = i.booking ? timesWords(timesOf(i.ref)) : ""; return plain(i) + (t ? ", " + t + "," : ""); });
+  const who = words.reduce((all, w, k) => all + (k === 0 ? "" : k === words.length - 1 ? " and " : words[k - 1].endsWith(",") ? " " : ", ") + w, "");      /* a time sits between commas */
   return "<div class=\"fbk s-empty\"><div class=\"finfo\"><div class=\"fbig\"><b>" + p.d + "</b><span>" + wd + "</span></div>" +
-    "<h2 class=\"fbm2 fnone\" id=\"fc-name\" tabindex=\"-1\">Nothing booked on this day yet.</h2></div>" +
-    "<div class=\"facts one\">" + actBtn("add", "Add a booking", CARD_ICONS.add, fmt(item.iso)) + "</div>" + cardHint + "</div>";
+    "<h2 class=\"fbm2 fnone\" id=\"fc-name\" tabindex=\"-1\">" + (on.length ? esc(who) + (on.length > 1 ? " are" : " is") + " already on this day." : "Nothing booked on this day yet.") + "</h2></div>" +
+    "<div class=\"facts\">" + actBtn("add", "Add a booking", CARD_ICONS.add, fmt(item.iso)) + actBtn("addq", "Add an enquiry", CARD_ICONS.addq, fmt(item.iso)) + "</div>" + cardHint + "</div>";
 }
+/** Who is already on a day, for its add card: everyone still going ahead, bookings first (the most urgent first), then enquiries. */
+const dayAlready = iso => S.items.filter(i => i.live && i.date === iso).sort((a, b) => (a.booking ? URGENT[a.kind] : 9) - (b.booking ? URGENT[b.kind] : 9));
 const cardIcon = (paths, size) => "<svg class=\"fic\" width=\"" + size + "\" height=\"" + size + "\" viewBox=\"0 0 24 24\" aria-hidden=\"true\">" + paths + "</svg>";
 /** The status chip: what is late, if anything ("Deposit 5 days late"), or where it is up to. */
 function cardChip(item) {
@@ -142,7 +151,8 @@ function cardFace(item) {
     "<h2 class=\"fbn\" id=\"fc-name\" tabindex=\"-1\">" + esc(b.client) + "</h2>" +
     /* the time, the event and the venue are one button for the client's details (version 24); it looks just as before */
     "<button type=\"button\" class=\"fdet\" data-act=\"client\" data-fid=\"fc-client\" aria-label=\"" + esc(b.client + "’s details. " + lines.filter(Boolean).join(". ")) + "\">" +
-    "<span class=\"fbm\">" + esc(lines[0]) + "</span>" +
+    /* no start time yet: red writing on a white pill, the way Late shows beside the shield, so it stands out on every card colour (version 28) */
+    "<span class=\"fbm\">" + (times ? esc(lines[0]) : "<span class=\"fnotime\">" + esc(lines[0]) + "</span>") + "</span>" +
     "<span class=\"fbm2\">" + esc(lines[1]) + "</span>" +
     "<span class=\"fbm2 floc\">" + cardIcon(PIN, 15) + "<span>" + esc(lines[2]) + "</span></span></button></div>" +
     (leaf ? leafHtml(item, leaf) : "") +
@@ -202,6 +212,7 @@ function openDayCard(cell, item, byKey) {
   card.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-act]"); if (!b || !fc || fc.phase !== "open" || fc.dragged) return; e.preventDefault(); fcAct(b.dataset.act); });
   ov.addEventListener("wheel", e => e.preventDefault(), { passive: false });
   fc.scrim.addEventListener("click", () => closeDayCard());
+  if (!item.empty) holdTip();                                            /* the first client's card on this version: the hold's tip (version 28) */
 }
 /** Flips the card back into its day, from wherever it is now. */
 function closeDayCard() {
@@ -224,7 +235,7 @@ function fcEnd(quiet) {
 function fcAct(act) {
   if (!fc) return;
   const item = fc.item, row = fc.row;
-  if (item.empty) { const iso = item.iso; fcEnd(true); openNew({ "Event date": iso }); return; }      /* Add a booking, that day filled in */
+  if (item.empty) { const iso = item.iso; fcEnd(true); if (act === "addq") openAddEnquiry({ "Event date": iso }); else openNew({ "Event date": iso }); return; }      /* Add a booking or an enquiry, that day filled in */
   if (!item.booking) { enquiryAct(act, item); return; }
   fcEnd(true);
   if (act === "board" || act === "screen") designsFor(row, act);               /* that client in the Board or Screen section, lit in the toolbar (version 27) */

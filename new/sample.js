@@ -124,6 +124,17 @@ function demoServer(fn, arg) {
     book({ client: f["Client name"], date: f["Event date"], phone: f["Phone"] || "", email: f["Email"] || "", insta: f["Instagram"] || "", source: f["How they found us"] || "", type: f["Event type"] || "", venue: f["Venue"] || "", suburb: f["Suburb"] || "", region: f["Region"] || "", pkg: f["Package"], customPrice: num(f["Custom price"]), notes: f["Notes"] || "",
       gotInTouch: f["Got in touch by"] || from.source, handle: f["Handle or number"] || from.handle });
     if (q) { q.status = "Waiting on deposit"; q.what = "Moved to bookings"; q.bookingId = id; }
+  } else if (fn === "addEnquiry") {
+    /* as addEnquiry_ in Code.gs (version 28): a new row at the bottom of Enquiries, Received today, Status New */
+    const f = arg.fields || arg, ALLOWED = ["Name", "Got in touch by", "Handle or number", "Event type", "Event date", "Message"];
+    Object.keys(f).forEach(k => { if (!ALLOWED.includes(k)) throw told("\"" + k + "\" is not a column this app may change."); });
+    if (!String(f["Name"] || "").trim()) throw told("An enquiry needs a name.");
+    if (f["Got in touch by"] && !SOURCES.includes(f["Got in touch by"])) throw told("\"" + f["Got in touch by"] + "\" is not an option for Got in touch by on the Settings tab.");
+    if (f["Event type"] && !db.lists["Event type"].includes(f["Event type"])) throw told("\"" + f["Event type"] + "\" is not an option for Event type on the Settings tab.");
+    if (f["Event date"] && !/^\d{4}-\d{2}-\d{2}$/.test(f["Event date"])) throw told("Event date needs a date.");
+    row = next(db.enquiries.map(q => q.row));
+    db.enquiries.push({ row, received: t, name: String(f["Name"]).trim(), contact: "", type: f["Event type"] || "", date: f["Event date"] || "", message: String(f["Message"] || "").trim(), status: "New", what: "", bookingId: "",
+      gotInTouch: f["Got in touch by"] || "", handle: String(f["Handle or number"] || "").trim().replace(/^[=+@\s-]+/, "") });
   } else if (fn === "addPayment") {
     if (!db.bookings.some(b => b.invoice === arg.invoice)) throw told("No booking has the invoice number " + arg.invoice + ". Press Refresh and try again.");
     arg.payments.forEach(p => db.payments.push({ date: t, invoice: arg.invoice, amount: num(p.amount), what: p.what, note: p.note || "", removed: "" }));
