@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800;900&display=swap">
-<link rel="stylesheet" href="app.css?v=26">
+<link rel="stylesheet" href="app.css?v=27">
 </head>
 <body>
 <div class="wm-root app" id="app">
@@ -35,33 +35,38 @@
   <div class="main" id="main">
     <div class="glow ph" aria-hidden="true"></div>
     <main id="view">
-      <section class="view"><div class="head"><div class="bar ph"><div class="l"><div class="logo" role="img" aria-label="wmhb"><div>wmhb</div></div></div></div></div><p class="wait" role="status">Loading your bookings…</p></section>
+      <section class="view"><div class="head"><div class="bar ph" style="justify-content:center"><div class="logo" role="img" aria-label="wmhb"><div>wmhb</div></div></div></div><p class="wait" role="status">Loading your bookings…</p></section>
     </main>
   </div>
 
+  <!-- the phone's toolbar, the ring of the pull down to refresh, and finding a client (version 27, nav.js) -->
+  <nav class="tbar ph" id="tbar" aria-label="Sections"></nav>
+  <div class="ptr ph" id="ptr" aria-hidden="true"><div class="pgap"></div><div class="pring"><svg viewBox="0 0 52 52"><circle class="bg" cx="26" cy="26" r="20"/><circle class="fg" cx="26" cy="26" r="20"/></svg><span class="parrow"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg></span></div><div class="phint"></div></div>
+  <dialog class="findd" id="find" aria-label="Find a client"></dialog>
   <dialog class="wm-sheet" id="dlg" aria-labelledby="dlg-title"></dialog>
   <div class="toast" id="toast" role="status" popover="manual"></div>
 </div>
 
-<script src="app.js?v=26"></script>
-<script src="clients.js?v=26"></script>
-<script src="card.js?v=26"></script>
-<script src="money.js?v=26"></script>
-<script src="eventday.js?v=26"></script>
-<script src="client.js?v=26"></script>
-<script src="wheel.js?v=26"></script>
-<script src="art.js?v=26"></script>
+<script src="app.js?v=27"></script>
+<script src="clients.js?v=27"></script>
+<script src="card.js?v=27"></script>
+<script src="money.js?v=27"></script>
+<script src="eventday.js?v=27"></script>
+<script src="client.js?v=27"></script>
+<script src="wheel.js?v=27"></script>
+<script src="art.js?v=27"></script>
 <!-- The design styles, in the order they sit on the wheel. To add one: copy a file in styles/ and add its line here. -->
-<script src="styles/default.js?v=26"></script>
-<script src="styles/classic.js?v=26"></script>
-<script src="styles/bold.js?v=26"></script>
-<script src="styles/photo.js?v=26"></script>
-<script src="styles/arch.js?v=26"></script>
-<script src="styles/night.js?v=26"></script>
-<script src="designs.js?v=26"></script>
-<script src="videos.js?v=26"></script>
-<script src="prices.js?v=26"></script>
-<script src="sample.js?v=26"></script>
+<script src="styles/default.js?v=27"></script>
+<script src="styles/classic.js?v=27"></script>
+<script src="styles/bold.js?v=27"></script>
+<script src="styles/photo.js?v=27"></script>
+<script src="styles/arch.js?v=27"></script>
+<script src="styles/night.js?v=27"></script>
+<script src="designs.js?v=27"></script>
+<script src="videos.js?v=27"></script>
+<script src="prices.js?v=27"></script>
+<script src="nav.js?v=27"></script>
+<script src="sample.js?v=27"></script>
 <script>start();</script>
 </body>
 </html>

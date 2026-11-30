@@ -1,0 +1,215 @@
+"use strict";
+/* wmhb app: getting around on the phone (version 27, Aadil's picks). The glass toolbar along the bottom with its lens, the
+   gear's sheet, finding a client, and pulling the page down to read the tracker again. The laptop keeps its side menu, its
+   month arrows and its Refresh button, so none of this shows there. */
+
+/* ---------- the toolbar ----------
+   Five sections, icons only: an outline when off, filled when on (the paths from Aadil's reference). Screen and Board are
+   the two sides of Designs. A screen opened from the gear lights none of them. */
+const TB_ICONS = {
+  clients: ["<rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4\"/>",
+    "<path d=\"M3.5 9.1V7a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v2.1zM3.5 10.9h17V18a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z\"/><path d=\"M8 3v3.2M16 3v3.2\" fill=\"none\" stroke-width=\"1.9\"/>"],
+  money: [DOLLAR, DOLLAR.replace("/>", " fill=\"none\" stroke-width=\"2.7\"/>")],
+  screen: ["<rect x=\"2.5\" y=\"4.5\" width=\"19\" height=\"12.5\" rx=\"2\"/><path d=\"M9 20.5h6M12 17v3.5\"/><path d=\"M5.6 14l3.6-3.6 2.8 2.8 2-2 4.4 3.4\"/><circle cx=\"16.3\" cy=\"8\" r=\"1.3\"/>",
+    "<path d=\"M4.5 4.5h15a2 2 0 0 1 2 2V15a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2zM5.4 14.7l3.8-3.9 2.8 2.8 2-2 4.6 3.6v.2H5.4zM16.3 6.8a1.3 1.3 0 1 0 0 2.6a1.3 1.3 0 1 0 0-2.6z\"/><path d=\"M9 20.5h6M12 17.3v3.2\" fill=\"none\" stroke-width=\"1.9\"/>"],
+  board: ["<rect x=\"6\" y=\"2.5\" width=\"12\" height=\"19\" rx=\"2\"/><rect x=\"8.6\" y=\"8.2\" width=\"6.8\" height=\"5.2\" rx=\".9\"/><path d=\"M9.2 5.3h5.6M9.2 16.4h5.6M10.4 18.7h3.2\"/>",
+    "<path d=\"M8 2.5h8a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2zM9.4 8.2h5.2a.8.8 0 0 1 .8.8v3.6a.8.8 0 0 1-.8.8H9.4a.8.8 0 0 1-.8-.8V9a.8.8 0 0 1 .8-.8zM9.2 4.7h5.6v1.2H9.2zM9.2 15.8h5.6V17H9.2z\"/>"],
+  prices: ["<path d=\"M3.5 12.2V4.5h7.7l9.3 9.3-7.7 7.7z\"/><circle cx=\"8\" cy=\"9\" r=\"1.4\"/>",
+    "<path d=\"M3.5 12.2V4.5h7.7l9.3 9.3-7.7 7.7zM8 7.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3z\"/>"]
+};
+const SECTIONS = [["clients", "Calendar"], ["money", "Money"], ["screen", "Screen"], ["board", "Board"], ["prices", "Prices"]];
+/** The section that is on: Screen or Board on Designs (by its side), none on a screen from the gear. */
+const sectionNow = () => S.tab === "designs" ? (S.dz.side === "board" ? "board" : "screen") : SECTIONS.some(s => s[0] === S.tab) ? S.tab : "";
+let lensAt = -1;                          /* the section the lens is under (its place), or -1 while it is faded out */
+/** Brings the toolbar up to date: which section is on, the counts, and the lens, which slides to the section that is on. */
+function drawBar() {
+  const bar = $("#tbar"); if (!bar) return;
+  if (!bar.firstChild) bar.innerHTML = "<i class=\"lens off\" aria-hidden=\"true\"><i></i></i>" + SECTIONS.map(s => "<button type=\"button\" data-do=\"section\" data-sec=\"" + s[0] + "\" data-fid=\"tb-" + s[0] + "\">" +
+    "<svg class=\"o\" aria-hidden=\"true\" viewBox=\"0 0 24 24\">" + TB_ICONS[s[0]][0] + "</svg><svg class=\"f\" aria-hidden=\"true\" viewBox=\"0 0 24 24\">" + TB_ICONS[s[0]][1] + "</svg><b aria-hidden=\"true\" hidden></b></button>").join("");
+  const sec = sectionNow(), at = SECTIONS.findIndex(s => s[0] === sec), lens = $(".lens", bar);
+  SECTIONS.forEach((s, k) => {
+    const btn = $("[data-sec=" + s[0] + "]", bar), on = k === at, n = s[0] === "clients" ? S.toAnswer : s[0] === "money" ? S.toChase : 0, pill = $("b", btn);
+    btn.classList.toggle("on", on);
+    if (on) btn.setAttribute("aria-current", "page"); else btn.removeAttribute("aria-current");
+    pill.hidden = !n; pill.textContent = n ? String(n) : "";
+    btn.setAttribute("aria-label", s[1] + (n ? ", " + n + (s[0] === "clients" ? " to answer" : " to chase") : ""));      /* the spoken label keeps the words */
+  });
+  if (at < 0) { lens.classList.add("off"); lensAt = -1; return; }          /* a screen from the gear: no section is on */
+  if (lensAt < 0) {                                                        /* back from one: it shows where it belongs, without a slide */
+    lens.classList.remove("go"); lens.style.transition = "none"; lens.style.transform = "translateX(" + at * 100 + "%)";
+    void lens.offsetWidth; lens.style.transition = ""; lens.classList.remove("off"); lensAt = at; return;
+  }
+  if (at === lensAt) return;
+  /* it slides, never jumps: a little longer for a longer trip, stretching slightly on the way. Moved by its transform only,
+     so a second tap while it slides carries on from where it is (the transition starts from where it has got to). */
+  lens.style.setProperty("--slide", (300 + 45 * Math.abs(at - lensAt)) + "ms");
+  lens.classList.remove("go"); void lens.offsetWidth; lens.classList.add("go");
+  lens.style.transform = "translateX(" + at * 100 + "%)"; lensAt = at;
+}
+const reducedMotion = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
+/** A screen's first page: its own pages (Designs' client, a big price card) are one level in. */
+const atFirstPage = tab => tab === "designs" ? !S.dz.row : tab === "prices" ? !(S.pc && S.pc.open >= 0) : true;
+function goSection(sec) {
+  const tab = sec === "screen" || sec === "board" ? "designs" : sec, same = sec === sectionNow();
+  closeSwipedSafe();
+  if (same && atFirstPage(tab)) { scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" }); return; }      /* the section that is on: back to its top */
+  const screen = SCREENS[tab];
+  if (screen && screen.reset) screen.reset();                              /* as the menu did: a section opens on its first page */
+  S.backTo = null;
+  if (tab === "designs") { if (typeof dzWheelOff === "function") dzWheelOff(); S.dz.side = sec; }
+  go(tab);
+}
+const closeSwipedSafe = () => { if (typeof closeSwiped === "function") closeSwiped(); };
+
+/* ---------- the gear: the screens that aren't in the toolbar ---------- */
+const GEAR_ROWS = [["eventday", "Event day", "The checklist for each coming event"], ["videos", "Videos", "Each client’s folder in Drive"], ["partners", "Partners", "Not built yet"], ["settings", "Settings", "Logins, signature, version"]];
+let gearChosen = false;
+function openGear() {
+  gearChosen = false;
+  show("gear", "<h2 id=\"dlg-title\" class=\"sr\">More</h2><div class=\"gearlist\">" + GEAR_ROWS.map(r => "<button type=\"button\" class=\"gearrow\" data-do=\"gear-go\" data-tab=\"" + r[0] + "\" data-fid=\"gear-" + r[0] + "\"" + (S.tab === r[0] ? " aria-current=\"page\"" : "") + ">" +
+    "<svg aria-hidden=\"true\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\">" + ICON[r[0]] + "</svg><span>" + r[1] + "<small>" + r[2] + "</small></span></button>").join("") + "</div>", "gearsheet");
+}
+SHEETS.gear = { closed() { if (!gearChosen) focusQuietly($(".bar.ph [data-do=gear-open]")); gearChosen = false; } };      /* closed without choosing: focus back on the gear */
+
+/* ---------- finding a client (phone) ----------
+   A full screen of its own, above everything: the field with the keyboard up, Cancel, and every client. Before typing,
+   the nearest coming event first, then those with no date, then past ones. Typing matches a name, an invoice number or a
+   venue. A tap goes to the Calendar on that client's month and opens their card; no date, or cancelled: their sheet. */
+const findDlg = () => $("#find");
+const findOpen = () => { const d = findDlg(); return !!(d && d.open); };
+const FIND_WORDS = { waiting: "Waiting on deposit", deposit: "Deposit in", booked: "Booked", done: "Done", enquiry: "Enquiry", cancelled: "Cancelled" };
+/** Everyone to look through: every booking (cancelled ones too) and every open enquiry. */
+function findList() {
+  const out = [], today = todayIso();
+  for (const b of (S.data && S.data.bookings) || []) {
+    const name = txt(b.client); if (!name) continue;
+    const f = moneyOf(b);
+    out.push({ id: "b" + b.row, name, date: f.date || "", when: f.date ? dayOf(f.date) : "No date yet", kind: f.cancelled ? "cancelled" : f.stage, type: txt(b.type), inv: txt(b.invoice), venue: [txt(b.venue), txt(b.suburb)].filter(Boolean).join(", ") });
+  }
+  for (const i of S.items) if (!i.booking) out.push({ id: i.id, name: i.name, date: i.date || "", when: i.date ? dayOf(i.date) : i.dateText || "No date yet", kind: "enquiry", type: i.type, inv: "", venue: i.venue });
+  const rank = x => !x.date ? 1 : x.date >= today ? 0 : 2;
+  return out.sort((a, b) => rank(a) - rank(b) || (rank(a) === 2 ? (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) : (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)) || a.name.localeCompare(b.name));
+}
+function openFind() {
+  const d = findDlg(); if (!d || d.open || !S.data) return;
+  closeSwipedSafe();
+  d.innerHTML = "<div class=\"sx-top\"><label class=\"sx-box\">" + FIND_ICON + "<input id=\"sxq\" type=\"search\" placeholder=\"Find a client\" aria-label=\"Find a client\" autocomplete=\"off\" autocapitalize=\"off\" autocorrect=\"off\" spellcheck=\"false\" enterkeyhint=\"search\"></label>" +
+    "<button type=\"button\" class=\"sx-cancel\" data-do=\"find-close\" data-fid=\"find-close\">Cancel</button></div><h3 class=\"sx-count\" id=\"sxcount\" aria-live=\"polite\"></h3><div class=\"sx-res\" id=\"sxres\"></div>";
+  lockPage(); d.showModal();
+  $("#sxq", d).focus();                     /* straight away, in the tap itself, or an iPhone won't bring the keyboard up */
+  $("#sxq", d).addEventListener("input", drawFind);
+  drawFind();
+}
+function drawFind() {
+  const d = findDlg(), q = ($("#sxq", d).value || "").trim().toLowerCase(), all = findList();
+  const hits = q ? all.filter(x => x.name.toLowerCase().includes(q) || x.inv.toLowerCase().includes(q) || x.venue.toLowerCase().includes(q)) : all;
+  $("#sxcount", d).textContent = q ? hits.length + (hits.length === 1 ? " client" : " clients") : "Everyone";
+  $("#sxres", d).innerHTML = hits.map(x => {
+    const at = q ? x.name.toLowerCase().indexOf(q) : -1;
+    const name = at < 0 ? esc(x.name) : esc(x.name.slice(0, at)) + "<mark>" + esc(x.name.slice(at, at + q.length)) + "</mark>" + esc(x.name.slice(at + q.length));
+    return "<button type=\"button\" class=\"sx-row\" data-do=\"find-pick\" data-id=\"" + x.id + "\" data-fid=\"fr-" + x.id + "\"><i class=\"sx-dot k-" + x.kind + "\" aria-hidden=\"true\"></i>" +
+      "<span class=\"sx-t\"><span class=\"sx-n\">" + name + "</span><span class=\"sx-s\">" + esc([x.type, x.when].filter(Boolean).join(", ") + (x.inv ? " · " + x.inv : "")) + "</span></span><span class=\"sx-st\">" + FIND_WORDS[x.kind] + "</span></button>";
+  }).join("") || "<p class=\"sx-none\">No client by that name.</p>";
+}
+/** Closes the search. quiet = something else takes focus (a client was picked, or the laptop took over). */
+function closeFind(quiet) {
+  const d = findDlg(); if (!d || !d.open) return;
+  findQuiet = !!quiet; d.close();
+}
+let findQuiet = false;
+function findPick(id) {
+  const it = findList().find(x => x.id === id); closeFind(true); if (!it) return;
+  if (S.tab !== "clients") { S.backTo = null; go("clients"); }
+  if (it.date && it.kind !== "cancelled") {                                /* to their month, and their card opens */
+    const p = dParts(it.date), item = itemOf(it.id);
+    S.ym = [p.y, p.m]; S.yv = null; drawCal(); drawList(); drawBar(); scrollTo(0, 0);
+    const cell = $$("#grid [data-iso]").find(c => c.dataset.iso === it.date);
+    if (cell && item) { openDayCard(cell, item, keyed); return; }
+  }
+  openSheet(it.id);                                                        /* no date yet, or cancelled: their sheet */
+}
+
+/* ---------- pull down to refresh ----------
+   On any screen, scrolled to the top: pulling down drags the page with the finger, 1 to 1, and a ring follows in the gap,
+   its arc filling. It only arms once the ring reaches the middle of the screen, so an ordinary scroll can't set it off
+   (Aadil wants it long): before that, letting go springs back. Armed, it turns gold, the arrow flips and it buzzes once
+   where the phone can; letting go holds the page 122 px down, the ring spins while it reads exactly as Refresh did, then a
+   green tick and "Up to date" for 0.7 s. If the read fails it shows Refresh's message and closes. */
+const PULL = { state: "idle", down: false, lock: null, sx: 0, sy: 0, buzzed: false, timer: 0 };
+const RING = 125.7, HOLD = 122;
+const barHeight = () => { const b = $(".bar.ph"); return b ? b.getBoundingClientRect().height : 76; };
+/** How far to pull: until the ring is in the middle of the screen (about 380 px on a 390 × 844 phone). */
+const pullNeed = () => Math.round(innerHeight / 2 - barHeight() + 34);
+const pullCanStart = () => phone() && !!S.data && PULL.state === "idle" && !busy && scrollY <= 0 && !dlg.open && !findOpen() &&
+  !(typeof fc !== "undefined" && fc) && !(typeof cube !== "undefined" && cube) && !$("#holdm") && !document.documentElement.classList.contains("held");      /* not with a sheet, the card, search or the day chooser open, while a month turns, or while a read runs */
+function ptrPlace(p, anim) {
+  const root = document.documentElement, ptr = $("#ptr"), ring = $(".pring", ptr), hint = $(".phint", ptr), gap = $(".pgap", ptr);
+  clearTimeout(PULL.timer);
+  root.classList.toggle("pullanim", !!anim); root.classList.add("pulling");
+  const t = anim ? "transform 380ms cubic-bezier(.32,.72,0,1)" : "none";
+  ring.style.transition = anim ? t + ",opacity 200ms ease" : "none"; hint.style.transition = ring.style.transition; gap.style.transition = anim ? "height 380ms cubic-bezier(.32,.72,0,1)" : "none";
+  root.style.setProperty("--pull", p + "px"); gap.style.height = p + "px";
+  ring.style.transform = "translateY(" + (p - 34) + "px)"; ring.style.opacity = Math.min(1, p / 50);
+  hint.style.transform = "translateY(" + Math.max(8, p - 98) + "px)"; hint.style.opacity = p > 110 ? 1 : 0;
+  if (!p) PULL.timer = setTimeout(() => { if (PULL.state === "idle") { root.classList.remove("pulling", "pullanim"); root.style.removeProperty("--pull"); } }, anim ? 400 : 0);      /* nothing left moved: the page is as it was */
+}
+function pullTo(dy) {
+  const ptr = $("#ptr"), n = pullNeed(), p = Math.max(0, Math.min(dy, n + 46)), k = Math.min(1, p / n), ready = k >= 1;
+  PULL.state = "pull"; ptrPlace(p, false);
+  $(".pring .fg", ptr).style.strokeDashoffset = String(RING * (1 - k));
+  ptr.classList.toggle("p-ready", ready); $(".phint", ptr).textContent = ready ? "Let go to refresh" : "Keep pulling";
+  if (ready && !PULL.buzzed && navigator.vibrate) { try { navigator.vibrate(12); } catch (e) {} }      /* a buzz, where the phone has one */
+  PULL.buzzed = ready;
+}
+function pullBack() {
+  const ptr = $("#ptr");
+  PULL.state = "idle"; ptrPlace(0, true);
+  setTimeout(() => { if (PULL.state === "idle") { ptr.classList.remove("p-ready", "p-busy", "p-done"); $(".pring .fg", ptr).style.strokeDashoffset = String(RING); } }, 400);
+}
+async function pullLetGo(cancelled) {
+  if (PULL.state !== "pull") return;
+  const ptr = $("#ptr"), hint = $(".phint", ptr);
+  if (cancelled || !ptr.classList.contains("p-ready")) { pullBack(); return; }         /* not far enough: it springs back and does nothing */
+  PULL.state = "busy"; ptr.classList.remove("p-ready"); ptr.classList.add("p-busy"); hint.textContent = "Reading the tracker…";
+  ptrPlace(HOLD, true); $(".pring", ptr).style.transform = "translateY(46px)"; hint.style.transform = "translateY(84px)"; hint.style.opacity = 1;
+  let ok;
+  if (saving) { load(true); ok = null; }                                   /* a change is still saving: it reads once that lands, and says so then */
+  else ok = (await Promise.all([load(false), new Promise(r => setTimeout(r, 380))]))[0];      /* exactly what Refresh runs; a failure says so as Refresh did */
+  if (ok) { ptr.classList.remove("p-busy"); ptr.classList.add("p-done"); hint.textContent = "Up to date"; await new Promise(r => setTimeout(r, 700)); }
+  pullBack();
+}
+document.addEventListener("touchstart", e => {
+  if (e.touches.length !== 1 || !pullCanStart() || e.target.closest("#tbar, .fcov, .holdwrap, dialog")) { PULL.down = false; return; }
+  PULL.down = true; PULL.lock = null; PULL.sx = e.touches[0].clientX; PULL.sy = e.touches[0].clientY; PULL.buzzed = false;
+}, { passive: true });
+document.addEventListener("touchmove", e => {
+  if (!PULL.down) return;
+  const t = e.touches[0], dx = t.clientX - PULL.sx, dy = t.clientY - PULL.sy;
+  if (PULL.lock === null) {                                                /* only after 8 px, mostly downward: a sideways month swipe is left alone */
+    if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+    PULL.lock = dy > 0 && Math.abs(dy) > Math.abs(dx) && scrollY <= 0 ? "pull" : "no";
+    if (PULL.lock === "no") { PULL.down = false; return; }
+  }
+  if (e.cancelable) e.preventDefault();                                    /* the page doesn't scroll, and the browser's own pull doesn't start */
+  pullTo(dy - 8);
+}, { passive: false });
+document.addEventListener("touchend", () => { if (!PULL.down) return; PULL.down = false; pullLetGo(false); });
+document.addEventListener("touchcancel", () => { if (!PULL.down) return; PULL.down = false; pullLetGo(true); });
+
+/* ---------- taps ---------- */
+Object.assign(TAPS, {
+  "section": el => goSection(el.dataset.sec),
+  "gear-open": () => openGear(),
+  "gear-go": el => { gearChosen = true; hide(); const tab = el.dataset.tab, screen = SCREENS[tab]; if (screen && screen.reset) screen.reset(); S.backTo = null; go(tab); const h = $("#view h1"); if (h && keyed) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); } },      /* a keyboard starts at the new screen's title */
+  "find-open": () => openFind(),
+  "find-close": () => closeFind(),
+  "find-pick": el => findPick(el.dataset.id)
+});
+{
+  const d = findDlg();
+  if (d) d.addEventListener("close", () => {
+    d.innerHTML = ""; unlockPage();
+    if (!findQuiet) focusQuietly($(".bar.ph [data-do=find-open]"));       /* Cancel or Escape: focus back on the magnifier */
+    findQuiet = false;
+  });
+}

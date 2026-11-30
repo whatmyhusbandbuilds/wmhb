@@ -470,7 +470,7 @@ const QUICK_ICON = {
   screen: '<rect x="2.5" y="4.5" width="19" height="12.5" rx="2"/><path d="M9 20.5h6M12 17v3.5"/><path d="M5.6 14l3.6-3.6 2.8 2.8 2-2 4.4 3.4"/><circle cx="16.3" cy="8" r="1.3"/>',
   cancel: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.2"/><path d="M3.5 9.5h17M8 3v4M16 3v4M9.6 12.6l4.8 4.8M14.4 12.6l-4.8 4.8"/>',
   details: '<path d="M3.8 6.6l1.7 1.7 3-3M3.8 12.6l1.7 1.7 3-3M3.8 18.6l1.7 1.7 3-3M11.5 7.2h8.7M11.5 13.2h8.7M11.5 19.2h8.7"/>',
-  money: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.8"/><path d="M6 9.5v5M18 9.5v5"/>'
+  money: DOLLAR                                             /* a dollar sign since version 27 (app.js), on the card, the swipe and the day chooser */
 };
 const QUICK = [["q-board", "Board", "board"], ["q-screen", "Screen", "screen"], ["q-money", "Money", "money"], ["q-details", "Details", "details"], ["q-cancel", "Cancel", "cancel"]];
 /** The five round buttons for one booking. hidden = behind a row that isn't open yet, so not in the tab order. */

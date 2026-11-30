@@ -214,7 +214,7 @@ function fcAct(act) {
   if (item.empty) { const iso = item.iso; fcEnd(true); openNew({ "Event date": iso }); return; }      /* Add a booking, that day filled in */
   if (!item.booking) { enquiryAct(act, item); return; }
   fcEnd(true);
-  if (act === "board" || act === "screen") openPreview(row, act);
+  if (act === "board" || act === "screen") designsFor(row, act);               /* that client in the Board or Screen section, lit in the toolbar (version 27) */
   else if (act === "money") openMoney(row);
   else if (act === "client") openSheet("b" + row);                              /* the client's details, as a tap on them in the list (version 24) */
   else if (act === "bond") openBond(row);
