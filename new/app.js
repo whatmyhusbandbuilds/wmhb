@@ -262,7 +262,7 @@ const ICON = {
 };
 /* next = a tab that is not designed yet (Partners and Settings): it shows what it will have. Every other tab has its screen in SCREENS. */
 const TABS = [
-  { id: "clients", label: "Clients" },
+  { id: "clients", label: "Calendar" },                    /* "Clients" until version 26; the id stays */
   { id: "money", label: "Money" },
   { id: "eventday", label: "Event day" },
   { id: "videos", label: "Videos" },
@@ -399,6 +399,7 @@ dlg.addEventListener("close", () => {
   closing = false; discarding = false; sheetReturn = null; sheetKind = ""; dlg.innerHTML = ""; dlg.removeAttribute("style"); unlockPage();
   if (typeof closeSwiped === "function") closeSwiped();                /* a row swiped open closes with any sheet (version 22) */
   if (lost) { sheet.reopen(); askDiscard(); return; }          /* closed by the browser while it held changes: back, asking first */
+  if (sheet && sheet.closed) setTimeout(() => sheet.closed(), 0);      /* a sheet that puts focus back somewhere of its own (version 26) */
   if (heldToast) { const m = heldToast; heldToast = ""; toast(m); }
 });
 /* ---------- a sheet that holds its changes until Confirm (version 20) ----------
