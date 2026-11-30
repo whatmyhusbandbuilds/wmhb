@@ -165,8 +165,8 @@ function drawCosts() {
   const listed_ = (S.data.expenses || []).filter(x => inPeriod(x.date)), costs = kept(listed_), n = listed_.length;
   const listed = expenseTypes(), types = listed.concat(costs.map(x => txt(x.type)).filter((t, i, a) => t && !listed.includes(t) && a.indexOf(t) === i));
   const newest = listed_.slice().sort((a, b) => (a.date || "") < (b.date || "") ? 1 : (a.date || "") > (b.date || "") ? -1 : b.row - a.row);
-  /* the phone's Add an expense is one of the two quick buttons at the top (version 29); the laptop keeps this one too */
-  $("#m-costs").innerHTML = "<div class=\"xhead\"><h3>Expenses</h3>" + (phone() ? "" : "<button class=\"cardbtn wm-card\" type=\"button\" data-do=\"cost-new\" data-fid=\"cost-new\" aria-haspopup=\"dialog\">Add an expense</button>") + "</div><div class=\"xrows\">" +
+  /* Add an expense is one of the two quick buttons at the top (version 29), on the phone and the laptop, so the heading has none */
+  $("#m-costs").innerHTML = "<div class=\"xhead\"><h3>Expenses</h3></div><div class=\"xrows\">" +
     types.map(t => { const of = costs.filter(x => txt(x.type) === t); return "<div class=\"xrow\"><span class=\"n\">" + esc(t) + "</span><span class=\"c\">" + of.length + " item" + (of.length === 1 ? "" : "s") + "</span><span class=\"v\">" + money(sum(of)) + "</span></div>"; }).join("") +
     (n ? "<button class=\"linkbtn xall\" type=\"button\" data-do=\"cost-all\" data-fid=\"cost-all\" aria-expanded=\"" + S.xopen + "\">" + (S.xopen ? "Hide the list" : "Show all " + n) + "</button>" +
       "<div class=\"coll" + (S.xopen ? " open" : "") + "\" id=\"x-all\"><div><div>" + newest.map(costRow).join("") + "</div></div></div>" : "") + "</div>";
@@ -176,7 +176,7 @@ function drawCosts() {
 function costRow(x) {
   const words = x.what + ", " + money(num(x.amount)) + (x.date ? ", " + dParts(x.date).d + " " + dParts(x.date).mo : "");
   if (S.xask === x.row) return "<div class=\"xitem ask\"><span class=\"hq\">Remove " + esc(words) + "?</span><span class=\"ha\"><button class=\"cardbtn wm-card hyes\" type=\"button\" data-do=\"x-yes\" data-row=\"" + x.row + "\" data-fid=\"xy-" + x.row + "\">Remove</button><button class=\"linkbtn\" type=\"button\" data-do=\"x-no\" data-fid=\"xn-" + x.row + "\">Keep</button></span></div>";
-  return "<div class=\"xitem" + (x.removed ? " gone" : "") + "\"><span class=\"d\">" + (x.date ? fmt(x.date) : "") + "</span><span class=\"mq-w\"><span>" + esc(x.what) + "</span><span>" + esc(txt(x.type) + (txt(x.invoice) ? ", for " + x.invoice : "")) + "</span>" +
+  return "<div class=\"xitem" + (x.removed ? " gone" : "") + "\"><span class=\"d\">" + (x.date ? fmt(x.date) : "") + "</span><span class=\"w\"><span>" + esc(x.what) + "</span><span>" + esc(txt(x.type) + (txt(x.invoice) ? ", for " + x.invoice : "")) + "</span>" +
     (x.removed ? "<span class=\"hgone\">Removed " + dParts(x.removed).d + " " + dParts(x.removed).mo + "</span>" : "") + "</span><span class=\"v\">" + money(num(x.amount)) + "</span>" +
     (x.removed ? "" : x.row > 0 ? "<button class=\"linkbtn hx\" type=\"button\" data-do=\"x-remove\" data-row=\"" + x.row + "\" data-fid=\"xx-" + x.row + "\" aria-label=\"Remove " + esc(words) + "\">Remove</button>" : "") + "</div>";
 }
