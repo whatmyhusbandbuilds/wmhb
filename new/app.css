@@ -1303,7 +1303,7 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 .fdet:active,.fshb:active,.fleaf:active{transform:none}
 /* the shield: the same look, a 44 px place to tap round it */
 .fshb{position:relative;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:inherit}
-.fshb::before{content:"";position:absolute;left:50%;top:50%;width:44px;height:44px;transform:translate(-50%,-50%)}
+.fshb::before{content:"";position:absolute;left:50%;top:50%;width:max(44px,calc(100% + 12px));height:44px;transform:translate(-50%,-50%)}
 /* the leaf: white, a dark band ("Due", "Late", "Paid"), the day large, the weekday and month under it */
 .fleaf{position:absolute;z-index:1;right:18px;top:62px;width:62px;margin:0;padding:0;border:0;border-radius:10px;overflow:hidden;display:block;background:#fff;color:#1C1B15;text-align:center;text-shadow:none;font-family:var(--font);box-shadow:0 6px 14px rgba(0,0,0,.3)}
 .fleaf .flt{display:block;padding:3px 0;background:#1C1B15;color:#fff;font-size:10.5px;font-weight:800;line-height:1.25}
@@ -1317,3 +1317,14 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 /* a Done day's card: grey, like a Done tile, a shade deeper so its white writing keeps 4.5:1 */
 .fbk.s-done{background:var(--st-glint),linear-gradient(180deg,#5E6166,#4A4D52 55%,#3D4044)}
 .s-done .fact{background:rgba(255,255,255,.1)}
+
+/* ======================================================================
+   Version 25 (Aadil, 30 Nov 2026): a bond not paid yet says when it is due, just left of the shield
+   ====================================================================== */
+.fshb.hasdue{display:flex;align-items:center;gap:7px;line-height:1}
+.fbdue{font-size:13px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
+.fbdue.late{padding:3px 8px;border-radius:999px;background:#fff;color:#A3251A;text-shadow:none}
+/* the top row keeps to one line (card.js fitCardRow): nothing in it shrinks or breaks; the date loses its weekday first */
+.fbt>*{flex:none;white-space:nowrap}
+.fbt.wrap{flex-wrap:wrap;row-gap:6px}
+.fbt.wrap>*{white-space:normal}

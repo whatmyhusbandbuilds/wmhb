@@ -69,7 +69,7 @@ const cardHint = "<p class=\"fbh\">Swipe down or tap outside to close</p>";
 /** An enquiry's card: the date and its chips, the name, the event, where, how they got in touch and when, and the four. */
 function enquiryFace(item) {
   const q = item.ref, date = parseLoose(q.date), got = gotInTouchWords(q), recd = parseLoose(q.received) || txt(q.received);
-  return "<div class=\"fbk s-enq\"><div class=\"finfo\"><div class=\"fbt\"><span>" + esc(date ? fmt(date) : txt(q.date) || "No date yet") + "</span><span class=\"fchip\">Enquiry</span>" + (urgentEnquiry(q) ? "<span class=\"fchip now\">Payment due now</span>" : "") + "</div>" +
+  return "<div class=\"fbk s-enq\"><div class=\"finfo\"><div class=\"fbt\"><span class=\"fbd\"" + (date ? " data-short=\"" + dParts(date).d + " " + dParts(date).mo + "\"" : "") + ">" + esc(date ? fmt(date) : txt(q.date) || "No date yet") + "</span><span class=\"fchip\">Enquiry</span>" + (urgentEnquiry(q) ? "<span class=\"fchip now\">Payment due now</span>" : "") + "</div>" +
     "<h2 class=\"fbn\" id=\"fc-name\" tabindex=\"-1\">" + esc(item.name) + "</h2>" +
     "<div class=\"fbm\">" + esc(txt(q.type) || "Event type not set yet") + "</div>" +
     "<div class=\"fbm2 floc\">" + cardIcon(PIN, 15) + "<span>" + esc(item.venue || "Venue not set yet") + "</span></div>" +
@@ -113,11 +113,17 @@ function cardFace(item) {
   if (!item.booking) return enquiryFace(item);
   const b = item.ref, f = moneyOf(b), where = [txt(b.venue), txt(b.suburb)].filter(Boolean).join(", "), times = timesWords(timesOf(b));
   const paid = f.bond === "held" || f.bond === "back", leaf = dueLeaf(item);
-  /* the shield opens the bond on the Money sheet (version 24): the same look, a 44 px place to tap */
-  const shield = item.kind === "booked" && f.bond !== "none" ? "<button type=\"button\" class=\"fshb\" data-act=\"bond\" data-fid=\"fc-bond\" aria-label=\"" + (paid ? "Bond paid" : "Bond still to pay") + ". Open the bond, " + esc(b.client) + "\">" + SHIELD(paid).replace("width=\"15\" height=\"17\"", "width=\"18\" height=\"20\"") + "</button>" : "";
+  /* the shield opens the bond on the Money sheet (version 24): the same look, a 44 px place to tap. A bond not paid yet says
+     when it is due just left of it, the date Money's bonds list shows ("Due 12 Dec"), and past it a white "Late 28 Nov"
+     (version 25); the date is part of the same button */
+  const bdue = !paid && f.balanceDue ? f.balanceDue : null, blate = !!bdue && bdue < todayIso(), bp = bdue && dParts(bdue);
+  const btag = bdue ? "<span class=\"fbdue" + (blate ? " late" : "") + "\">" + (blate ? "Late " : "Due ") + bp.d + " " + bp.mo + "</span>" : "";
+  const bsaid = paid ? "Bond paid" : "Bond still to pay" + (bdue ? (blate ? ", it was due " : ", due ") + fmt(bdue) : "");
+  const shield = item.kind === "booked" && f.bond !== "none" ? "<button type=\"button\" class=\"fshb" + (bdue ? " hasdue" : "") + "\" data-act=\"bond\" data-fid=\"fc-bond\" aria-label=\"" + bsaid + ". Open the bond, " + esc(b.client) + "\">" + btag + SHIELD(paid).replace("width=\"15\" height=\"17\"", "width=\"18\" height=\"20\"") + "</button>" : "";
+  const dp = f.date && dParts(f.date);
   const lines = [times || "Time not set yet", [txt(b.type), txt(b.pkg)].filter(Boolean).join(", "), where || "Venue not set yet"];
   return "<div class=\"fbk s-" + item.kind + (leaf ? " hasleaf" : "") + "\">" +
-    "<div class=\"finfo\"><div class=\"fbt\"><span>" + esc(f.date ? fmt(f.date) : "No date yet") + "</span><span class=\"fchip" + (lateOf(b) ? " late" : "") + "\">" + esc(cardChip(item)) + "</span>" + shield + "</div>" +
+    "<div class=\"finfo\"><div class=\"fbt\"><span class=\"fbd\"" + (dp ? " data-short=\"" + dp.d + " " + dp.mo + "\"" : "") + ">" + esc(f.date ? fmt(f.date) : "No date yet") + "</span><span class=\"fchip" + (lateOf(b) ? " late" : "") + "\">" + esc(cardChip(item)) + "</span>" + shield + "</div>" +
     "<h2 class=\"fbn\" id=\"fc-name\" tabindex=\"-1\">" + esc(b.client) + "</h2>" +
     /* the time, the event and the venue are one button for the client's details (version 24); it looks just as before */
     "<button type=\"button\" class=\"fdet\" data-act=\"client\" data-fid=\"fc-client\" aria-label=\"" + esc(b.client + "’s details. " + lines.filter(Boolean).join(". ")) + "\">" +
@@ -140,6 +146,16 @@ function cardGeo(tile, h) {
 const cardTile = () => fc && ($$("#grid [data-iso]").find(c => c.dataset.iso === fc.iso) || fc.tile);
 const fcReduced = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
 
+/** The card's top row (the date, the chip, the bond) stays on one line: on a narrow phone the date drops its weekday first
+    ("30 Sep"), and only if it still doesn't fit does the row wrap (version 25). */
+function fitCardRow(face) {
+  const row = $(".fbt", face), date = row && $(".fbd", row); if (!row) return;
+  /* the items' own widths and the gaps between them (the shield's wider tap area doesn't count) */
+  const over = () => { const kids = Array.from(row.children), gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+    return kids.reduce((w, k) => w + k.getBoundingClientRect().width, 0) + gap * (kids.length - 1) > row.clientWidth + .5; };
+  if (over() && date && date.dataset.short) date.textContent = date.dataset.short;
+  if (over()) row.classList.add("wrap");
+}
 /** Flips a booking's day out into its card. cell = the day's tile; item = the booking (calendar item); byKey = opened with a key. */
 function openDayCard(cell, item, byKey) {
   if (fc) fcEnd(true);
@@ -150,7 +166,7 @@ function openDayCard(cell, item, byKey) {
     "<div class=\"fcard\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"fc-name\"><div class=\"fface ffront\" aria-hidden=\"true\"></div><div class=\"fface fback\">" + cardFace(item) + "</div></div>";
   document.body.appendChild(ov);
   const card = $(".fcard", ov), back = $(".fback", ov), face = back.firstElementChild;
-  card.style.width = W + "px"; face.style.height = "auto";
+  card.style.width = W + "px"; face.style.height = "auto"; fitCardRow(face);
   const g = cardGeo(cell, Math.ceil(face.getBoundingClientRect().height)); face.style.height = "";
   Object.assign(card.style, { left: g.L + "px", top: g.T + "px", height: g.H + "px" });
   /* the front is the tile itself, so it reads as the tile turning over: a copy at its own size, scaled up with the card */
