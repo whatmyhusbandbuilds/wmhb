@@ -187,7 +187,7 @@ function bondState(f) {
   if (f.bond === "held") return ["held", "Holding " + money(f.bondHeld) + (f.date ? ". Give back after " + fmt(f.date) : "")];
   return ["due", "Not paid yet" + (f.balanceDue ? ". Due " + fmt(f.balanceDue) : "")];
 }
-/** The bonds' summary, leaving out any part that is nothing: "Holding $250 · 1 to give back · 1 late · 5 not in yet". Late (not in,
+/** The bonds' summary, leaving out any part that is nothing: "Holding $X · 1 to give back · 1 late · 5 not in yet". Late (not in,
     past its due date) and not in yet (not in, not due yet) are counted apart, so the parts add up. */
 function bondSummary(M, list) {
   const today = todayIso(), giveBack = list.filter(x => x.f.bond === "held" && x.f.date && x.f.date < today).length;
