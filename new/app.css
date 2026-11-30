@@ -1462,3 +1462,76 @@ dialog.findd::backdrop{background:#0E0E0F}
 }
 @media (min-width:1000px){.tbar,.ptr,dialog.findd{display:none!important}}
 @media (prefers-reduced-motion:reduce){.tbar,.tbar .lens,.parrow{transition:none!important}.tbar .lens.go i{animation:none!important}.pullanim .view>:not(.head),.pullanim .view>.head>:not(.bar){transition:none!important}}
+
+/* ======================================================================
+   Version 28 (Aadil, 30 Nov 2026): the calendar in frosted glass (his pick B), phone and laptop; a day's add card; the
+   softer "check the times" note; "Time not set yet" on a white pill. Only the calendar changes: Money and Event day follow.
+   ====================================================================== */
+/* a soft glow behind the glass, so it has something to show: gold upper left, green lower right */
+.cal{background:radial-gradient(62% 30% at 26% 36%,rgba(241,194,45,.30),transparent 72%),radial-gradient(56% 28% at 84% 60%,rgba(86,174,125,.22),transparent 72%)}
+/* the panel: see-through glass with 26 px corners, a faint sheen over a dark tint, a bright top rim, a faint outline and a soft
+   shadow. No ridges. */
+.caltile{border-radius:26px;padding:14px 12px;background:linear-gradient(180deg,rgba(255,255,255,.13),rgba(255,255,255,.04)),rgba(30,31,35,.40);
+  -webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.42),inset 0 0 0 1px rgba(255,255,255,.1),0 18px 40px rgba(0,0,0,.55);text-shadow:none}
+.caltile .grid:not(.yv){gap:6px}
+/* the days: 14 px corners, white at 9% with a faint top rim; other months' days black at 16%; today a 2 px white ring */
+.caltile .pc,.caltile .pcb,.caltile .lc{border-radius:14px}
+.caltile .pc,.caltile .lc{border:0;background:rgba(255,255,255,.09);box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}
+.caltile .pc.out,.caltile .lc.out{background:rgba(0,0,0,.16);box-shadow:none}
+.caltile .pc.today,.caltile .lc.today{box-shadow:inset 0 0 0 2px #fff}
+.caltile .pc[class*=st-] .pcb{height:60px}
+/* the coloured days keep their solid colour and the diagonal glint, on the rounder shape and without the metal rim, so only
+   the days with someone on them catch the light; plain days are flat glass */
+.caltile .pc.st-waiting,.caltile .lc.st-waiting{background:var(--st-glint),var(--st-red-w)}
+.caltile .pc.st-booked,.caltile .lc.st-booked{background:var(--st-glint),var(--st-green-w)}
+.caltile .pc.st-done,.caltile .lc.st-done{background:var(--st-glint),var(--st-grey)}
+.caltile .pc.st-waiting,.caltile .pc.st-booked,.caltile .pc.st-done,.caltile .lc.st-waiting,.caltile .lc.st-booked,.caltile .lc.st-done{border:0;box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 1px 2px rgba(0,0,0,.5)}
+.caltile .pc.today.st-waiting,.caltile .pc.today.st-booked,.caltile .pc.today.st-done,.caltile .lc.today.st-waiting,.caltile .lc.today.st-booked,.caltile .lc.today.st-done{box-shadow:inset 0 0 0 2px #fff,0 1px 2px rgba(0,0,0,.5)}
+/* Deposit in: a glass day that its amber fill (still with its shine) climbs, as before */
+.caltile .pc.st-deposit,.caltile .lc.st-deposit{border:0;background:rgba(255,255,255,.09);box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}
+.caltile .pc.today.st-deposit::after,.caltile .lc.today.st-deposit::after{box-shadow:inset 0 0 0 2px #fff}
+/* the bond's shield sits inside the rounder tile: 6 px in from the top and the side (the left-hand one too) */
+.caltile .pc .bshield{top:6px;right:6px}
+.caltile .pc .bshield.l{right:auto;left:6px}
+.caltile .pc:has(.bshield) .num,.caltile .pc:has(.bshield) .nm{position:relative;top:4px}      /* so the day number clears it, down to 320 wide */
+/* the month turning over: its shade has the days' corners */
+.calwrap.turning .cshade{border-radius:14px}
+/* the year view's months: the same glass */
+.caltile .ymt{border-radius:14px;background:rgba(255,255,255,.09);box-shadow:inset 0 1px 0 rgba(255,255,255,.22);text-shadow:none}
+.caltile .ymt.now{box-shadow:inset 0 0 0 2px #fff}
+.caltile .ymt.dim{background:rgba(0,0,0,.16);box-shadow:none}
+.caltile .ymt.dim.now{box-shadow:inset 0 0 0 2px #fff}
+/* Filter on the phone (where the arrows were), and the laptop's ‹ ›: a glass pill. Filter is 40 px high and still a 44 px place to tap. */
+.caltile .mpair{border-radius:20px;background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.05)),rgba(40,42,46,.4);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),inset 0 0 0 1px rgba(255,255,255,.1)}
+.caltile .mbar .mpair button{height:40px}
+.caltile .mbar .mpair button+button{box-shadow:-1px 0 0 rgba(255,255,255,.12)}
+.caltile .mbar .mpair button:active{background:rgba(255,255,255,.08)}
+@media (max-width:999px){
+  .caltile .mbar .mfilt{height:40px;border-radius:20px;background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.05)),rgba(40,42,46,.4);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),inset 0 0 0 1px rgba(255,255,255,.1)}
+  .caltile .mbar .mfilt:active{background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.08)),rgba(40,42,46,.5);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),inset 0 0 0 1px rgba(255,255,255,.1)}
+  .caltile .mbar .mfilt.on,.caltile .mbar .mfilt.on:active{background:#fff;box-shadow:inset 0 1px 0 #fff,0 1px 3px rgba(0,0,0,.45);color:#1C1B15;text-shadow:none}
+  .caltile .mbar .mfilt::before{display:block;content:"";position:absolute;left:0;right:0;top:-2px;bottom:-2px;height:auto}
+}
+/* the clash banner above the calendar: the same glass, 18 px corners. "Check the times" (version 28): its mark is an outline */
+.clash.wm-card{border-radius:18px;background:linear-gradient(180deg,rgba(255,255,255,.13),rgba(255,255,255,.04)),rgba(30,31,35,.42) !important;
+  -webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.4),inset 0 0 0 1px rgba(255,255,255,.1),0 12px 28px rgba(0,0,0,.45);text-shadow:none}
+.clash .cardbtn{border-radius:14px}
+.clash.check .bang{background:transparent;color:var(--text);box-shadow:inset 0 0 0 2px var(--text)}
+/* the same softer note on a sheet or the add form: a lighter outline */
+.warn.soft{border-color:rgba(250,250,247,.45);background:rgba(255,255,255,.05)}
+@media (prefers-reduced-transparency:reduce){.caltile,.clash.wm-card{background:#25262A !important;-webkit-backdrop-filter:none;backdrop-filter:none}}
+
+/* a day with someone on it takes another: on a laptop a small + in its corner, on hover and on keyboard focus */
+.lcadd{position:absolute;z-index:7;right:6px;bottom:6px;display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:50%;background:#fff;color:#1C1B15;box-shadow:0 1px 3px rgba(0,0,0,.5);opacity:0;transition:opacity 140ms ease}
+.lcadd svg{fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round}
+.lc:hover .lcadd,.lcadd:focus-visible,.lc:has(:focus-visible) .lcadd{opacity:1}
+@media (prefers-reduced-motion:reduce){.lcadd{transition:none}}
+/* "Which client?": its last row, Add another on this day, with a plus */
+.hplus{position:relative;flex-shrink:0;width:12px;height:12px}
+.hplus::before,.hplus::after{content:"";position:absolute;left:5px;top:0;width:2px;height:12px;border-radius:1px;background:currentColor}
+.hplus::after{transform:rotate(90deg)}
+
+/* a booking's card with no start time: "Time not set yet" in red on a white pill, like Late beside the shield */
+.fnotime{display:inline-block;padding:3px 9px;border-radius:999px;background:#fff;color:#A3251A;font-size:14px;font-weight:800;line-height:1.3;letter-spacing:-.01em;text-shadow:none}

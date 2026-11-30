@@ -8,8 +8,8 @@
  *     lists below (CLIENT_FIELDS, CANCEL_FIELDS, MONEY_FIELDS, EVENT_FIELDS, BRIEF_FIELDS and so on).
  *   - Payments and Expenses tabs: a new row in the next empty row, and the "Removed" cell of a row
  *     (a date marks the row removed; every total skips it; no row is ever deleted).
- *   - Enquiries tab: a new row from the public form, and the Status, What happened, Booking ID,
- *     Got in touch by and Handle or number cells.
+ *   - Enquiries tab: a new row from the public form or from the app's add-an-enquiry sheet (addEnquiry,
+ *     version 28), and the Status, What happened, Booking ID, Got in touch by and Handle or number cells.
  *   - Google Drive: a brief photo, into the client's own folder inside the designs folder
  *     ("07 Client Designs", script property DESIGNS_FOLDER). The client's folder is named like the
  *     invoice folders, "005, Pearl", and is made the first time a photo is added.
@@ -86,6 +86,12 @@ const CLIENT_FIELDS = {
 const NEWER_CLIENT_FIELDS = ['Got in touch by', 'Handle or number'];
 /* Cancelling a booking from the app (version 20): the Cancelled tick, why, the refund the app worked out, and the day it was sent. */
 const CANCEL_FIELDS = { 'Cancelled': 'yes', 'Cancel reason': 'text', 'Refund': 'num', 'Refund sent': 'tick' };
+/* Adding an enquiry from the app (version 28): the Enquiries columns its sheet may fill on a new row, and what each accepts.
+   Received and Status are set by addEnquiry itself. */
+const ENQUIRY_FIELDS = {
+  'Name': 'text', 'Got in touch by': 'list:Got in touch by', 'Handle or number': 'text', 'Event type': 'list:Event type',
+  'Event date': 'date', 'Message': 'text'
+};
 const MONEY_FIELDS = {
   'Custom price': 'num', 'Highlight reel': 'yes', 'Custom board and screen': 'yes', 'No power point': 'yes',
   'Second event': 'yes', 'Host hours': 'num', 'Extra hours': 'num', 'Extra days': 'num', 'Travel fee': 'num',
@@ -164,6 +170,7 @@ const READS = {
 const CHANGES = {
   setEnquiryStatus: arg => setEnquiryStatus_(arg),
   addBooking: arg => addBooking_(arg),
+  addEnquiry: arg => addEnquiry_(arg),
   addPayment: arg => addPayment_(arg),
   addExpense: arg => addExpense_(arg),
   removeEntries: arg => removeEntries_(arg),
@@ -692,6 +699,46 @@ function setEnquiryStatus_(arg) {
   closeEnquiry_(tab, row, status, booking.id);
   SpreadsheetApp.flush();
   return { id: booking.id, row: booking.row, invoice: booking.invoice, data: read_(lists) };
+}
+
+/**
+ * From the app's add-an-enquiry sheet (version 28): arg = {fields: {heading: value}}, headings from ENQUIRY_FIELDS. A new row
+ * at the bottom of the Enquiries tab, as the public form adds one: Received = now, Status = New, the rest as typed. Only the
+ * name is needed. Every value is checked first, with the same checks as a new booking's, and nothing is written unless they
+ * all pass. No email goes out: Aadil is the one adding it. Call with the lock held.
+ */
+function addEnquiry_(arg) {
+  const lists = lists_(), fields = Object.assign({}, arg && arg.fields ? arg.fields : arg);
+  Object.keys(fields).forEach(heading => {
+    if (!has_(ENQUIRY_FIELDS, heading)) throw new Error('"' + heading + '" is not a column this app may change.');
+  });
+  if (!String(fields['Name'] || '').trim()) throw new Error('An enquiry needs a name.');
+  if (has_(fields, 'Handle or number')) fields['Handle or number'] = tidy_(fields['Handle or number'], 80);     // as setContact keeps it
+
+  const tab = enquiryTab_(), sheet = tab.sheet, row = sheet.getLastRow() + 1;
+  // Enquiries only: this tab does not line up with the booking tabs, so adding rows at the bottom is safe.
+  if (row > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), 50);
+  // A tracker without the two newer columns yet: how they got in touch goes in "Instagram or phone", in the words the
+  // public form's rows use there, so it isn't lost.
+  const contact = [];
+  if (NEWER_CLIENT_FIELDS.some(heading => !tab.col[heading])) {
+    const source = String(fields['Got in touch by'] || '').trim(), handle = String(fields['Handle or number'] || '').trim();
+    if (handle) contact.push({ heading: 'Instagram or phone', type: 'text',
+      text: source === 'Instagram' ? 'Instagram @' + handle.replace(/^@/, '') : source === 'Text or call' ? 'Phone ' + handle : source === 'Email' || !source ? handle : source + ' ' + handle });
+    if (source) checkValue_('Got in touch by', ENQUIRY_FIELDS['Got in touch by'], source, lists);
+    NEWER_CLIENT_FIELDS.forEach(heading => { if (!tab.col[heading]) delete fields[heading]; });
+  }
+
+  // Check everything first, then write.
+  const typed = Object.keys(ENQUIRY_FIELDS).filter(heading => String(fields[heading] == null ? '' : fields[heading]).trim() !== '')
+    .map(heading => ({ heading: heading, type: ENQUIRY_FIELDS[heading], text: String(fields[heading]).trim() }));
+  const writes = checked_(tab, row, typed.concat(contact, [{ heading: 'Status', type: 'text', text: 'New' }]), lists);
+  const received = sheet.getRange(row, need_(tab, 'Received'));
+  if (received.getFormula()) throw new Error('Received in row ' + row + ' of the Enquiries tab holds a formula, so nothing was changed.');
+  writes.forEach(writeValue_);
+  received.setNumberFormat('d mmm yyyy h:mm').setValue(new Date());     // the same as the public form's rows
+  SpreadsheetApp.flush();
+  return { row: row, data: read_(lists) };
 }
 
 /** Sets an enquiry's Status, What happened and Booking ID cells. */

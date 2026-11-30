@@ -29,7 +29,7 @@ const STATUS_KEYS = [["booked", "Booked", "Deposit in. Paid, or balance to pay"]
 /* How urgent each stage is, for a day with more than one booking: red over yellow over green, then grey. */
 const URGENT = { waiting: 0, deposit: 1, booked: 2, done: 3 };
 const TYPE_KEYS = ["Celebrations", "Weddings", "Corporate", "Markets"];
-Object.assign(S, { ym: null, yv: null, f: {}, acc: "status", items: [], refunds: [], clash: new Map(), toAnswer: 0, toChase: 0 });      /* yv: the year the year view shows; null in the month view */
+Object.assign(S, { ym: null, yv: null, f: {}, acc: "status", items: [], refunds: [], clash: new Map(), clashKind: new Map(), toAnswer: 0, toChase: 0 });      /* yv: the year the year view shows; null in the month view */
 STATUS_KEYS.forEach(k => S.f[k[0]] = true); TYPE_KEYS.forEach(k => S.f[k] = true);
 { const t = todayIso(); S.ym = [+t.slice(0, 4), +t.slice(5, 7) - 1]; }
 
@@ -57,12 +57,43 @@ function build(data) {
   }
   const rank = { booked: 0, done: 0, deposit: 1, waiting: 2, enquiry: 3 };
   items.sort((a, b) => (a.date || "9") < (b.date || "9") ? -1 : (a.date || "9") > (b.date || "9") ? 1 : rank[a.kind] - rank[b.kind]);
-  /* Clash rule: more than one live item on a date. There is only one board. */
-  const by = new Map();
+  /* more than one live item on a date: a clash, or a day to check the times of, by the rule below (version 28) */
+  const by = new Map(), kinds = new Map();
   items.forEach(i => { if (i.date && i.live) by.set(i.date, (by.get(i.date) || []).concat(i)); });
-  S.clash = new Map([...by].filter(e => e[1].length > 1));
+  by.forEach((its, iso) => { if (its.length > 1) { const k = dayKind(its.map(i => i.booking ? i.ref : null)); if (k !== "fine") kinds.set(iso, k); } });
+  S.clash = new Map([...by].filter(e => kinds.has(e[0]))); S.clashKind = kinds;
   S.items = items; S.refunds = refunds; S.toAnswer = toAnswer; S.toChase = toChase;
 }
+/* ---------- when two on a day is a clash (version 28, Aadil's rule: kept here, in one place) ----------
+   There is one board, but two events on a day are fine when their times don't overlap. Each event runs from its start time
+   to its start plus its hours, the same times its card shows (timesOf). Overlapping times: a clash. One ending as the next
+   starts is fine: no gap is kept for packing down and travel, Aadil manages that himself. When either has no start time or
+   no hours yet, or is an enquiry (or a booking not made yet), the app can't tell: it asks to check the times. */
+function spanOf(b) {
+  const e = (b && b.eventDay) || {}, c = clockOf(e.startTime), hours = num(e.hours);
+  if (!c || !(hours > 0)) return null;
+  const p = c.split(":").map(Number), from = p[0] * 60 + p[1];
+  return [from, from + Math.round(hours * 60)];
+}
+/** Two events on one day: "clash", "check" (the times can't be told) or "fine". a, b = bookings; null for an enquiry or a new one. */
+function pairKind(a, b) {
+  const x = spanOf(a), y = spanOf(b);
+  if (!x || !y) return "check";
+  return x[0] < y[1] && y[0] < x[1] ? "clash" : "fine";
+}
+/** A whole day: a clash if any two clash, otherwise check if any two can't be told, otherwise fine. */
+function dayKind(refs) {
+  let kind = "fine";
+  for (let i = 0; i < refs.length; i++) for (let j = i + 1; j < refs.length; j++) {
+    const k = pairKind(refs[i], refs[j]); if (k === "clash") return "clash"; if (k === "check") kind = "check";
+  }
+  return kind;
+}
+const COUNT_WORDS = ["", "One", "Two", "Three", "Four", "Five", "Six"];
+const countWord = n => COUNT_WORDS[n] || String(n);
+/** The warning for a day's banner, sheet or form: a clash as before, or the softer "Two on Thu 17 Dec: … Check the times." */
+const dayNote = (iso, its, kind) => kind === "clash" ? "<b>Clash on " + fmt(iso) + ".</b> " + esc(listAnd(its.map(said))) + ", on the same day."
+  : "<b>" + countWord(its.length) + " on " + fmt(iso) + ":</b> " + esc(listAnd(its.map(plain))) + ". Check the times.";
 const match = i => S.f[i.fkey] && S.f[i.group];
 const ymKey = () => isoOf(S.ym[0], S.ym[1], 1).slice(0, 7);
 const inMonth = i => i.date && i.date.slice(0, 7) === ymKey();
@@ -73,7 +104,7 @@ const statusWords = i => i.kind === "booked" ? "Booked (paid)" : i.kind === "dep
   : i.kind === "waiting" ? "Waiting on deposit" : i.status === "New" ? "Enquiry: new" : "Enquiry: waiting on response";
 function badges(i) {
   const t = statusWords(i);
-  return "<span class=\"badge " + i.kind + "\">" + esc(t) + "</span>" + (clashes(i) ? "<span class=\"badge clashb\">Clash</span>" : "");
+  return "<span class=\"badge " + i.kind + "\">" + esc(t) + "</span>" + (clashes(i) ? "<span class=\"badge clashb\">" + (S.clashKind.get(i.date) === "clash" ? "Clash" : "Check times") + "</span>" : "");
 }
 /* In a sentence a name loses any note in brackets: "Jess (example)" reads as "Jess". */
 const plain = i => withoutBrackets(i.name);
@@ -196,7 +227,7 @@ function dayLate(its) {
  * (always top left, version 23: they no longer swap) and the late tag (top right, over the edge; booked days are never late,
  * so it never meets the shield).
  */
-function tileDeco(its, bk, clash) {
+function tileDeco(its, bk, clash) {      /* clash: "clash" or "check" (the same mark, a softer name), or nothing */
   const P = phone(), f = bk ? moneyOf(bk.ref) : null, late = dayLate(its);
   let h = "";
   if (bk && bk.kind === "deposit") h += "<span class=\"dclip\" aria-hidden=\"true\"><span class=\"dfill\" style=\"height:" + (depositFill(f) * 100).toFixed(1) + "%\"></span><span class=\"dnotch l\"></span><span class=\"dnotch r\"></span></span>";
@@ -206,7 +237,7 @@ function tileDeco(its, bk, clash) {
   }
   if (late) h += "<span class=\"ltag\" role=\"img\" aria-label=\"" + (late.now ? "An enquiry so close its payment would already be due" : late.what + " " + late.days + " day" + (late.days === 1 ? "" : "s") + " late") + "\">" +
     (late.now ? (P ? "now" : "pay now") : late.days + "d" + (P ? "" : " late")) + "</span>";
-  if (clash) h += "<span class=\"bang\" role=\"img\" aria-label=\"Clash\">!</span>";
+  if (clash) h += "<span class=\"bang\" role=\"img\" aria-label=\"" + (clash === "clash" ? "Clash" : countWord(its.length) + " on this day: check the times") + "\">!</span>";
   return h;
 }
 /* the month's name (or the year's) is a button: it switches between the month and the year view (version 22) */
@@ -253,9 +284,10 @@ function drawCal() {
   if (typeof fc !== "undefined" && fc) cardRedrawn();          /* a card is out: its day stays empty */
   $("#clashes").innerHTML = [...S.clash].filter(e => e[0].slice(0, 7) === ymKey()).sort().map(([iso, its]) => {
     const q = its.find(i => !i.booking);
-    return "<div class=\"clash wm-card\"><span class=\"bang\" aria-hidden=\"true\">!</span><span class=\"t\"><b>Clash on " + fmt(iso) + ".</b> " + esc(listAnd(its.map(said))) + ", on the same day.</span>" + (q ? "<button class=\"cardbtn wm-card\" type=\"button\" data-do=\"item\" data-item=\"" + q.id + "\" data-fid=\"x-" + iso + "\" aria-haspopup=\"dialog\">Open</button>" : "") + "</div>";
+    return "<div class=\"clash wm-card" + (S.clashKind.get(iso) === "clash" ? "" : " check") + "\"><span class=\"bang\" aria-hidden=\"true\">!</span><span class=\"t\">" + dayNote(iso, its, S.clashKind.get(iso)) + "</span>" + (q ? "<button class=\"cardbtn wm-card\" type=\"button\" data-do=\"item\" data-item=\"" + q.id + "\" data-fid=\"x-" + iso + "\" aria-haspopup=\"dialog\">Open</button>" : "") + "</div>";
   }).join("");
 }
+const ADD_PLUS = "<svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 5v14M5 12h14\"/></svg>";
 /** One month's days on the calendar, as HTML: what drawCal shows, and the face a turn brings in. */
 function monthGrid(y, m) {
   const P = phone(), today = todayIso(), first = new Date(Date.UTC(y, m, 1)), lead = (first.getUTCDay() + 6) % 7, key = isoOf(y, m, 1).slice(0, 7);
@@ -265,7 +297,7 @@ function monthGrid(y, m) {
   let h = "";
   for (let c = 0; c < cells; c++) {
     const iso = addDays(start, c), p = dParts(iso), out = p.m !== m;
-    const its = (!out && byDay.get(iso)) || [], clash = !out && S.clash.has(iso);
+    const its = (!out && byDay.get(iso)) || [], clash = !out && S.clashKind.get(iso);
     /* the whole tile takes the colour of its booking, the most urgent one if there are more; a day with only enquiries keeps the dashed look */
     const bk = its.filter(i => i.booking).sort((a, b) => URGENT[a.kind] - URGENT[b.kind])[0], tone = bk ? " st-" + bk.kind : its.length ? " st-enquiry" : "";
     const cls = (out ? " out" : "") + (iso === today ? " today" : "") + (!out && iso < today ? " past" : "") + tone;      /* days already gone are dulled, with whatever is on them */
@@ -279,7 +311,9 @@ function monthGrid(y, m) {
       else h += "<div class=\"pc wm-cell" + cls + "\"" + (out ? "" : " data-iso=\"" + iso + "\"") + ">" + deco + (its.length ? "<button type=\"button\" class=\"pcb\" data-do=\"item\" data-item=\"" + its[0].id + "\" data-fid=\"c-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"Open " + esc(its[0].name) + ", " + word(its[0]) + ", " + fmt(iso) + "\">" + inner + "</button>"
         : freeDay(iso, out) ? "<button type=\"button\" class=\"pcb\" data-do=\"empty\" data-fid=\"c-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"" + fmt(iso) + ", nothing booked. Add a booking\">" + inner + "</button>" : inner) + bang + "</div>";      /* anyone on the day opens their sheet: booked, waiting or an enquiry */
     } else {
-      h += "<div class=\"lc" + cls + (its.length ? " has" : "") + "\"" + (out ? "" : " data-iso=\"" + iso + "\"") + ">" + deco + "<div class=\"dn\">" + p.d + "</div>" +
+      /* a day with someone on it takes another (version 28): a small + in its corner, on hover and on keyboard focus */
+      const plus = its.length && !out && iso >= today ? "<button type=\"button\" class=\"lcadd\" data-do=\"add-day\" data-fid=\"add-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"Add another booking or enquiry on " + fmt(iso) + "\">" + ADD_PLUS + "</button>" : "";
+      h += "<div class=\"lc" + cls + (its.length ? " has" : "") + "\"" + (out ? "" : " data-iso=\"" + iso + "\"") + ">" + deco + "<div class=\"dn\">" + p.d + "</div>" + plus +
         (!its.length && freeDay(iso, out) ? "<button type=\"button\" class=\"lce\" data-do=\"empty\" data-fid=\"c-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"" + fmt(iso) + ", nothing booked. Add a booking\"></button>" : "") + its.slice().sort((a, b) => (a.booking ? URGENT[a.kind] : 9) - (b.booking ? URGENT[b.kind] : 9)).map(i =>
         "<button type=\"button\" class=\"pill " + i.kind + (i.booking && its.filter(o => o.booking).length > 1 ? " multi" : "") + "\" data-do=\"item\" data-item=\"" + i.id + "\" data-fid=\"c-" + i.id + "\" aria-haspopup=\"dialog\" aria-label=\"Open " + esc(i.name) + ", " + word(i) + ", " + fmt(iso) + "\">" + esc(i.short) + "</button>").join("") + "" + "</div>";
     }
@@ -568,6 +602,11 @@ function control(f) {
   /* only = a box that is only for one package (Custom price): it shows once that package is picked */
   return "<div class=\"fld" + (f.wide ? " wide" : "") + "\"" + (f.only ? " data-only=\"" + esc(f.only) + "\"" + (sameWords(form.values["Package"], f.only) ? "" : " hidden") : "") + ">" + lab + c + hint + "</div>";
 }
+/** The add form's note about who is already on its day (version 28): the new booking has no time yet, so the times can't be told. */
+function newWarn(iso, except) {
+  const on = /^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? S.items.filter(i => i.live && i.date === iso && i.id !== except) : [];
+  return on.length ? "Already on " + esc(fmt(iso)) + ": " + esc(listAnd(on.map(plain))) + ". Check the times." : "";
+}
 /** values: filled in (from an enquiry, or after a save failed, so nothing typed is lost). enquiry = {row, name} when Keen made it. */
 function openNew(values, problem, enquiry) {
   if (!S.data) return;
@@ -577,6 +616,7 @@ function openNew(values, problem, enquiry) {
     "<h3 class=\"fh\">Extras</h3><div class=\"ticks\">" + fields.ticks.map(control).join("") + "</div>" +
     "<div class=\"fields two\" style=\"margin-top:12px\">" + fields.extras.map(control).join("") + "</div>" +
     "<div class=\"fields\" style=\"margin-top:12px\">" + fields.notes.map(control).join("") + "</div>" +
+    "<div class=\"warn soft\" id=\"newwarn\" role=\"status\"" + (newWarn(form.values["Event date"], enquiry ? "q" + enquiry.row : "") ? "" : " hidden") + ">" + newWarn(form.values["Event date"], enquiry ? "q" + enquiry.row : "") + "</div>" +
     "<p class=\"err\" id=\"err\" role=\"alert\">" + esc(problem || "") + "</p><button class=\"btn big save\" type=\"submit\">Save booking</button></form><button class=\"btn line cancel\" type=\"button\" data-do=\"close\">Cancel</button>", "wide");
   dlg.setAttribute("aria-label", "Add a booking");
 }
@@ -594,6 +634,49 @@ dlg.addEventListener("submit", async e => {
   });
   if (res) toast("Added " + out["Client name"] + (res.invoice ? " as " + res.invoice : "") + (from ? ". The enquiry is closed." : "."));
   else if (!dlg.open) { const said_ = $("#toast").textContent; openNew(out, said_, from); }
+});
+
+/* the add form's note follows its date (version 28) */
+dlg.addEventListener("input", e => {
+  if (sheetKind !== "new" || !e.target.matches || !e.target.matches("[data-key=\"Event date\"]")) return;
+  const w = $("#newwarn", dlg); if (!w) return;
+  const words = newWarn(e.target.value, form && form.enquiry ? "q" + form.enquiry.row : ""); w.innerHTML = words; w.hidden = !words;
+});
+/* ---------- add an enquiry (version 28): a new row on the tracker's Enquiries tab, from a day's add card ----------
+   The fields are the Enquiries tab's, as the enquiry sheet shows them. Only the name is needed. It saves as New, received today. */
+function enquiryFields() {
+  const L = S.data.lists || {}, f = (key, kind, label, o) => Object.assign({ key, kind, label }, o || {});
+  return [
+    f("Name", "text", "Name", { wide: true }),
+    f("Got in touch by", "pick", "How they got in touch", { options: L["Got in touch by"] && L["Got in touch by"].length ? L["Got in touch by"] : SOURCES, blank: "Choose" }),
+    f("Handle or number", "text", "Handle or number"),
+    f("Event type", "pick", "Event type", { options: L["Event type"] || [], blank: "Choose" }),
+    f("Event date", "date", "Event date"),
+    f("Message", "long", "Message or notes", { wide: true })
+  ];
+}
+/** values: filled in (the day, or after a save failed, so nothing typed is lost). */
+function openAddEnquiry(values, problem) {
+  if (!S.data) return;
+  const fields = enquiryFields(); form = { fields, values: values || {}, enquiry: null };
+  show("newq", "<h2 id=\"dlg-title\" tabindex=\"-1\">add an enquiry</h2><p class=\"sub\">Goes on the tracker’s Enquiries tab as a new enquiry.</p>" +
+    "<form id=\"frmq\" novalidate><div class=\"fields lp2\" style=\"margin-top:16px\">" + fields.map(control).join("") + "</div>" +
+    "<p class=\"err\" id=\"err\" role=\"alert\">" + esc(problem || "") + "</p><button class=\"btn big save\" type=\"submit\">Save enquiry</button></form><button class=\"btn line cancel\" type=\"button\" data-do=\"close\">Cancel</button>", "wide");
+  dlg.setAttribute("aria-label", "Add an enquiry");
+}
+dlg.addEventListener("submit", async e => {
+  if (!form || sheetKind !== "newq") return;
+  e.preventDefault();
+  const out = {};
+  $$("[data-key]", dlg).forEach(el => { const v = el.value.trim(); if (v !== "") out[el.dataset.key] = v; });
+  if (!out["Name"]) { $("#err").textContent = "A new enquiry needs a name."; focusQuietly($("[data-key=Name]", dlg)); return; }
+  hide();
+  const res = await save("addEnquiry", { fields: out }, data => {
+    data.enquiries.push({ row: -Date.now(), received: todayIso(), name: out["Name"], contact: "", type: out["Event type"] || "", date: out["Event date"] || "", message: out["Message"] || "",
+      status: "New", what: "", bookingId: "", gotInTouch: out["Got in touch by"] || "", handle: out["Handle or number"] || "" });
+  });
+  if (res) toast("Added " + out["Name"] + " as an enquiry.");
+  else if (!dlg.open) { const said_ = $("#toast").textContent; openAddEnquiry(out, said_); }
 });
 
 /* the Custom price box shows only while the Custom package is picked */
@@ -740,7 +823,9 @@ function openHold(cell, list, byKey) {
   closeHold(true); holdFrom = cell;
   const wrap = document.createElement("div"); wrap.className = "holdwrap"; wrap.id = "holdm";
   wrap.innerHTML = "<button class=\"holdscrim\" type=\"button\" data-do=\"hold-close\" tabindex=\"-1\" aria-label=\"Close the menu\"></button>" +
-    "<div class=\"holdm\" role=\"group\" aria-label=\"Which client?\">" + "<p class=\"holdn\">Which client?</p><div class=\"holdpick\">" + list.map(i => "<button type=\"button\" class=\"holdc\" data-do=\"hold-pick\" data-who=\"" + i.id + "\" data-fid=\"hold-pick-" + i.id + "\"" + (i.booking ? "" : " aria-haspopup=\"dialog\"") + ">" + (i.booking ? "<i class=\"dot " + i.kind + "\" aria-hidden=\"true\"></i>" : "<i class=\"keyq\" aria-hidden=\"true\"></i>") + esc(i.name) + (i.booking ? "" : "<span class=\"sr\">, enquiry</span>") + "</button>").join("") + "</div>" + "</div>";
+    "<div class=\"holdm\" role=\"group\" aria-label=\"Which client?\">" + "<p class=\"holdn\">Which client?</p><div class=\"holdpick\">" + list.map(i => "<button type=\"button\" class=\"holdc\" data-do=\"hold-pick\" data-who=\"" + i.id + "\" data-fid=\"hold-pick-" + i.id + "\"" + (i.booking ? "" : " aria-haspopup=\"dialog\"") + ">" + (i.booking ? "<i class=\"dot " + i.kind + "\" aria-hidden=\"true\"></i>" : "<i class=\"keyq\" aria-hidden=\"true\"></i>") + esc(i.name) + (i.booking ? "" : "<span class=\"sr\">, enquiry</span>") + "</button>").join("") +
+      (cell.dataset.iso >= todayIso() ? "<button type=\"button\" class=\"holdc holdadd\" data-do=\"hold-add\" data-fid=\"hold-add\" aria-haspopup=\"dialog\"><i class=\"hplus\" aria-hidden=\"true\"></i>Add another on this day</button>" : "") +      /* version 28 */
+      "</div>" + "</div>";
   $("#app").appendChild(wrap);
   /* beside the day: above it, or below it when there is no room above (the phone's top bar covers the top) */
   const m = $(".holdm", wrap), r = cell.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight, topMin = phone() ? $(".bar.ph").getBoundingClientRect().bottom + 6 : 8;
@@ -754,8 +839,60 @@ function closeHold(quiet) {
   if (!quiet && holdFrom) { const back = $(".pcb, .pill", holdFrom); if (back && !dlg.open) focusForKeys(back); }
 }
 document.addEventListener("keydown", e => { if (e.key === "Escape" && $("#holdm")) { e.preventDefault(); closeHold(); } });
+
+/* ---------- press and hold a day to add another booking or enquiry on it (version 28) ----------
+   A tap on a day with someone on it still opens their card (or "Which client?"). A hold, about 450 ms without moving more
+   than 8 px, buzzes once where the phone can and flips the day into its add card, as an empty day's tap does. Letting go
+   after it is not a tap. Moving first cancels it, so a month swipe and the pull down are left alone, and a hold starts
+   neither. An empty day held does what its tap does. Today and later only, the days a new booking can go on. */
+const HOLD_MS = 450, HOLD_SLOP = 8;
+let dayHold = null, holdSwallow = 0;
+/** The phone's day under a finger that can be held: today or later, in the month shown. */
+function holdTile(t) {
+  const b = t && t.closest && t.closest("#grid .pcb"), cell = b && b.closest(".pc[data-iso]");
+  return cell && cell.dataset.iso >= todayIso() ? cell : null;
+}
+document.addEventListener("touchstart", e => {
+  holdCancel();
+  if (e.touches.length !== 1 || dlg.open || (typeof fc !== "undefined" && fc) || cube || S.yv != null) return;
+  const cell = holdTile(e.target); if (!cell) return;
+  const t = e.touches[0];
+  dayHold = { cell, x: t.clientX, y: t.clientY, fired: false, timer: setTimeout(holdFire, HOLD_MS) };
+}, { passive: true });
+function holdFire() {
+  const h = dayHold; if (!h || h.fired) return;
+  if ((cubeSw && cubeSw.on) || (typeof PULL !== "undefined" && PULL.lock === "pull") || !h.cell.isConnected) { holdCancel(); return; }
+  h.fired = true; h.timer = 0;
+  cubeSw = null; if (typeof PULL !== "undefined") PULL.down = false;          /* the finger stays down: neither the swipe nor the pull follows it now */
+  try { if (navigator.vibrate) navigator.vibrate(12); } catch (x) { /* no buzz on this phone */ }
+  closeHold(true); closeSwiped();
+  openDayCard(h.cell, { empty: true, iso: h.cell.dataset.iso }, false);
+}
+function holdCancel() { if (dayHold && dayHold.timer) clearTimeout(dayHold.timer); dayHold = null; }
+document.addEventListener("touchmove", e => {
+  const h = dayHold; if (!h) return;
+  if (h.fired) { if (e.cancelable) e.preventDefault(); return; }              /* after the hold, the page under the card doesn't scroll */
+  const t = e.touches[0]; if (Math.hypot(t.clientX - h.x, t.clientY - h.y) > HOLD_SLOP) holdCancel();
+}, { passive: false });
+const holdEnd = e => {
+  const h = dayHold; if (!h) return;
+  if (h.fired) { if (e.type === "touchend" && e.cancelable) e.preventDefault(); holdSwallow = performance.now(); }      /* letting go is not a tap */
+  holdCancel();
+};
+document.addEventListener("touchend", holdEnd); document.addEventListener("touchcancel", holdEnd);
+document.addEventListener("click", e => { if (holdSwallow && performance.now() - holdSwallow < 700) { holdSwallow = 0; e.preventDefault(); e.stopPropagation(); } }, true);
+document.addEventListener("contextmenu", e => { if (holdTile(e.target) || (dayHold && dayHold.fired)) e.preventDefault(); });      /* no menu on a held day */
+
+/* the first time a client's card opens on this version, a tip about the hold (phone only, once per device) */
+function holdTip() {
+  if (!phone()) return;
+  let seen = true; try { seen = localStorage.getItem("wmhb2.holdTip") === "1"; if (!seen) localStorage.setItem("wmhb2.holdTip", "1"); } catch (e) { seen = true; }
+  if (!seen) toast("Tip: hold a day to add another booking or enquiry on it.");
+}
 Object.assign(TAPS, {
   "hold-close": () => closeHold(),
+  "hold-add": () => { const cell = holdFrom; if (!cell) return; closeHold(true); openDayCard(cell, { empty: true, iso: cell.dataset.iso }, keyed); },      /* the day's add card (version 28) */
+  "add-day": el => { const cell = el.closest("[data-iso]"); if (cell) openDayCard(cell, { empty: true, iso: cell.dataset.iso }, keyed); },      /* the laptop's + */
   "hold-pick": (el, e) => {
     const i = itemOf(el.dataset.who), cell = holdFrom; if (!i || !cell) return;
     closeHold(true);
