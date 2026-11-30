@@ -734,7 +734,7 @@ function addEnquiry_(arg) {
     .map(heading => ({ heading: heading, type: ENQUIRY_FIELDS[heading], text: String(fields[heading]).trim() }));
   const writes = checked_(tab, row, typed.concat(contact, [{ heading: 'Status', type: 'text', text: 'New' }]), lists);
   const received = sheet.getRange(row, need_(tab, 'Received'));
-  if (received.getFormula()) throw new Error('Received in row ' + row + ' of the Enquiries tab holds a formula, so nothing was changed.');
+  if (received.getFormulas()[0][0]) throw new Error('Received in row ' + row + ' of the Enquiries tab holds a formula, so nothing was changed.');
   writes.forEach(writeValue_);
   received.setNumberFormat('d mmm yyyy h:mm').setValue(new Date());     // the same as the public form's rows
   SpreadsheetApp.flush();
