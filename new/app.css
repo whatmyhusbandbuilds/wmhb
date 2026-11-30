@@ -1314,5 +1314,6 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 /* the details keep clear of the leaf */
 .fbk.hasleaf .fbn{margin-right:72px}
 .fbk.hasleaf .fdet{width:calc(100% - 72px)}
-/* a Done day's card: the grey of a Done tile */
-.fbk.s-done{background:var(--st-glint),var(--st-grey)}
+/* a Done day's card: grey, like a Done tile, a shade deeper so its white writing keeps 4.5:1 */
+.fbk.s-done{background:var(--st-glint),linear-gradient(180deg,#5E6166,#4A4D52 55%,#3D4044)}
+.s-done .fact{background:rgba(255,255,255,.1)}
