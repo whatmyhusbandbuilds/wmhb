@@ -303,14 +303,14 @@ const menuOpen = () => $("#menu").classList.contains("open");
 
 /* Refresh is a button at the top of the side menu on a laptop (index.html). The phone pulls the page down instead (version 27, nav.js). */
 
-/* The phone's top bar (version 27): the magnifier to find a client, the logo in the middle, and the gear for the screens
-   that aren't in the toolbar. The menu button and Refresh went: the toolbar and a pull down took their places (nav.js).
+/* The phone's top bar (version 27): the magnifier to find a client, the logo in the middle, and More (three lines) for the
+   screens that aren't in the toolbar. The menu button and Refresh went: the toolbar and a pull down took their places (nav.js).
    One more button is there only for a keyboard or a screen reader, which can't pull: it shows when it has focus. */
 const FIND_ICON = "<svg aria-hidden=\"true\" width=\"22\" height=\"22\" viewBox=\"0 0 24 24\"><circle cx=\"11\" cy=\"11\" r=\"6.5\"/><path d=\"M16 16l4.6 4.6\"/></svg>";
-const GEAR_ICON = "<svg aria-hidden=\"true\" width=\"22\" height=\"22\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"2.8\"/><circle cx=\"12\" cy=\"12\" r=\"6.3\"/><circle cx=\"12\" cy=\"12\" r=\"8.7\" style=\"stroke-width:2.7;stroke-dasharray:3.416 3.416;stroke-linecap:butt\"/></svg>";
+const MORE_ICON = "<svg aria-hidden=\"true\" width=\"25\" height=\"25\" viewBox=\"0 0 24 24\"><path d=\"M4 7h16M4 12h16M4 17h16\"/></svg>";      /* three lines (Aadil, 5:50 pm), not a gear */
 const barHtml = () => "<div class=\"bar ph\"><button class=\"kb kfind\" type=\"button\" data-do=\"find-open\" data-fid=\"find-open\" aria-label=\"Find a client\" aria-haspopup=\"dialog\">" + FIND_ICON + "</button>" +
   "<button class=\"kread\" type=\"button\" data-do=\"refresh\" data-fid=\"kread\">Read the tracker again</button>" + LOGO +
-  "<button class=\"kb kgear\" type=\"button\" data-do=\"gear-open\" data-fid=\"gear-open\" aria-label=\"More and settings\" aria-haspopup=\"dialog\">" + GEAR_ICON + "</button></div>";
+  "<button class=\"kb kmore\" type=\"button\" data-do=\"more-open\" data-fid=\"more-open\" aria-label=\"More\" aria-haspopup=\"dialog\">" + MORE_ICON + "</button></div>";
 /**
  * The top of every screen: the phone's top bar, then the title.
  * right = a button for right of the title on a laptop. side = what sits right of the title on a laptop instead, if given.
@@ -319,7 +319,7 @@ const barHtml = () => "<div class=\"bar ph\"><button class=\"kb kfind\" type=\"b
 const SECTION_TABS = ["clients", "money", "designs", "prices"];      /* the toolbar's five sections (Designs is Screen and Board) */
 function headHtml(title, right, side, cls) {
   /* on a phone the lit icon says where you are, so a section's title is for screen readers only (version 27); the screens
-     behind the gear keep theirs, since nothing in the toolbar is lit there */
+     behind More keep theirs, since nothing in the toolbar is lit there */
   return "<div class=\"head" + (cls ? " " + cls : "") + (SECTION_TABS.includes(S.tab) ? " notitle" : "") + "\">" + barHtml() +
     "<div class=\"titlerow\"><h1>" + esc(title) + "</h1>" + (side != null ? side : right ? right.replace("class=\"btn\"", "class=\"btn lp\"") : "") + "</div></div>";
 }

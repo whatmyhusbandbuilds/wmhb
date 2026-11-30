@@ -361,7 +361,7 @@ select.inp option{background:#27251F;color:var(--text)}
 .rbtn{width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;gap:8px;flex-shrink:0;padding:0;border:1.5px solid var(--text);border-radius:4px;color:var(--text);font:800 15px var(--font)}
 .rbtn svg{fill:none;stroke:var(--text);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .rbtn.wide{width:auto;padding:0 14px}
-.reading .rbtn[data-do=refresh] svg{animation:rbtnTurn 800ms linear infinite}      /* the laptop's Refresh (the phone's magnifier and gear never turn) */
+.reading .rbtn[data-do=refresh] svg{animation:rbtnTurn 800ms linear infinite}      /* the laptop's Refresh (the phone's magnifier and More never turn) */
 @keyframes rbtnTurn{to{transform:rotate(360deg)}}
 
 /* ---------- clients: the invoice number on a booking's row ---------- */
@@ -1358,7 +1358,7 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 
 /* ---------- version 27: getting around on the phone (Aadil's picks; the values are from his toolbar reference) ---------- */
 @media (max-width:999px){
-  /* the top bar: the magnifier on the left, the logo in the middle, the gear on the right, as 44 px metal buttons */
+  /* the top bar: the magnifier on the left, the logo in the middle, More (three lines) on the right */
   .bar.ph{justify-content:space-between}
   .bar.ph .kb{width:44px;height:44px;flex:none;display:inline-flex;align-items:center;justify-content:center;margin:0;padding:0;border:0;border-radius:50%;background:none;color:#E9EAEC;transition:transform 120ms cubic-bezier(.23,1,.32,1),background-color 160ms ease}
   .wm-root .bar.ph .kb:active{transform:scale(.94);background:rgba(255,255,255,.1)}
@@ -1373,13 +1373,15 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
   .view{padding-bottom:calc(110px + env(safe-area-inset-bottom))}
   .toast{bottom:calc(92px + env(safe-area-inset-bottom))}
 }
-/* the toolbar: a floating capsule of clear glass, 14 px in from the sides and the bottom, 64 px high. The reference's dark tint
-   is 36%; at that, the icons over the gold Videos folders measure 1.7:1, so it is 62% here, which gives the brief's 3:1 there
-   (3.2:1, the icon against the glass behind it). Over the dark screens it looks almost the same. */
+/* the toolbar: a floating capsule of clear glass, 14 px in from the sides and the bottom, 64 px high, with the reference's 36%
+   dark tint. While something bright is under it (the gold folders, a price card, a style's picture: nav.js watches them) the
+   tint eases to 70% over 200 ms, so its icons keep 3:1 there (1.7:1 over a gold folder at 36%; 62% left a light screen
+   picture at 2.6:1), then back. */
 .tbar{position:fixed;z-index:35;left:14px;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));height:64px;padding:6px;box-sizing:border-box;display:flex;border-radius:32px;
-  background:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.03)),rgba(26,27,30,.62);
+  background-image:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.03));background-color:rgba(26,27,30,.36);transition:background-color 200ms ease;
   -webkit-backdrop-filter:blur(14px) saturate(1.9) brightness(1.1);backdrop-filter:blur(14px) saturate(1.9) brightness(1.1);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.44),inset 0 -1px 0 rgba(255,255,255,.13),inset 1px 0 0 rgba(255,255,255,.1),inset -1px 0 0 rgba(255,255,255,.1),0 12px 32px rgba(0,0,0,.5),0 2px 6px rgba(0,0,0,.3)}
+.tbar.dim{background-color:rgba(26,27,30,.7)}
 .tbar button{position:relative;z-index:1;flex:1;min-width:0;min-height:44px;display:flex;align-items:center;justify-content:center;margin:0;padding:0;border:0;border-radius:26px;background:none;color:#C9CCD1;-webkit-tap-highlight-color:transparent;transition:color 180ms ease}
 .tbar button.on{color:#fff}
 .wm-root .tbar button:active{transform:none}
@@ -1397,12 +1399,12 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 /* an enquiry's leaf (version 27): its words keep clear of it, as a booking's do */
 .s-enq.hasleaf .fbm,.s-enq.hasleaf .fbm2{margin-right:72px}
 span.fleaf{cursor:default}
-/* the gear's sheet: four rows, each with its icon, its name and a line */
-.gearlist{display:flex;flex-direction:column;padding:2px 0 6px}
-.gearrow{width:100%;min-height:58px;display:flex;align-items:center;gap:16px;padding:8px 4px;border:0;border-bottom:1px solid rgba(255,255,255,.1);border-radius:0;background:none;color:var(--text);font:700 18px var(--font);text-align:left}
-.gearrow:last-child{border-bottom:0}
-.gearrow svg{flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.gearrow small{display:block;margin-top:2px;font:600 13px var(--font);color:#A9ADB3}
+/* More's sheet: four rows, each with its icon, its name and a line */
+.morelist{display:flex;flex-direction:column;padding:2px 0 6px}
+.morerow{width:100%;min-height:58px;display:flex;align-items:center;gap:16px;padding:8px 4px;border:0;border-bottom:1px solid rgba(255,255,255,.1);border-radius:0;background:none;color:var(--text);font:700 18px var(--font);text-align:left}
+.morerow:last-child{border-bottom:0}
+.morerow svg{flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.morerow small{display:block;margin-top:2px;font:600 13px var(--font);color:#A9ADB3}
 /* finding a client: a full screen of its own */
 dialog.findd{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:calc(18px + env(safe-area-inset-top)) 20px 0;border:0;background:#0E0E0F;color:var(--text);font-family:var(--font);overflow:hidden}
 dialog.findd[open]{display:flex;flex-direction:column}
@@ -1459,4 +1461,4 @@ dialog.findd::backdrop{background:#0E0E0F}
   .mbar .mfilt.on,.mbar .mfilt.on:active{padding:0 14px;background:linear-gradient(180deg,#FFFFFF 0%,#EDF0F2 40%,#DCE0E4 62%,#CBD0D5 100%);color:#1C1B15;text-shadow:none}
 }
 @media (min-width:1000px){.tbar,.ptr,dialog.findd{display:none!important}}
-@media (prefers-reduced-motion:reduce){.tbar .lens,.parrow{transition:none!important}.tbar .lens.go i{animation:none!important}.pullanim .view>:not(.head),.pullanim .view>.head>:not(.bar){transition:none!important}}
+@media (prefers-reduced-motion:reduce){.tbar,.tbar .lens,.parrow{transition:none!important}.tbar .lens.go i{animation:none!important}.pullanim .view>:not(.head),.pullanim .view>.head>:not(.bar){transition:none!important}}

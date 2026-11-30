@@ -1,11 +1,11 @@
 "use strict";
 /* wmhb app: getting around on the phone (version 27, Aadil's picks). The glass toolbar along the bottom with its lens, the
-   gear's sheet, finding a client, and pulling the page down to read the tracker again. The laptop keeps its side menu, its
+   More sheet (three lines, top right), finding a client, and pulling the page down to read the tracker again. The laptop keeps its side menu, its
    month arrows and its Refresh button, so none of this shows there. */
 
 /* ---------- the toolbar ----------
    Five sections, icons only: an outline when off, filled when on (the paths from Aadil's reference). Screen and Board are
-   the two sides of Designs. A screen opened from the gear lights none of them. */
+   the two sides of Designs. A screen opened from More lights none of them. */
 const TB_ICONS = {
   clients: ["<rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4\"/>",
     "<path d=\"M3.5 9.1V7a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v2.1zM3.5 10.9h17V18a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z\"/><path d=\"M8 3v3.2M16 3v3.2\" fill=\"none\" stroke-width=\"1.9\"/>"],
@@ -18,7 +18,7 @@ const TB_ICONS = {
     "<path d=\"M3.5 12.2V4.5h7.7l9.3 9.3-7.7 7.7zM8 7.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3z\"/>"]
 };
 const SECTIONS = [["clients", "Calendar"], ["money", "Money"], ["screen", "Screen"], ["board", "Board"], ["prices", "Prices"]];
-/** The section that is on: Screen or Board on Designs (by its side), none on a screen from the gear. */
+/** The section that is on: Screen or Board on Designs (by its side), none on a screen from More. */
 const sectionNow = () => S.tab === "designs" ? (S.dz.side === "board" ? "board" : "screen") : SECTIONS.some(s => s[0] === S.tab) ? S.tab : "";
 let lensAt = -1;                          /* the section the lens is under (its place), or -1 while it is faded out */
 /** Brings the toolbar up to date: which section is on, the counts, and the lens, which slides to the section that is on. */
@@ -34,7 +34,7 @@ function drawBar() {
     pill.hidden = !n; pill.textContent = n ? String(n) : "";
     btn.setAttribute("aria-label", s[1] + (n ? ", " + n + (s[0] === "clients" ? " to answer" : " to chase") : ""));      /* the spoken label keeps the words */
   });
-  if (at < 0) { lens.classList.add("off"); lensAt = -1; return; }          /* a screen from the gear: no section is on */
+  if (at < 0) { lens.classList.add("off"); lensAt = -1; return; }          /* a screen from More: no section is on */
   if (lensAt < 0) {                                                        /* back from one: it shows where it belongs, without a slide */
     lens.classList.remove("go"); lens.style.transition = "none"; lens.style.transform = "translateX(" + at * 100 + "%)";
     void lens.offsetWidth; lens.style.transition = ""; lens.classList.remove("off"); lensAt = at; return;
@@ -61,15 +61,37 @@ function goSection(sec) {
 }
 const closeSwipedSafe = () => { if (typeof closeSwiped === "function") closeSwiped(); };
 
-/* ---------- the gear: the screens that aren't in the toolbar ---------- */
-const GEAR_ROWS = [["eventday", "Event day", "The checklist for each coming event"], ["videos", "Videos", "Each client’s folder in Drive"], ["partners", "Partners", "Not built yet"], ["settings", "Settings", "Logins, signature, version"]];
-let gearChosen = false;
-function openGear() {
-  gearChosen = false;
-  show("gear", "<h2 id=\"dlg-title\" class=\"sr\">More</h2><div class=\"gearlist\">" + GEAR_ROWS.map(r => "<button type=\"button\" class=\"gearrow\" data-do=\"gear-go\" data-tab=\"" + r[0] + "\" data-fid=\"gear-" + r[0] + "\"" + (S.tab === r[0] ? " aria-current=\"page\"" : "") + ">" +
-    "<svg aria-hidden=\"true\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\">" + ICON[r[0]] + "</svg><span>" + r[1] + "<small>" + r[2] + "</small></span></button>").join("") + "</div>", "gearsheet");
+/* ---------- the glass darkens while something bright is under it ----------
+   Aadil's clear glass (36% tint) is the look. Over the gold folders its icons would read at 1.7:1, so while anything marked
+   bright here passes under the bar's strip the tint eases to 70% (app.css, .tbar.dim), then back once it has gone. */
+const BRIGHT = ".fold, .pcard, .pcbig, .k-gold, .wcard, .ocard, .obig, .oscr, .dph, .pvimg";
+let brightIO = null, brightOn = new Set(), brightTimer = 0;
+function brightWatch() {
+  const bar = $("#tbar"); if (!bar) return;
+  if (brightIO) { brightIO.disconnect(); brightIO = null; } brightOn.clear();
+  if (!phone() || typeof IntersectionObserver !== "function") { bar.classList.remove("dim"); return; }
+  const r = bar.getBoundingClientRect(), top = Math.max(0, Math.floor(r.top)), below = Math.max(0, Math.floor(innerHeight - r.bottom));
+  brightIO = new IntersectionObserver(seen => {
+    seen.forEach(e => { if (e.isIntersecting) brightOn.add(e.target); else brightOn.delete(e.target); });
+    bar.classList.toggle("dim", brightOn.size > 0);
+  }, { rootMargin: "-" + top + "px 0px -" + below + "px 0px" });                        /* only the strip the bar covers */
+  const all = Array.from(document.querySelectorAll(BRIGHT)); all.forEach(el => brightIO.observe(el));
+  if (!all.length) bar.classList.remove("dim");
 }
-SHEETS.gear = { closed() { if (!gearChosen) focusQuietly($(".bar.ph [data-do=gear-open]")); gearChosen = false; } };      /* closed without choosing: focus back on the gear */
+/* watched again whenever a screen is drawn (what it watched may be gone), and when the window changes size */
+const brightSoon = () => { clearTimeout(brightTimer); brightTimer = setTimeout(brightWatch, 30); };
+{ const v = $("#view"); if (v && typeof MutationObserver === "function") new MutationObserver(brightSoon).observe(v, { childList: true, subtree: true }); }
+addEventListener("resize", brightSoon);
+
+/* ---------- More (three lines, top right): the screens that aren't in the toolbar ---------- */
+const MORE_ROWS = [["eventday", "Event day", "The checklist for each coming event"], ["videos", "Videos", "Each client’s folder in Drive"], ["partners", "Partners", "Not built yet"], ["settings", "Settings", "Logins, signature, version"]];
+let moreChosen = false;
+function openMore() {
+  moreChosen = false;
+  show("more", "<h2 id=\"dlg-title\" class=\"sr\">More</h2><div class=\"morelist\">" + MORE_ROWS.map(r => "<button type=\"button\" class=\"morerow\" data-do=\"more-go\" data-tab=\"" + r[0] + "\" data-fid=\"more-" + r[0] + "\"" + (S.tab === r[0] ? " aria-current=\"page\"" : "") + ">" +
+    "<svg aria-hidden=\"true\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\">" + ICON[r[0]] + "</svg><span>" + r[1] + "<small>" + r[2] + "</small></span></button>").join("") + "</div>", "moresheet");
+}
+SHEETS.more = { closed() { if (!moreChosen) focusQuietly($(".bar.ph [data-do=more-open]")); moreChosen = false; } };      /* closed without choosing: focus back on More */
 
 /* ---------- finding a client (phone) ----------
    A full screen of its own, above everything: the field with the keyboard up, Cancel, and every client. Before typing,
@@ -141,7 +163,7 @@ const barHeight = () => { const b = $(".bar.ph"); return b ? b.getBoundingClient
 /** How far to pull: until the ring is in the middle of the screen (about 380 px on a 390 × 844 phone). */
 const pullNeed = () => Math.round(innerHeight / 2 - barHeight() + 34);
 const pullCanStart = () => phone() && !!S.data && PULL.state === "idle" && !busy && scrollY <= 0 && !dlg.open && !findOpen() &&
-  !(typeof fc !== "undefined" && fc) && !(typeof cube !== "undefined" && cube) && !$("#holdm") && !document.documentElement.classList.contains("held");      /* not with a sheet, the card, search or the day chooser open, while a month turns, or while a read runs */
+  !(typeof fc !== "undefined" && fc) && !(typeof cube !== "undefined" && cube) && !$("#holdm") && !document.documentElement.classList.contains("held");      /* not with a sheet (More's too), the card, search or the day chooser open, while a month turns, or while a read runs */
 function ptrPlace(p, anim) {
   const root = document.documentElement, ptr = $("#ptr"), ring = $(".pring", ptr), hint = $(".phint", ptr), gap = $(".pgap", ptr);
   clearTimeout(PULL.timer);
@@ -199,8 +221,8 @@ document.addEventListener("touchcancel", () => { if (!PULL.down) return; PULL.do
 /* ---------- taps ---------- */
 Object.assign(TAPS, {
   "section": el => goSection(el.dataset.sec),
-  "gear-open": () => openGear(),
-  "gear-go": el => { gearChosen = true; hide(); const tab = el.dataset.tab, screen = SCREENS[tab]; if (screen && screen.reset) screen.reset(); S.backTo = null; go(tab); const h = $("#view h1"); if (h && keyed) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); } },      /* a keyboard starts at the new screen's title */
+  "more-open": () => openMore(),
+  "more-go": el => { moreChosen = true; hide(); const tab = el.dataset.tab, screen = SCREENS[tab]; if (screen && screen.reset) screen.reset(); S.backTo = null; go(tab); const h = $("#view h1"); if (h && keyed) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); } },      /* a keyboard starts at the new screen's title */
   "find-open": () => openFind(),
   "find-close": () => closeFind(),
   "find-pick": el => findPick(el.dataset.id)
