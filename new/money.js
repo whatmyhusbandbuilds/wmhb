@@ -4,7 +4,7 @@
    tab; a removed row stays there, marked with the day it was removed, and counts for nothing. A client card opens the
    client sheet (client.js), where every change for a client is made. */
 
-{ const t = todayIso(); Object.assign(S, { period: "all", py: +t.slice(0, 4), pm: [+t.slice(0, 4), +t.slice(5, 7) - 1], mopen: { coming: null, done: false }, xopen: false, xask: 0 }); }
+{ const t = todayIso(); Object.assign(S, { period: "all", py: +t.slice(0, 4), pm: [+t.slice(0, 4), +t.slice(5, 7) - 1], mopen: { coming: null, done: false, bonds: false }, xopen: false, xask: 0, mtip: "" }); }      /* mtip: the totals' sentence shown (version 29) */
 /* The expense types come from the tracker's Settings tab. These are only used if it sends none. */
 const EXPENSE_TYPES = ["Equipment", "Running costs", "Marketing", "Software", "Contractor"];
 const expenseTypes = () => { const fromTracker = (S.data.lists || {})["Expense type"]; return fromTracker && fromTracker.length ? fromTracker : EXPENSE_TYPES; };
@@ -34,21 +34,26 @@ function totalsNote(all) {
   return off.length ? "<p class=\"note\" role=\"status\">The app’s totals don’t match the tracker’s Money tab. Tell Aadil. " + esc(off.map(x => x[0] + ": the app says " + money(x[1]) + ", the tracker says " + money(num(x[2]))).join(". ")) + ".</p>" : "";
 }
 
-/* ---------- the screen ---------- */
+/* ---------- the screen ----------
+   Version 29 (Aadil's layout, "for convenience and ease of use"): the doing first. On a phone, top to bottom: To chase, the two
+   quick buttons, the period switch (All time, Year, Month) just above the totals it changes, the totals, Clients, Expenses,
+   Bonds. On a laptop the same parts in its two columns: To chase and the quick buttons at the top of the left column, above
+   Clients; the period switch stays beside the title, above the totals. */
 const periodBox = "<div class=\"segbox\" id=\"m-period\"></div>";
 SCREENS.money = {
   head: "h8",
   side: () => periodBox,
   html() {
     if (S.mopen.coming == null) S.mopen.coming = !phone();          /* on a laptop there is room, so Coming up starts open */
-    return (phone() ? periodBox : "") + "<div id=\"m-note\" data-screen=\"money\"></div><div id=\"m-top\"></div>" +
-      "<div class=\"mcols\"><div class=\"mleft\"><h3 class=\"mh\">Clients</h3><div class=\"msecs\" id=\"m-clients\"></div></div>" +
+    const doing = "<div id=\"m-chase\" class=\"mq-chase\"></div><div id=\"m-quick\" class=\"mq-quick\"></div>";
+    return "<div id=\"m-note\" data-screen=\"money\"></div>" + (phone() ? doing + periodBox : "") + "<div id=\"m-top\"></div>" +
+      "<div class=\"mcols\"><div class=\"mleft\">" + (phone() ? "" : doing) + "<h3 class=\"mh\">Clients</h3><div class=\"msecs\" id=\"m-clients\"></div></div>" +
       "<div class=\"mright\"><div id=\"m-costs\"></div><div id=\"m-bonds\"></div></div></div>";
   },
   fill(first) {
     const M = moneySums();
     $("#m-note").innerHTML = totalsNote(M.all);
-    drawPeriod(); drawTop(M); drawMoneyClients(M, first); drawCosts(); drawBonds(M);
+    drawChase(); drawQuick(); drawPeriod(); drawTop(M); drawMoneyClients(M, first); drawCosts(); drawBonds(M);
   }
 };
 
@@ -60,43 +65,97 @@ function drawPeriod() {
   $$("[data-period]", box).forEach(b => b.setAttribute("aria-pressed", S.period === b.dataset.period));
   $("#m-pbar").hidden = S.period === "all"; $("#m-pname").textContent = S.period === "all" ? "" : periodName();
 }
-function drawTop(M) {
-  const expectedNote = S.period === "all" ? "Still to be paid by clients who have booked. Bonds are not counted." : "Due from booked clients in " + periodName() + ". Bonds are not counted.";
-  const bank = "<div class=\"bank wm-card\"><div class=\"t\"><div>Should be in the bank</div><div>Income minus expenses, plus bonds you hold. All time. If it matches your bank balance, everything is logged.</div></div><div class=\"v\">" + money(M.all.bank) + "</div></div>";
-  $("#m-top").innerHTML = phone()
-    ? "<div class=\"nums\"><div><div class=\"nl\">Income</div><div class=\"nv\">" + money(M.income) + "</div><div class=\"ns\">received</div></div><div><div class=\"nl\">Expenses</div><div class=\"nv\">" + money(M.spent) + "</div><div class=\"ns\">spent</div></div><div><div class=\"nl\">Profit</div><div class=\"nv\">" + money(M.profit) + "</div><div class=\"ns\">income minus expenses</div></div></div>" +
-      "<div class=\"expd wm-card\"><div class=\"nl\">Expected income</div><div class=\"nv\">" + money(M.expected) + "</div><div class=\"ns\">" + expectedNote + "</div></div>" + bank
-    : "<div class=\"boxes\">" + [["Income", M.income, "Money received"], ["Expenses", M.spent, "Money spent"], ["Profit", M.profit, "Income minus expenses"], ["Expected income", M.expected, expectedNote]].map((x, n) =>
-      "<div class=\"wm-card" + (n === 3 ? " strong" : "") + "\"><div class=\"nl\">" + x[0] + "</div><div class=\"nv\">" + money(x[1]) + "</div><div class=\"ns\">" + x[2] + "</div></div>").join("") + "</div>" + bank;
+
+/* ---------- To chase: who owes you, first (version 29) ----------
+   Exactly the bookings the toolbar's Money count counts (waiting on deposit, or still owing), so the two always match. It is
+   about now, so the period never filters it. Late ones first, then by what is due soonest: the next payment's due date, or for
+   a deposit with no due date its event date. */
+const ROW_CHEV = "<i class=\"mq-chv\" aria-hidden=\"true\"></i>";
+function chaseList() {
+  return (S.data.bookings || []).filter(b => txt(b.client)).map(b => ({ b, f: moneyOf(b) }))
+    .filter(x => !x.f.cancelled && (x.f.stage === "waiting" || x.f.owing > 0))
+    .map(x => Object.assign(x, { late: lateOf(x.b), key: (x.f.next && x.f.next.due) || x.f.date || "9999-12-31" }))
+    .sort((a, b) => (a.late ? 0 : 1) - (b.late ? 0 : 1) || (a.key < b.key ? -1 : a.key > b.key ? 1 : a.b.row - b.b.row));
+}
+const dayWords = n => n === 0 ? "today" : n > 0 ? "in " + n + " day" + (n === 1 ? "" : "s") : Math.abs(n) + " day" + (n === -1 ? "" : "s") + " ago";
+/** What is next for someone to chase: the words, whether they need attention now (the red tag), and the amount of that payment. */
+function chaseWhat(x) {
+  const f = x.f, n = f.next, what = n ? n.what : "Deposit", days = f.date ? Math.round((ms(f.date) - ms(todayIso())) / DAY) : null;
+  if (x.late) return { red: true, words: x.late.what + " " + x.late.days + " day" + (x.late.days === 1 ? "" : "s") + " late", amount: n ? n.amount : null };      /* the app's late rule and wording */
+  if (f.stage === "waiting" && days != null && days <= 14) return { red: true, words: what + ", event " + dayWords(days), amount: n ? n.amount : null };      /* a deposit still not in, the event close */
+  return { red: false, words: what + (n && n.due ? ", due " + fmt(n.due) : f.date ? ", event " + fmt(f.date) : ", no date yet"), amount: n ? n.amount : null };
+}
+function chaseRow(x) {
+  const w = chaseWhat(x), bond = x.f.bond === "due" ? " · bond not in yet" : "", amt = w.amount != null ? money(w.amount) : "";
+  return "<button class=\"mq-row wm-card\" type=\"button\" data-do=\"chase\" data-row=\"" + x.b.row + "\" data-fid=\"ch-" + x.b.row + "\" aria-haspopup=\"dialog\" aria-label=\"" +
+    esc(x.b.client + ". " + w.words + bond + (amt ? ". " + amt : "") + ". Log the payment") + "\"><span class=\"mq-t\"><b>" + esc(x.b.client) + "</b>" +
+    "<span class=\"mq-w\">" + (w.red ? "<span class=\"mq-red\">" + esc(w.words) + "</span>" + esc(bond) : esc(w.words + bond)) + "</span></span>" + (amt ? "<span class=\"mq-amt\">" + amt + "</span>" : "") + ROW_CHEV + "</button>";
+}
+function drawChase() {
+  const box = $("#m-chase"); if (!box) return;
+  const list = chaseList();
+  box.innerHTML = "<div class=\"mq-head\"><h3>To chase</h3>" + (list.length ? "<span class=\"mq-cnt\" aria-label=\"" + list.length + " to chase\">" + list.length + "</span><span class=\"mq-hint\">Tap one to log the payment</span>" : "") + "</div>" +
+    (list.length ? "<div class=\"mq-rows\">" + list.map(chaseRow).join("") + "</div>" : "<p class=\"mq-none\">Nobody owes you anything right now.</p>");
+}
+const PLUS_ICON = "<svg class=\"mq-plus\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 5v14M5 12h14\"/></svg>";
+function drawQuick() {
+  const box = $("#m-quick"); if (!box) return;
+  box.innerHTML = "<button class=\"cardbtn wm-card\" type=\"button\" data-do=\"pay-pick\" data-fid=\"pay-pick\" aria-haspopup=\"dialog\">" + PLUS_ICON + "Log a payment</button>" +
+    "<button class=\"cardbtn wm-card\" type=\"button\" data-do=\"cost-new\" data-fid=\"cost-new-q\" aria-haspopup=\"dialog\">" + PLUS_ICON + "Add an expense</button>";
+}
+/** Log a payment: who to log it for. Those who still owe first (in To chase's order), then the other clients who are not done or cancelled. */
+function openPayPick() {
+  const owe = chaseList(), rows = owe.map(x => [x, chaseWhat(x).words, chaseWhat(x).amount]);
+  const rest = (S.data.bookings || []).filter(b => txt(b.client)).map(b => ({ b, f: moneyOf(b) }))
+    .filter(x => !x.f.cancelled && x.f.stage !== "done" && !owe.some(o => o.b.row === x.b.row)).sort(byDate).map(x => [x, x.f.total > 0 ? "Paid in full" : "No total yet", null]);
+  const row = r => "<button class=\"mq-row wm-card\" type=\"button\" data-do=\"pay-for\" data-row=\"" + r[0].b.row + "\" data-fid=\"pf-" + r[0].b.row + "\"><span class=\"mq-t\"><b>" + esc(r[0].b.client) + "</b><span class=\"mq-w\">" +
+    esc(r[1]) + "</span></span>" + (r[2] != null ? "<span class=\"mq-amt\">" + money(r[2]) + "</span>" : "") + ROW_CHEV + "</button>";
+  show("paypick", "<h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">Which client?</h2><p class=\"sub\">Log a payment for:</p>" +
+    (rows.length ? "<h3 class=\"sh\">Still to pay</h3><div class=\"mq-rows\">" + rows.map(row).join("") + "</div>" : "") +
+    (rest.length ? "<h3 class=\"sh\">Other clients</h3><div class=\"mq-rows\">" + rest.map(row).join("") + "</div>" : "") +
+    (rows.length || rest.length ? "" : "<p class=\"none\">No clients to log a payment for.</p>") +
+    "<button class=\"btn line cancel\" type=\"button\" data-do=\"close\">Cancel</button>");
+  dlg.setAttribute("aria-label", "Which client?");
 }
 
-/* ---------- clients: coming up, and completed ---------- */
-/* Where a client is up to, in its status colour (version 20). A past event that isn't paid in full keeps its money status. */
-function statusPill(f) {
-  if (f.stage === "done") return "<span class=\"pill2 over\">Done</span>";
-  if (f.stage === "waiting") return "<span class=\"pill2 waiting\">Waiting on deposit</span>";
-  if (f.stage === "deposit") return "<span class=\"pill2 deposit\">Deposit received (" + money(f.owing) + " to pay)</span>";
-  return "<span class=\"pill2\">Booked (paid)</span>";
+/* ---------- the totals: Income, Expenses and Profit as one row; two small tiles, each with an i for its sentence ---------- */
+function drawTop(M) {
+  const expectedNote = S.period === "all" ? "Still to be paid by clients who have booked. Bonds are not counted." : "Due from booked clients in " + periodName() + ". Bonds are not counted.";
+  const bankNote = "Income minus expenses, plus bonds you hold. All time. If it matches your bank balance, everything is logged.";
+  const tile = (id, label, value, note) => "<div class=\"mq-tile wm-card\"><span class=\"mq-l\">" + label + "</span><span class=\"mq-v\">" + money(value) + "</span>" +
+    "<button class=\"mq-i\" type=\"button\" data-do=\"mtip\" data-tip=\"" + id + "\" data-fid=\"mi-" + id + "\" aria-expanded=\"" + (S.mtip === id) + "\" aria-controls=\"m-tip\" aria-label=\"What is " + label + "?\"><span aria-hidden=\"true\">i</span></button></div>";
+  const tips = { expected: expectedNote, bank: bankNote };
+  $("#m-top").innerHTML = "<div class=\"mq-totals\"><div class=\"nums\"><div><div class=\"nl\">Income</div><div class=\"nv\">" + money(M.income) + "</div><div class=\"ns\">received</div></div><div><div class=\"nl\">Expenses</div><div class=\"nv\">" + money(M.spent) + "</div><div class=\"ns\">spent</div></div><div><div class=\"nl\">Profit</div><div class=\"nv\">" + money(M.profit) + "</div><div class=\"ns\">income minus expenses</div></div></div>" +
+    "<div class=\"mq-two\">" + tile("expected", "Still to come in", M.expected, expectedNote) + tile("bank", "Should be in the bank", M.all.bank, bankNote) + "</div></div>" +
+    "<p class=\"mq-tip\" id=\"m-tip\" role=\"status\"" + (S.mtip ? "" : " hidden") + ">" + (S.mtip ? esc(tips[S.mtip]) : "") + "</p>";
 }
-const nextLine = f => f.next ? "Next: " + f.next.what + (f.next.amount != null ? " " + money(f.next.amount) : "") + (f.next.due ? " due " + fmt(f.next.due) : "") : "";
-const bondLine = f => f.bond === "none" ? "No bond" : f.bond === "back" ? "Bond: given back" : f.bond === "held" ? "Bond: holding " + money(f.bondHeld) : "Bond: not paid yet";
+
+/* ---------- clients: coming up, and completed, as two-line rows (version 29) ---------- */
+/* Where a client is up to, short, in its status colour: waiting red, what is left to pay amber, paid green. */
+function shortPill(f) {
+  if (f.stage === "waiting") return "<span class=\"pill2 waiting\">Waiting on deposit</span>";
+  if (f.owing > 0) return "<span class=\"pill2 deposit\">" + money(f.owing) + " to pay</span>";
+  return f.total > 0 ? "<span class=\"pill2\">Paid</span>" : "<span class=\"pill2 over\">No total yet</span>";
+}
 const paidLine = f => money(f.received) + " of " + money(f.total) + " paid";
-function clientCard(x, grow) {
-  const b = x.b, f = x.f, part = f.total > 0 ? Math.max(0, Math.min(100, Math.round(f.received / f.total * 100))) : 0, next = nextLine(f);
-  return "<button class=\"ccard wm-card\" type=\"button\" data-do=\"client\" data-row=\"" + b.row + "\" data-fid=\"cc-" + b.row + "\" aria-haspopup=\"dialog\">" +
-    "<span class=\"top\"><span><span class=\"n\">" + esc(b.client) + "</span><span class=\"s\">" + esc([txt(b.type), dayOf(f.date)].filter(Boolean).join(", ")) + "</span></span><span class=\"inv\">" + esc(b.invoice) + "</span></span>" +
-    "<span class=\"track\" role=\"img\" aria-label=\"" + paidLine(f) + "\"><span class=\"bar" + (grow ? " wm-bar" : "") + "\" style=\"width:" + part + "%\"></span></span>" +
-    "<span class=\"line\"><span>" + paidLine(f) + "</span>" + statusPill(f) + "</span>" +
-    "<span class=\"ft\">" + (next ? "<span>" + esc(next) + "</span>" : "") + "<span class=\"bd\">" + bondLine(f) + "</span></span></button>";
+function clientRow(x, grow) {
+  const b = x.b, f = x.f, part = f.total > 0 ? Math.max(0, Math.min(100, Math.round(f.received / f.total * 100))) : 0, pill = shortPill(f);
+  const said = b.client + ", " + (f.date ? fmt(f.date) : "no date yet") + ". " + paidLine(f) + ". " + pill.replace(/<[^>]+>/g, "");
+  return "<button class=\"mq-crow wm-card\" type=\"button\" data-do=\"client\" data-row=\"" + b.row + "\" data-fid=\"cc-" + b.row + "\" aria-haspopup=\"dialog\" aria-label=\"" + esc(said) + "\">" +
+    "<span class=\"mq-a\"><b>" + esc(b.client) + "</b><span class=\"mq-d\">" + (f.date ? fmt(f.date) : "No date yet") + "</span></span>" +
+    "<span class=\"mq-p\"><span class=\"mq-m\">" + money(f.received) + " of " + money(f.total) + "</span>" + pill + "</span>" +
+    "<span class=\"mq-track\" aria-hidden=\"true\"><span class=\"mq-bar" + (grow ? " wm-bar" : "") + "\" style=\"width:" + part + "%\"></span></span></button>";
 }
 const byDate = (a, b) => (a.f.date || "9") < (b.f.date || "9") ? -1 : (a.f.date || "9") > (b.f.date || "9") ? 1 : a.b.row - b.b.row;
+/** An opening section (Coming up, Completed, Bonds): its heading button with a line under it, and what opens. */
+const msecHtml = (id, title, line, inner) => "<div class=\"msec\"><button class=\"acch\" type=\"button\" data-do=\"msec\" data-sec=\"" + id + "\" data-fid=\"ms-" + id + "\" aria-expanded=\"" + !!S.mopen[id] + "\"><span class=\"t\"><span>" + title + "</span><span>" + line + "</span></span>" + PLUS + "</button>" +
+  "<div class=\"coll" + (S.mopen[id] ? " open" : "") + "\" id=\"ms-" + id + "\"><div>" + inner + "</div></div></div>";
 function drawMoneyClients(M, grow) {
   const shown = M.books.filter(x => S.period === "all" || inPeriod(x.f.date)).sort(byDate);
   const sec = (id, title, list) => {
-    const open = !!S.mopen[id], owe = list.filter(x => x.f.owing > 0).length;
+    const owe = list.filter(x => x.f.owing > 0).length;
     const line = list.length + " client" + (list.length === 1 ? "" : "s") + (list.length ? ", " + (owe ? owe + " still to pay" : "all paid") : "");
-    return "<div class=\"msec\"><button class=\"acch\" type=\"button\" data-do=\"msec\" data-sec=\"" + id + "\" data-fid=\"ms-" + id + "\" aria-expanded=\"" + open + "\"><span class=\"t\"><span>" + title + "</span><span>" + line + "</span></span>" + PLUS + "</button>" +
-      "<div class=\"coll" + (open ? " open" : "") + "\" id=\"ms-" + id + "\"><div><div class=\"mcards\">" + list.map(x => clientCard(x, grow && open)).join("") + "</div></div></div></div>";
+    return msecHtml(id, title, line, "<div class=\"mcards\">" + (list.length ? "<div class=\"mq-crows\">" + list.map(x => clientRow(x, grow && S.mopen[id])).join("") + "</div>" : "") + "</div>");
   };
   $("#m-clients").innerHTML = sec("coming", "Coming up", shown.filter(x => !x.f.past)) + sec("done", "Completed", shown.filter(x => x.f.past));      /* by the event date: a past one not paid in full shows what is still to pay */
 }
@@ -106,7 +165,8 @@ function drawCosts() {
   const listed_ = (S.data.expenses || []).filter(x => inPeriod(x.date)), costs = kept(listed_), n = listed_.length;
   const listed = expenseTypes(), types = listed.concat(costs.map(x => txt(x.type)).filter((t, i, a) => t && !listed.includes(t) && a.indexOf(t) === i));
   const newest = listed_.slice().sort((a, b) => (a.date || "") < (b.date || "") ? 1 : (a.date || "") > (b.date || "") ? -1 : b.row - a.row);
-  $("#m-costs").innerHTML = "<div class=\"xhead\"><h3>Expenses</h3><button class=\"cardbtn wm-card\" type=\"button\" data-do=\"cost-new\" data-fid=\"cost-new\" aria-haspopup=\"dialog\">Add an expense</button></div><div class=\"xrows\">" +
+  /* Add an expense is one of the two quick buttons at the top (version 29), on the phone and the laptop, so the heading has none */
+  $("#m-costs").innerHTML = "<div class=\"xhead\"><h3>Expenses</h3></div><div class=\"xrows\">" +
     types.map(t => { const of = costs.filter(x => txt(x.type) === t); return "<div class=\"xrow\"><span class=\"n\">" + esc(t) + "</span><span class=\"c\">" + of.length + " item" + (of.length === 1 ? "" : "s") + "</span><span class=\"v\">" + money(sum(of)) + "</span></div>"; }).join("") +
     (n ? "<button class=\"linkbtn xall\" type=\"button\" data-do=\"cost-all\" data-fid=\"cost-all\" aria-expanded=\"" + S.xopen + "\">" + (S.xopen ? "Hide the list" : "Show all " + n) + "</button>" +
       "<div class=\"coll" + (S.xopen ? " open" : "") + "\" id=\"x-all\"><div><div>" + newest.map(costRow).join("") + "</div></div></div>" : "") + "</div>";
@@ -121,16 +181,24 @@ function costRow(x) {
     (x.removed ? "" : x.row > 0 ? "<button class=\"linkbtn hx\" type=\"button\" data-do=\"x-remove\" data-row=\"" + x.row + "\" data-fid=\"xx-" + x.row + "\" aria-label=\"Remove " + esc(words) + "\">Remove</button>" : "") + "</div>";
 }
 
-/* ---------- bonds, held apart ---------- */
+/* ---------- bonds, held apart: one line that opens (version 29) ---------- */
 function bondState(f) {
   if (f.bond === "back") return ["back", "Given back"];
   if (f.bond === "held") return ["held", "Holding " + money(f.bondHeld) + (f.date ? ". Give back after " + fmt(f.date) : "")];
   return ["due", "Not paid yet" + (f.balanceDue ? ". Due " + fmt(f.balanceDue) : "")];
 }
+/** The bonds' summary, leaving out any part that is nothing: "Holding $X · 1 to give back · 1 late · 5 not in yet". Late (not in,
+    past its due date) and not in yet (not in, not due yet) are counted apart, so the parts add up. */
+function bondSummary(M, list) {
+  const today = todayIso(), giveBack = list.filter(x => x.f.bond === "held" && x.f.date && x.f.date < today).length;
+  const notIn = list.filter(x => x.f.bond === "due"), late = notIn.filter(x => x.f.balanceDue && x.f.balanceDue < today).length, waiting = notIn.length - late;
+  const parts = [M.all.held > 0 ? esc("Holding " + money(M.all.held)) : "", giveBack ? giveBack + " to give back" : "", late ? "<span class=\"mq-red\">" + late + " late</span>" : "", waiting ? waiting + " not in yet" : ""].filter(Boolean);
+  return parts.length ? parts.join(" · ") : "None held, none to come";
+}
 function drawBonds(M) {
   const list = M.books.filter(x => x.f.bond !== "none").sort(byDate);
-  $("#m-bonds").innerHTML = "<div class=\"bhead\"><h3>Bonds, held apart</h3><p>Not your money, so never counted as income. Holding " + money(M.all.held) + " now.</p></div><div class=\"brows\">" +
-    list.map(x => { const st = bondState(x.f); return "<button class=\"brow\" type=\"button\" data-do=\"client\" data-row=\"" + x.b.row + "\" data-fid=\"br-" + x.b.row + "\" aria-haspopup=\"dialog\"><i class=\"" + st[0] + "\" aria-hidden=\"true\"></i><span class=\"t\"><span>" + esc(x.b.client) + "</span><span class=\"" + st[0] + "\">" + esc(st[1]) + "</span></span><span class=\"inv\">" + esc(x.b.invoice) + "</span></button>"; }).join("") + "</div>";
+  $("#m-bonds").innerHTML = "<div class=\"mq-bonds\">" + msecHtml("bonds", "Bonds", bondSummary(M, list), "<p class=\"mq-bnote\">Not your money, so never counted as income. Holding " + money(M.all.held) + " now.</p><div class=\"brows\">" +
+    list.map(x => { const st = bondState(x.f); return "<button class=\"brow\" type=\"button\" data-do=\"client\" data-row=\"" + x.b.row + "\" data-fid=\"br-" + x.b.row + "\" aria-haspopup=\"dialog\"><i class=\"" + st[0] + "\" aria-hidden=\"true\"></i><span class=\"t\"><span>" + esc(x.b.client) + "</span><span class=\"" + st[0] + "\">" + esc(st[1]) + "</span></span><span class=\"inv\">" + esc(x.b.invoice) + "</span></button>"; }).join("") + "</div>") + "</div>";
 }
 
 /** Marks rows of Payments or Expenses removed (Remove in the list of expenses, once it is confirmed). done = the message once it is saved. */
@@ -187,7 +255,15 @@ Object.assign(TAPS, {
   "msec": el => {
     const id = el.dataset.sec, open = S.mopen[id] = !S.mopen[id], box = $("#ms-" + id);
     el.setAttribute("aria-expanded", open); box.classList.toggle("open", open);
-    if (open) $$(".bar", box).forEach(bar => { bar.classList.remove("wm-bar"); void bar.offsetWidth; bar.classList.add("wm-bar"); });   /* the paid bars grow as the section opens */
+    if (open) $$(".mq-bar", box).forEach(bar => { bar.classList.remove("wm-bar"); void bar.offsetWidth; bar.classList.add("wm-bar"); });   /* the paid bars grow as the section opens */
+  },
+  /* version 29: a To chase row logs that payment; the quick buttons; the totals' i */
+  "chase": el => { const x = chaseList().find(c => c.b.row === +el.dataset.row); if (x) openPayment(x.b.row, chaseWhat(x).amount); },
+  "pay-pick": () => openPayPick(),
+  "pay-for": el => { const row = +el.dataset.row, x = chaseList().find(c => c.b.row === row); openPayment(row, x ? chaseWhat(x).amount : null); },
+  "mtip": el => {
+    S.mtip = S.mtip === el.dataset.tip ? "" : el.dataset.tip;
+    keepFocus(() => drawTop(moneySums()));
   },
   "cost-all": el => { S.xopen = !S.xopen; el.setAttribute("aria-expanded", S.xopen); el.textContent = S.xopen ? "Hide the list" : "Show all " + $$("#x-all .xitem").length; $("#x-all").classList.toggle("open", S.xopen); },
   "cost-new": () => openCost(),

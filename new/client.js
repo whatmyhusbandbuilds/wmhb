@@ -24,13 +24,27 @@ const dayMon = iso => iso ? dParts(iso).d + " " + dParts(iso).mo : "";
  * source = {source, handle} picked (null: not touched). remove = History rows to remove ("Payments12"). status = an enquiry's
  * new status. eventDate = the date asked for when an enquiry becomes a booking. refundSent = the tick (null: not touched).
  */
-const freshHeld = id => ({ id, pay: "", bond: null, source: null, remove: [], status: "", eventDate: undefined, refundSent: null, saving: false });
+const freshHeld = id => ({ id, pay: "", prefill: "", bond: null, source: null, remove: [], status: "", eventDate: undefined, refundSent: null, saving: false });
 /** What is held, as it counts now: nothing while it is being saved (the screen already shows it). */
 const holding = () => held && held.id === sheetFor && !held.saving ? held : freshHeld(sheetFor);
 
 /* ---------- the sheets ---------- */
 const openClient = row => openSheet("b" + row);
 const openMoney = row => openSheet("b" + row, false, "", "money");
+/**
+ * The Money sheet straight at logging a payment (version 29: a To chase row, or Log a payment): the amount box filled in with
+ * that payment's amount and in view (focused when there is no amount to fill in). The filled-in amount alone isn't a change,
+ * so closing the sheet doesn't ask.
+ */
+function openPayment(row, amount) {
+  openMoney(row);
+  if (!held || held.id !== "b" + row) return;
+  if (amount > 0) { held.pay = held.prefill = String(Math.round(amount * 100) / 100); openSheet("b" + row, true); }
+  const box = $("#other", dlg); if (!box) return;
+  const fld = box.closest(".fld") || box, top = fld.getBoundingClientRect().top - dlg.getBoundingClientRect().top + dlg.scrollTop - 16;
+  if (top > dlg.clientHeight * .5) dlg.scrollTop = Math.max(0, top);
+  if (!(amount > 0)) focusQuietly(box);          /* filled in: Confirm is all it needs, so no keyboard over it; empty: ready to type */
+}
 /**
  * Opens a client's sheet. keep = it is only being drawn again (or came back from a smaller sheet): what it holds stays.
  * said = what was saved. part = "money" for the Money sheet; otherwise the client sheet (version 22).
@@ -52,7 +66,11 @@ function openSheet(id, keep, said, part) {
 }
 SHEETS.client = {
   sync() { if (!whoOf(sheetFor)) { hide(); return; } keepFocus(() => openSheet(sheetFor, true)); },
-  dirty: () => !!held && held.id === sheetFor && !held.saving && changesOf(whoOf(sheetFor)).any,
+  dirty: () => {
+    if (!held || held.id !== sheetFor || held.saving) return false;
+    const typed = held.pay; if (held.prefill && held.pay === held.prefill) held.pay = "";       /* only the amount it opened with: not a change */
+    const any = changesOf(whoOf(sheetFor)).any; held.pay = typed; return any;
+  },
   reopen() { if (whoOf(sheetFor)) openSheet(sheetFor, true); }
 };
 

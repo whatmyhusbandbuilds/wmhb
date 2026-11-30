@@ -115,9 +115,13 @@ h1,h2,h3,p{margin:0}
 }
 .mbtn{width:44px;height:44px;margin-left:-10px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent}
 .mbtn svg,.xbtn svg{fill:none;stroke:var(--text);stroke-width:2.2;stroke-linecap:round}
-.logo{color:var(--yellow);line-height:1}
-.logo div{font-weight:900;font-size:28px;letter-spacing:-.1em;line-height:.9}
-.logo svg{display:block;margin:5px 0 0 6px;fill:var(--yellow)}
+.logo{color:var(--yellow);line-height:1;font-size:28px}
+/* the measuring tape runs the full width of the word's ink, w to b (version 29): sized in em from the word, so it holds if the
+   logo's size changes. The ink starts .005em right of the word's box and ends 2.705em from it (the -0.1em letter spacing makes
+   the box narrower than the ink on the right), so the word moves .005em right and the logo's box is exactly the ink: centring
+   the logo centres the ink. The width is rounded to whole pixels, so both end ticks land whole. */
+.logo div{font-weight:900;font-size:1em;letter-spacing:-.1em;line-height:.9;margin-left:.005em}
+.logo svg{display:block;width:2.705em;width:round(2.705em,1px);height:auto;aspect-ratio:500/57;margin:5px 0 0;fill:var(--yellow)}
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border:0;border-radius:4px;background:var(--text);color:var(--ink);font:800 15px var(--font);white-space:nowrap}
 .btn.big{width:100%;min-height:52px;font-size:17px;white-space:normal}
 .btn.line{width:100%;min-height:48px;border:1.5px solid var(--text);background:transparent;color:var(--text);font-size:16px}
@@ -1467,12 +1471,9 @@ dialog.findd::backdrop{background:#0E0E0F}
    Version 28 (Aadil, 30 Nov 2026): the calendar in frosted glass (his pick B), phone and laptop; a day's add card; the
    softer "check the times" note; "Time not set yet" on a white pill. Only the calendar changes: Money and Event day follow.
    ====================================================================== */
-/* a soft glow behind the glass, so it has something to show: gold upper left, green lower right */
-.cal{background:radial-gradient(62% 30% at 26% 36%,rgba(241,194,45,.30),transparent 72%),radial-gradient(56% 28% at 84% 60%,rgba(86,174,125,.22),transparent 72%)}
-/* the panel: see-through glass with 26 px corners, a faint sheen over a dark tint, a bright top rim, a faint outline and a soft
-   shadow. No ridges. */
-.caltile{border-radius:26px;padding:14px 12px;background:linear-gradient(180deg,rgba(255,255,255,.13),rgba(255,255,255,.04)),rgba(30,31,35,.40);
-  -webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);
+/* the panel (version 29, Aadil's pick 2, even charcoal): one flat #25262A top to bottom, with 26 px corners, a bright top rim,
+   a faint outline and a soft shadow. No glow behind it (he saw the gold coming through), so no sheen, tint or blur either. */
+.caltile{border-radius:26px;padding:14px 12px;background:#25262A;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.42),inset 0 0 0 1px rgba(255,255,255,.1),0 18px 40px rgba(0,0,0,.55);text-shadow:none}
 .caltile .grid:not(.yv){gap:6px}
 /* the days: 14 px corners, white at 9% with a faint top rim; other months' days black at 16%; today a 2 px white ring */
@@ -1515,15 +1516,14 @@ dialog.findd::backdrop{background:#0E0E0F}
   .caltile .mbar .mfilt.on,.caltile .mbar .mfilt.on:active{background:#fff;box-shadow:inset 0 1px 0 #fff,0 1px 3px rgba(0,0,0,.45);color:#1C1B15;text-shadow:none}
   .caltile .mbar .mfilt::before{display:block;content:"";position:absolute;left:0;right:0;top:-2px;bottom:-2px;height:auto}
 }
-/* the clash banner above the calendar: the same glass, 18 px corners. "Check the times" (version 28): its mark is an outline */
-.clash.wm-card{border-radius:18px;background:linear-gradient(180deg,rgba(255,255,255,.13),rgba(255,255,255,.04)),rgba(30,31,35,.42) !important;
-  -webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);
+/* the clash banner above the calendar, and the softer "check the times" one: the same flat #25262A (version 29), 18 px corners
+   and the rim. "Check the times" (version 28): its mark is an outline */
+.clash.wm-card{border-radius:18px;background:#25262A !important;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.4),inset 0 0 0 1px rgba(255,255,255,.1),0 12px 28px rgba(0,0,0,.45);text-shadow:none}
 .clash .cardbtn{border-radius:14px}
 .clash.check .bang{background:transparent;color:var(--text);box-shadow:inset 0 0 0 2px var(--text)}
 /* the same softer note on a sheet or the add form: a lighter outline */
 .warn.soft{border-color:rgba(250,250,247,.45);background:rgba(255,255,255,.05)}
-@media (prefers-reduced-transparency:reduce){.caltile,.clash.wm-card{background:#25262A !important;-webkit-backdrop-filter:none;backdrop-filter:none}}
 
 /* a day with someone on it takes another: on a laptop a small + in its corner, on hover and on keyboard focus */
 .lcadd{position:absolute;z-index:7;right:6px;bottom:6px;display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:50%;background:#fff;color:#1C1B15;box-shadow:0 1px 3px rgba(0,0,0,.5);opacity:0;transition:opacity 140ms ease}
@@ -1537,3 +1537,66 @@ dialog.findd::backdrop{background:#0E0E0F}
 
 /* a booking's card with no start time: "Time not set yet" in red on a white pill, like Late beside the shield */
 .fnotime{display:inline-block;padding:3px 9px;border-radius:999px;background:#fff;color:#A3251A;font-size:14px;font-weight:800;line-height:1.3;letter-spacing:-.01em;text-shadow:none}
+
+/* ======================================================================
+   Version 29 (Aadil, 1 Dec 2026): Money puts the doing first (his layout, all five changes), the same parts on a laptop;
+   the calendar's flat charcoal is in the version 28 block above; the logo's tape is with .logo at the top
+   ====================================================================== */
+/* To chase: who owes you, first; and Log a payment's "Which client?" uses the same rows */
+.mq-chase{margin:8px 20px 0}
+.mq-head{display:flex;align-items:center;gap:8px;margin:0 2px 8px}
+.mq-head h3{margin:0;font-size:17px;font-weight:800;color:var(--text)}
+.mq-cnt{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#F1C22D;color:#1C1B15;font-size:13px;font-weight:800;text-shadow:none}
+.mq-hint{margin-left:auto;font-size:12.5px;font-weight:600;color:#BEC2C7;text-align:right}
+.mq-none{margin:0 2px;font-size:14px;font-weight:600;color:var(--mute)}
+.mq-rows,.mq-crows{border-radius:14px;overflow:hidden;box-shadow:0 1px 0 rgba(0,0,0,.9),0 12px 24px rgba(0,0,0,.6)}
+.mq-row{display:flex;align-items:center;gap:10px;width:100%;min-height:58px;margin:0;padding:9px 12px;border-radius:0;box-shadow:none;color:var(--text);font-family:var(--font);text-align:left}
+.mq-t{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.mq-t b{max-width:100%;font-size:15.5px;font-weight:800;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mq-w{font-size:12.5px;font-weight:600;line-height:1.35;color:#DADCDF}
+.mq-red{display:inline-block;padding:1px 7px;border-radius:8px;background:#A3251A;color:#fff;font-weight:800;text-shadow:none}
+.mq-amt{flex:none;font-size:18px;font-weight:900;letter-spacing:-.02em}
+.mq-chv{flex:none;width:9px;height:9px;margin:0 3px 0 0;border-right:2.5px solid #C9CCD1;border-top:2.5px solid #C9CCD1;transform:rotate(45deg)}
+dialog .mq-rows{margin-top:8px}
+/* the two quick buttons */
+.mq-quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 20px 0}
+.mq-quick .cardbtn{width:100%;height:48px;justify-content:center;gap:7px;padding:0 8px;font-size:15px;white-space:nowrap}
+.mq-plus{flex:none;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
+.mq-quick+.segbox{padding-top:16px}
+@media (max-width:360px){.mq-quick .cardbtn{gap:5px;padding:0 6px;font-size:13.5px}.mq-quick .mq-plus{width:14px;height:14px}}      /* both fit at 320 */
+/* the totals: the row of three, then two small tiles, each with an i (a 44 px place to tap) for its sentence */
+.mq-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 20px 0}
+.mq-tile{position:relative;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;min-width:0;padding:10px 12px;border-radius:14px}
+.mq-l{padding-right:20px;font-size:12px;font-weight:700;line-height:1.25;letter-spacing:-.01em;color:#DADCDF}
+.mq-v{font-size:24px;font-weight:900;letter-spacing:-.03em;line-height:1.15}
+.mq-i{position:absolute;top:0;right:0;display:flex;align-items:flex-start;justify-content:flex-end;width:44px;height:44px;margin:0;padding:8px 9px 0 0;border:0;border-radius:0 14px 0 0;background:none;box-shadow:none;color:#C9CCD1}
+.mq-i span{display:flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;border:1.5px solid currentColor;font:800 11px/1 var(--font)}
+.mq-i[aria-expanded=true] span{background:#FAFAF7;border-color:#FAFAF7;color:#1C1B15}
+.wm-root .mq-i:active{transform:none}
+.mq-tip{margin:10px 20px 0;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.07);font-size:13px;font-weight:600;line-height:1.4;color:#DADCDF}
+/* clients: two-line rows joined into one block, the paid bar a 4 px line along each row's bottom */
+.mq-crows{margin:4px 0 6px}
+.mq-crow{display:block;width:100%;margin:0;padding:9px 12px 0;overflow:hidden;border-radius:0;box-shadow:none;color:var(--text);font-family:var(--font);text-align:left}
+.mq-a{display:flex;align-items:baseline;gap:8px}
+.mq-a b{flex:1;min-width:0;font-size:15.5px;font-weight:800;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mq-d{flex:none;font-size:12.5px;font-weight:600;color:#DADCDF}
+.mq-p{display:flex;align-items:center;gap:8px;margin-top:3px}
+.mq-m{flex:1;min-width:0;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mq-p .pill2{flex:none}
+.mq-track{display:block;height:4px;margin:9px -12px 0;background:rgba(0,0,0,.45)}
+.mq-bar{display:block;height:100%;background:linear-gradient(180deg,#56AE7D,#2B7B4F)}
+.mcards{display:block}
+/* bonds: one line that opens to the list */
+.mq-bonds{padding:10px 20px 0}
+.mq-bonds .acch .t .mq-red{display:inline;padding:0 6px;font-size:13px;font-weight:800;color:#fff}      /* not the heading's block line */
+.mq-bnote{margin:0 0 4px;font-size:13px;color:var(--mute);line-height:1.35}
+.mq-bonds .brows{padding:0 0 6px}
+@media (min-width:1000px){
+  .mq-chase{margin:20px 0 0}
+  .mq-quick{margin:12px 0 0}
+  .mq-totals{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;align-items:end;margin-top:20px}
+  .mq-totals .nums{margin:0;border-bottom:0}
+  .mq-totals .nums .nv{font-size:28px}
+  .mq-two{margin:0}
+  .mq-tip{margin:10px 0 0}
+}
