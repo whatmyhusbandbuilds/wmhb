@@ -118,7 +118,7 @@ const filterHead = "<div class=\"f-head\"><h2 id=\"dlg-title\">filter</h2><butto
 function drawFilter() {
   const on = offStatus().length + offType().length > 0, sum = filterSummary();
   /* the phone's Filter button turns into a white "Filter on", and the line under the header says what is showing (version 26) */
-  const fb = $("#mfilt"); if (fb) { fb.classList.toggle("on", on); $("span", fb).textContent = on ? "Filter on" : "Filter"; fb.setAttribute("aria-label", on ? "Filter the calendar, on: " + sum : "Filter the calendar"); }
+  const fb = $("#mfilt"); if (fb) { fb.classList.toggle("on", on); $("span", fb).textContent = on ? "Filter on" : "Filter"; fb.setAttribute("aria-label", on ? "Filter the calendar, on: " + sum : "Filter the calendar"); if ($("#mlabel .mlt")) fitTitle(); }      /* "Filter on" is wider: the month's name fits again */
   const fl = $("#fline"); if (fl) { fl.hidden = !on; $("#fsum").textContent = sum; }
   const panel = $("#panel");
   if (!panel || phone()) return;
@@ -217,11 +217,20 @@ const turnIcon = d => "<svg class=\"mtch\" aria-hidden=\"true\" width=\"18\" hei
 const TURN_L = turnIcon("M15 5l-7 7 7 7"), TURN_R = turnIcon("M9 5l7 7-7 7");
 /** A long month on a narrow phone ("September 2026" at 340 or 375 px) would run under the ‹ › button: the title gets just
     small enough to fit, 30 px otherwise. */
+/**
+ * The month's name fits beside what is right of it: the ‹ › on a laptop, Filter on a phone (version 27, where the arrows
+ * were). It shrinks down to 24 px with its year in full; past that the year takes its short form ("’26") and it shrinks a
+ * little more if it must, so September fits beside "Filter on" on a 320 px phone. Its spoken name keeps the full year.
+ */
 function fitTitle() {
-  const lab = $("#mlabel"), bar = lab && lab.closest(".mbar"), pair = bar && $(".mpair", bar); if (!pair) return;
-  lab.style.fontSize = "";
-  const room = bar.clientWidth - pair.offsetWidth - 10 + 6, w = lab.offsetWidth;
-  if (w > room) lab.style.fontSize = Math.max(20, Math.floor(30 * room / w)) + "px";
+  const lab = $("#mlabel"), bar = lab && lab.closest(".mbar"); if (!bar) return;
+  const side = [$(".mpair", bar), $("#mfilt", bar)].find(e => e && e.offsetWidth > 0); if (!side) return;
+  const yr = $(".mly", lab); lab.style.fontSize = ""; if (yr && yr.dataset.full) yr.textContent = yr.dataset.full;
+  const room = bar.clientWidth - side.offsetWidth - 10 + 6, size = () => Math.floor(30 * room / lab.offsetWidth);
+  if (lab.offsetWidth <= room) return;
+  if (size() >= 24 || !yr) { lab.style.fontSize = Math.max(18, size()) + "px"; return; }
+  yr.dataset.full = yr.dataset.full || yr.textContent; yr.textContent = "’" + yr.dataset.full.slice(-2);
+  if (lab.offsetWidth > room) lab.style.fontSize = Math.max(18, size()) + "px";
 }
 addEventListener("resize", () => { if ($("#mlabel")) fitTitle(); });
 /** big = "December" (or the year in the year view), small = its year beside it, lighter (none in the year view). */
