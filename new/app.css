@@ -181,7 +181,7 @@ h1{margin:16px 0 0;font-size:36px;font-weight:900;letter-spacing:-.05em;line-hei
 .num.waiting{background:var(--yellow);border-color:var(--ink);color:var(--ink);font-weight:800}
 .num.enquiry{background:var(--faint);border:2px dashed var(--text);color:var(--text);font-weight:800}
 .nm{display:block;padding:0 1px;font-size:11px;font-weight:700;line-height:1.3;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:center}
-.pc .bang{position:absolute;top:0;right:2px;width:18px;height:18px;font-size:12px;line-height:18px}
+.pc .bang{position:absolute;z-index:6;top:-4px;left:-4px;width:15px;height:15px;font-size:11px;line-height:15px;box-shadow:0 1px 3px rgba(0,0,0,.6)}      /* the clash mark: always top left, over the edge (version 23) */
 .key{padding:12px 20px 0;display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;font-weight:600;color:var(--mute)}
 .key span{display:inline-flex;align-items:center;gap:5px}
 .key .bang{width:14px;height:14px;font-size:10px;line-height:14px}
@@ -1166,20 +1166,14 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 .ymt.dim .ymn{color:#80838A}
 .ymt.dim.now{box-shadow:inset 0 0 0 2px #E9ECEF,inset 0 1px 2px rgba(0,0,0,.8)}
 .ymn{font-size:16px;font-weight:900;letter-spacing:-.02em}
-.ymd{display:flex;flex-wrap:wrap;gap:4px 8px;font:700 12px/1 var(--font);color:#DEE1E4}
-.ymd .mc{display:inline-flex;align-items:center;gap:3px}
-.ymd .dot{width:8px;height:8px;border:0}
-.ymd .keyq{display:inline-block;flex-shrink:0;width:9px;height:9px;border-radius:50%;border:1.5px dashed var(--text)}
-.ymw{display:flex;flex-direction:column;gap:3px;font:700 12px/1.2 var(--font);color:#DEE1E4}
-@media (min-width:1000px){.grid.yv{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.ymt{min-height:112px;padding:12px 14px}.ymn{font-size:18px}.ymd,.ymw{font-size:13px}}
+@media (min-width:1000px){.grid.yv{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.ymt{min-height:112px;padding:12px 14px}.ymn{font-size:18px}}
 /* a month swiped across: the page still scrolls up and down; sideways is the calendar's (the grid is clipped while it slides) */
 .caltile .calwrap{touch-action:pan-y}
-.calwrap.sliding{overflow:hidden;overflow:clip}
 @media (prefers-reduced-motion:reduce){.mchev{transition:none}}
 /* the Deposit received tile (Aadil's A): it stays dark and yellow fills it from the bottom, a third once the deposit is in,
    then up to the total; two small white notches at a third mark the deposit; the fill has a light line along its top. The
    day and the name stay white with a soft shadow, so they read over the dark and the yellow (his choice). */
-.pc.st-deposit,.lc.st-deposit{overflow:hidden;border:0;background:linear-gradient(180deg,#4B4E54,#2E3034);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -1px 0 rgba(0,0,0,.6),0 1px 2px rgba(0,0,0,.8)}
+.pc.st-deposit,.lc.st-deposit{border:0;background:linear-gradient(180deg,#4B4E54,#2E3034);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -1px 0 rgba(0,0,0,.6),0 1px 2px rgba(0,0,0,.8)}
 .dfill{position:absolute;z-index:0;left:0;right:0;bottom:0;background:var(--st-glint),linear-gradient(180deg,#FFD978,#F6A623 55%,#E8900F);box-shadow:inset 0 1px 0 rgba(255,255,255,.7);pointer-events:none}
 .dnotch{position:absolute;z-index:1;bottom:calc(33.333% - 1px);width:7px;height:2px;background:rgba(255,255,255,.75);pointer-events:none}
 .dnotch.l{left:0;border-radius:0 2px 2px 0}
@@ -1197,4 +1191,103 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 .pc .bshield{top:2px;right:2px}                                   /* a phone tile is narrow: smaller, in the very corner, above the day number */
 .pc .bshield svg{width:11px;height:13px}
 .pc .bshield.l{right:auto;left:2px}
-@media (min-width:1000px){.lc .bshield{top:7px;right:8px}.lc .bshield.l{right:58px}}
+@media (min-width:1000px){.lc .bshield{top:7px;right:8px}}
+
+/* ======================================================================
+   Version 23 (Aadil, 30 Nov 2026): a day flipped into its card, the clash mark top left, late money's tag
+   ====================================================================== */
+/* the deposit's fill is clipped to the tile, so the clash mark and the late tag can sit over its edge */
+.dclip{position:absolute;inset:0;z-index:0;overflow:hidden;border-radius:inherit;pointer-events:none}
+/* laptop: the same white clash mark, top left just beside the day's number (the shield and the late tag keep the top right) */
+@media (min-width:1000px){.lc .bang{position:absolute;z-index:6;top:8px;left:27px;width:15px;height:15px;font-size:11px;line-height:15px;box-shadow:0 1px 3px rgba(0,0,0,.6)}}
+/* late money (Aadil's D): a small white tag over the tile's top-right corner, how many days late ("5d"), or "now" for an
+   enquiry so close its payment would already be due; "5d late" and "pay now" on a laptop */
+.ltag{position:absolute;z-index:6;top:-5px;right:-5px;height:15px;padding:0 4px;border-radius:8px;background:#fff;color:#A3251A;font:900 10px/15px var(--font);letter-spacing:0;white-space:nowrap;text-shadow:none;box-shadow:0 1px 3px rgba(0,0,0,.6);pointer-events:none}
+
+/* the card a day flips into (Aadil's layout 1, Glass): the day's own colour with the tiles' glint and rim, 24 px corners */
+.fcov{position:fixed;inset:0;z-index:46;touch-action:none}
+.fcscrim{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;border-radius:0;background:rgba(0,0,0,.66);opacity:0;box-shadow:none}
+.fcard{position:absolute;transform-style:preserve-3d;-webkit-transform-style:preserve-3d;touch-action:none;will-change:transform}
+.fface{position:absolute;inset:0;-webkit-backface-visibility:hidden;backface-visibility:hidden}
+.fback{transform:rotateY(180deg);-webkit-transform:rotateY(180deg);border-radius:24px;box-shadow:0 26px 50px rgba(0,0,0,.6)}
+.fbk{position:relative;height:100%;display:flex;flex-direction:column;border-radius:24px;color:#fff;text-shadow:0 -1px 0 rgba(0,0,0,.25);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -1px 0 rgba(0,0,0,.5)}
+.fbk.s-booked{background:var(--st-glint),var(--st-green-w)}
+.fbk.s-waiting{background:var(--st-glint),var(--st-red-w)}
+.fbk.s-deposit{background:var(--st-glint),var(--st-amber);color:#1C1B15;text-shadow:none}
+.finfo{padding:20px 20px 18px}
+.fbt{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800}
+.fchip{padding:4px 10px;border-radius:999px;font-size:12px;font-weight:800;line-height:1.25;background:rgba(0,0,0,.26)}
+.s-deposit .fchip{background:rgba(255,255,255,.45)}
+.fshb{margin-left:auto;line-height:0}
+.fbn{margin:10px 0 0;font-size:30px;line-height:1.05;font-weight:900;letter-spacing:-.035em;text-wrap:balance;overflow-wrap:anywhere}
+.fbn:focus{outline:none}
+.fbm{margin-top:8px;font-size:16px;font-weight:800}
+.fbm2{margin-top:2px;font-size:14px;font-weight:600}
+.floc{display:flex;align-items:center;gap:5px}
+.fic{flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:auto;padding:0 16px}
+.fact{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;height:80px;padding:0;border:0;border-radius:16px;color:inherit;font:800 15px var(--font);text-shadow:inherit;
+  background:rgba(255,255,255,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),inset 0 0 0 1px rgba(255,255,255,.14),0 6px 14px rgba(0,0,0,.18);transition:transform 120ms cubic-bezier(.23,1,.32,1)}
+.s-deposit .fact{background:rgba(255,255,255,.34);box-shadow:inset 0 1px 0 rgba(255,255,255,.8),inset 0 0 0 1px rgba(28,27,21,.12),0 6px 14px rgba(120,60,0,.18)}
+.fact:active{transform:scale(.97)}
+.fbh{margin:0;padding:10px 0 12px;text-align:center;font-size:12px;font-weight:700}
+@media (prefers-reduced-motion:reduce){.fact{transition:none}}
+/* an enquiry's card (Aadil's every-day-flips): dark metal with a dashed inner edge, and an empty day's small card */
+.fbk.s-enq,.fbk.s-empty{background:var(--st-glint),linear-gradient(180deg,#55585E,#3A3D42 55%,#2E3034)}
+.fbk.s-enq::before{content:"";position:absolute;inset:7px;border:1.6px dashed rgba(255,255,255,.45);border-radius:18px;pointer-events:none}
+.fchip.now{background:#fff;color:#A3251A;text-shadow:none}
+.fdim{opacity:.65}
+.s-enq .fact,.s-empty .fact{background:rgba(255,255,255,.1)}
+.fbig{display:flex;align-items:baseline;gap:10px}
+.fbig b{font-size:58px;line-height:.95;font-weight:900;letter-spacing:-.06em}
+.fbig span{font-size:18px;font-weight:800;color:var(--mute)}
+.fnone{margin:10px 0 0;font-size:15px;font-weight:700}
+.fnone:focus{outline:none}
+.facts.one,.facts.fpanel{grid-template-columns:1fr}
+.facts.one .fact{flex-direction:row;gap:8px;height:60px;font-size:17px}
+/* Contact with more than one way, and Not going ahead's question: in the buttons' place on the card */
+.fpanel .fact{flex-direction:row;height:52px;font-size:16px;text-decoration:none}
+.fpanel .fback2{height:44px;background:transparent;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.3)}
+.fask{margin:0 0 2px;font-size:15px;font-weight:800;text-align:center;overflow-wrap:anywhere}
+.fpanel .err{margin:0;text-align:center;color:#FFD2CB}
+/* laptop: an empty day from today on is a button over its whole cell */
+.lce{position:absolute;inset:0;z-index:1;width:100%;height:100%;padding:0;border:0;border-radius:inherit;background:transparent;box-shadow:none}
+@media (hover:hover){.lce:hover{background:rgba(255,255,255,.05)}}
+/* the calendar's title (Aadil's layout A): the month large and on the left, its year lighter and grey beside it, a small
+   chevron, the counts under it on the left; one metal button on the right split into ‹ and ›, in both views */
+.caltile .mbar{gap:10px}
+.mbar .mmid{flex:1;align-items:flex-start}
+.mbar .mlabel{min-height:40px;margin-left:-6px;padding:0 6px;font:900 30px/1 var(--font);letter-spacing:-.05em;text-align:left}
+.mlt{min-width:0}
+.mly{font-style:normal;font-weight:500;color:#BEC2C7;margin-left:6px}
+.mchev{stroke:currentColor;opacity:.7}
+.mbar .mcounts{margin:2px 0 0 -8px}
+.mpair{display:flex;flex:none;align-self:flex-start;border-radius:14px;overflow:hidden;
+  background:repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 1px,rgba(0,0,0,.035) 1px 2px,transparent 2px 4px),linear-gradient(180deg,#848890 0%,#62666D 36%,#51555B 62%,#45494F 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -1px 0 rgba(0,0,0,.7),0 2px 0 #050505,0 10px 20px rgba(0,0,0,.6)}
+.mbar .mpair button{display:flex;align-items:center;justify-content:center;width:46px;height:44px;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:#fff}
+.mbar .mpair button+button{box-shadow:-1px 0 0 rgba(0,0,0,.45),-2px 0 0 rgba(255,255,255,.18)}
+.mbar .mpair button:active{background:rgba(0,0,0,.14)}
+.mbar .mpair button:focus-visible{outline-offset:-4px}
+.mtch{fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 -1px 0 rgba(0,0,0,.5))}
+/* the year view's months (Aadil's layout 2): the counts in small squares of their status colours, under the month's short
+   name, and the income large at the bottom; enquiries are an outlined square, echoing the dashed ring */
+.ysq{display:flex;flex-wrap:wrap;gap:3px}
+.ysq b{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 3px;border-radius:5px;font:900 11px/1 var(--font);color:#fff;text-shadow:0 -1px 0 rgba(0,0,0,.35)}
+.ysq .ys-enquiry{background:transparent;box-shadow:inset 0 0 0 1.4px #fff}
+.ysq .ys-waiting{background:#BE3227}
+.ysq .ys-deposit{background:#F6A623;color:#1C1B15;text-shadow:none}
+.ysq .ys-booked{background:#2B7B4F}
+.ysq .ys-done{background:#63666C}
+.yinc{margin-top:auto;font:800 21px/1 var(--font);letter-spacing:-.03em}
+/* the months turn like a cube (Aadil's "Step back"): the weekdays stay put; while it turns, the grid is the front face of a
+   box and the month coming in its side face, each with a shade that darkens it as it turns away */
+.dows{margin-bottom:5px}
+.caltile.yv .dows{display:none}
+.czoom,.ccube,.cface{position:relative}
+.c1,.cshade{display:none}
+.calwrap.turning .czoom,.calwrap.turning .ccube{transform-style:preserve-3d;-webkit-transform-style:preserve-3d}
+.calwrap.turning .ccube{height:100%}
+.calwrap.turning .cface{position:absolute;left:0;top:0;width:100%;height:100%;-webkit-backface-visibility:hidden;backface-visibility:hidden}
+.calwrap.turning .c1{display:block}
+.calwrap.turning .cshade{display:block;position:absolute;left:0;top:0;width:100%;border-radius:6px;background:#000;opacity:0;pointer-events:none}

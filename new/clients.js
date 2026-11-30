@@ -82,14 +82,16 @@ const word = i => i.kind === "booked" ? "booked" : i.kind === "deposit" ? "depos
 
 /* ---------- the screen ---------- */
 SCREENS.clients = {
-  right: "<button class=\"btn\" type=\"button\" data-do=\"new\">Add a booking</button>",
+  /* no Add a booking button in the top bar (version 23): bookings are added from an empty day on the calendar (card.js) */
   html() {
     return "<div class=\"fbar ph\" data-screen=\"clients\"><button class=\"cardbtn wm-card\" type=\"button\" id=\"fopen\" data-do=\"filter-open\" data-fid=\"fopen\" aria-haspopup=\"dialog\"><svg aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\"><path d=\"M4 6h16M7 12h10M10 18h4\"/></svg>Filters<span class=\"ontag\" id=\"fon\" hidden>On</span></button><p class=\"fsum\" id=\"fsum\"></p></div>" +
       "<div class=\"cols\"><div class=\"panel wm-card lp\" id=\"panel\" aria-label=\"Filter the calendar\"></div>" +
       "<div class=\"cal\"><div id=\"clashes\"></div>" +
-      "<div class=\"caltile\"><div class=\"mbar\"><button type=\"button\" data-do=\"month\" data-by=\"-1\" data-fid=\"prev\" aria-label=\"Previous month\">&lt;</button><div class=\"mmid\"><button type=\"button\" class=\"mlabel\" id=\"mlabel\" data-do=\"mlabel\" data-fid=\"mlabel\" aria-live=\"polite\"></button><button type=\"button\" class=\"mcounts\" id=\"mcounts\" data-do=\"mkey\" data-fid=\"mcounts\" aria-expanded=\"false\" aria-controls=\"mkey\"></button></div><button type=\"button\" data-do=\"month\" data-by=\"1\" data-fid=\"next\" aria-label=\"Next month\">&gt;</button></div>" +
+      "<div class=\"caltile\"><div class=\"mbar\"><div class=\"mmid\"><button type=\"button\" class=\"mlabel\" id=\"mlabel\" data-do=\"mlabel\" data-fid=\"mlabel\" aria-live=\"polite\"></button><button type=\"button\" class=\"mcounts\" id=\"mcounts\" data-do=\"mkey\" data-fid=\"mcounts\" aria-expanded=\"false\" aria-controls=\"mkey\"></button></div>" +
+      "<div class=\"mpair\"><button type=\"button\" data-do=\"month\" data-by=\"-1\" data-fid=\"prev\" aria-label=\"Previous month\">" + TURN_L + "</button><button type=\"button\" data-do=\"month\" data-by=\"1\" data-fid=\"next\" aria-label=\"Next month\">" + TURN_R + "</button></div></div>" +
       "<div class=\"mkey\" id=\"mkey\" hidden><span><i class=\"dot\" aria-hidden=\"true\"></i>Booked</span><span><i class=\"dot deposit\" aria-hidden=\"true\"></i>Deposit received</span><span><i class=\"dot waiting\" aria-hidden=\"true\"></i>Waiting on deposit</span><span><i class=\"keyq\" aria-hidden=\"true\"></i>Enquiry</span><span><i class=\"dot done\" aria-hidden=\"true\"></i>Done</span><span><i class=\"bang\" aria-hidden=\"true\">!</i>Clash</span></div>" +
-      "<div class=\"calwrap\"><div class=\"grid\" id=\"grid\"></div></div></div></div>" +
+      "<div class=\"calwrap\"><div class=\"grid dows\" aria-hidden=\"true\">" + ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(d => "<div class=\"dow\">" + d + "</div>").join("") + "</div>" +
+      "<div class=\"czoom\"><div class=\"ccube\"><div class=\"cface c0\"><div class=\"grid\" id=\"grid\"></div><i class=\"cshade\"></i></div><div class=\"cface c1\" aria-hidden=\"true\" inert><div class=\"grid\" id=\"gridnext\"></div><i class=\"cshade\"></i></div></div></div></div></div></div>" +
       "<div class=\"list\" id=\"list\"></div></div>";
   },
   fill(first) { drawFilter(); drawCal(); drawList(); if (first) swipeHint(); }
@@ -153,83 +155,149 @@ const SHIELD = on => "<svg width=\"15\" height=\"17\" viewBox=\"0 0 24 26\" aria
   (on ? "<path d=\"M8 12.5l3 3 5-6\" fill=\"none\" stroke=\"#2B7B4F\" stroke-width=\"2.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>" : "") + "</svg>";
 /** How full a Deposit received tile is: 1/3 + 2/3 x (received - deposit) / (total - deposit), from a third to all of it. */
 function depositFill(f) { const dep = f.deposit || 0, part = f.total > dep ? (f.received - dep) / (f.total - dep) : 0; return Math.max(1 / 3, Math.min(1, 1 / 3 + 2 / 3 * part)); }
-function tileDeco(bk, clash) {
-  if (!bk) return "";
-  const f = moneyOf(bk.ref);
-  if (bk.kind === "deposit") return "<span class=\"dfill\" style=\"height:" + (depositFill(f) * 100).toFixed(1) + "%\" aria-hidden=\"true\"></span><span class=\"dnotch l\" aria-hidden=\"true\"></span><span class=\"dnotch r\" aria-hidden=\"true\"></span>";
-  if (bk.kind === "booked" && f.bond !== "none") {
+/* Late money (version 23, Aadil's D). A booking is late when its next payment is past the due date the Money tab shows for
+   it ("Next: Deposit … due …", "Next: Balance … due …"), so the two always agree: the deposit by the date in the tracker's
+   Next step, the final payment by that or by the package's own due time before the event (Prices). Booked and Done owe
+   nothing, so they are never late. An enquiry is urgent when its event is so close that its payment would already be due if
+   it booked today: within the shortest due time of the packages for its kind of event (of all packages if its kind isn't
+   known). */
+/** {days, what} when a booking's money is late, or null. */
+function lateOf(b) {
+  const f = moneyOf(b), today = todayIso();
+  if (f.cancelled || (f.stage !== "waiting" && f.stage !== "deposit") || !f.next || !f.next.due || f.next.due >= today) return null;
+  return { days: Math.round((ms(today) - ms(f.next.due)) / DAY), what: f.stage === "waiting" ? "Deposit" : "Final payment" };
+}
+function urgentEnquiry(q) {
+  const date = parseLoose(q.date), today = todayIso(); if (!date || date < today) return false;
+  const all = Object.values((S.T || readTerms(S.data)).packages).filter(p => p.dueDays != null), kind = kindOfType(q.type);
+  const pool = kind && all.some(p => kindOfPackage(p) === kind) ? all.filter(p => kindOfPackage(p) === kind) : all;
+  return !!pool.length && addDays(date, -Math.min.apply(null, pool.map(p => p.dueDays))) <= today;
+}
+/** The day's late tag: the latest booking on it, or an urgent enquiry ("now"). */
+function dayLate(its) {
+  const late = its.filter(i => i.booking).map(i => lateOf(i.ref)).filter(Boolean).sort((a, b) => b.days - a.days)[0];
+  return late || (its.some(i => !i.booking && urgentEnquiry(i.ref)) ? { now: true } : null);
+}
+/**
+ * The marks on a tile: the deposit's fill (clipped to the tile), the bond's shield (always top right), the clash mark
+ * (always top left, version 23: they no longer swap) and the late tag (top right, over the edge; booked days are never late,
+ * so it never meets the shield).
+ */
+function tileDeco(its, bk, clash) {
+  const P = phone(), f = bk ? moneyOf(bk.ref) : null, late = dayLate(its);
+  let h = "";
+  if (bk && bk.kind === "deposit") h += "<span class=\"dclip\" aria-hidden=\"true\"><span class=\"dfill\" style=\"height:" + (depositFill(f) * 100).toFixed(1) + "%\"></span><span class=\"dnotch l\"></span><span class=\"dnotch r\"></span></span>";
+  if (bk && bk.kind === "booked" && f.bond !== "none") {
     const on = f.bond === "held" || f.bond === "back";
-    return "<span class=\"bshield" + (on ? " on" : "") + (clash ? " l" : "") + "\" role=\"img\" aria-label=\"" + (on ? "Bond paid" : "Bond still to pay") + "\">" + SHIELD(on) + "</span>";
+    h += "<span class=\"bshield" + (on ? " on" : "") + "\" role=\"img\" aria-label=\"" + (on ? "Bond paid" : "Bond still to pay") + "\">" + SHIELD(on) + "</span>";
   }
-  return "";
+  if (late) h += "<span class=\"ltag\" role=\"img\" aria-label=\"" + (late.now ? "An enquiry so close its payment would already be due" : late.what + " " + late.days + " day" + (late.days === 1 ? "" : "s") + " late") + "\">" +
+    (late.now ? (P ? "now" : "pay now") : late.days + "d" + (P ? "" : " late")) + "</span>";
+  if (clash) h += "<span class=\"bang\" role=\"img\" aria-label=\"Clash\">!</span>";
+  return h;
 }
 /* the month's name (or the year's) is a button: it switches between the month and the year view (version 22) */
-const CHEV = "<svg class=\"mchev\" aria-hidden=\"true\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\"><path d=\"M6 9l6 6 6-6\"/></svg>";
-function calHead(words, action, unit) {
-  const lab = $("#mlabel"); lab.innerHTML = "<span class=\"mlt\">" + esc(words) + "</span>" + CHEV; lab.setAttribute("aria-label", words + ". " + action);
+/* the calendar's title (Aadil's layout A, version 23): the month large on the left with its year lighter beside it and a small
+   chevron (turned up in the year view), the month's counts under it, and one metal button on the right split into ‹ and › */
+const CHEV = "<svg class=\"mchev\" aria-hidden=\"true\" width=\"13\" height=\"13\" viewBox=\"0 0 24 24\"><path d=\"M6 9l6 6 6-6\"/></svg>";
+const turnIcon = d => "<svg class=\"mtch\" aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\"><path d=\"" + d + "\"/></svg>";
+const TURN_L = turnIcon("M15 5l-7 7 7 7"), TURN_R = turnIcon("M9 5l7 7-7 7");
+/** A long month on a narrow phone ("September 2026" at 340 or 375 px) would run under the ‹ › button: the title gets just
+    small enough to fit, 30 px otherwise. */
+function fitTitle() {
+  const lab = $("#mlabel"), bar = lab && lab.closest(".mbar"), pair = bar && $(".mpair", bar); if (!pair) return;
+  lab.style.fontSize = "";
+  const room = bar.clientWidth - pair.offsetWidth - 10 + 6, w = lab.offsetWidth;
+  if (w > room) lab.style.fontSize = Math.max(20, Math.floor(30 * room / w)) + "px";
+}
+addEventListener("resize", () => { if ($("#mlabel")) fitTitle(); });
+/** big = "December" (or the year in the year view), small = its year beside it, lighter (none in the year view). */
+function calHead(big, small, action, unit) {
+  const words = big + (small ? " " + small : ""), lab = $("#mlabel");
+  lab.innerHTML = "<span class=\"mlt\">" + esc(big) + (small ? "<i class=\"mly\">" + esc(small) + "</i>" : "") + "</span>" + CHEV; lab.setAttribute("aria-label", words + ". " + action);
+  fitTitle();
   $$(".mbar [data-do=month]").forEach(b => b.setAttribute("aria-label", (+b.dataset.by < 0 ? "Previous " : "Next ") + unit));
   $(".caltile").classList.toggle("yv", unit === "year");
 }
+/** An empty day that flips into its small card (version 23): from today on, in the month shown, with nobody on it at all
+    (a day whose clients are only hidden by the filters is not empty). */
+const freeDay = (iso, out) => !out && iso >= todayIso() && !S.items.some(i => i.date === iso);
 function drawCal() {
   if (!$("#grid")) return;
+  if (cube) cubeClear();                         /* drawn again mid-turn (fresh data): the turn stops where the title is */
   if (S.yv != null) { drawYear(); return; }
-  const P = phone(), [y, m] = S.ym, today = todayIso(), first = new Date(Date.UTC(y, m, 1)), lead = (first.getUTCDay() + 6) % 7;
+  calHeadNow(); $("#grid").classList.remove("yv");
+  $("#grid").innerHTML = monthGrid(S.ym[0], S.ym[1]);
+  if (typeof fc !== "undefined" && fc) cardRedrawn();          /* a card is out: its day stays empty */
+  $("#clashes").innerHTML = [...S.clash].filter(e => e[0].slice(0, 7) === ymKey()).sort().map(([iso, its]) => {
+    const q = its.find(i => !i.booking);
+    return "<div class=\"clash wm-card\"><span class=\"bang\" aria-hidden=\"true\">!</span><span class=\"t\"><b>Clash on " + fmt(iso) + ".</b> " + esc(listAnd(its.map(said))) + ", on the same day.</span>" + (q ? "<button class=\"cardbtn wm-card\" type=\"button\" data-do=\"item\" data-item=\"" + q.id + "\" data-fid=\"x-" + iso + "\" aria-haspopup=\"dialog\">Open</button>" : "") + "</div>";
+  }).join("");
+}
+/** One month's days on the calendar, as HTML: what drawCal shows, and the face a turn brings in. */
+function monthGrid(y, m) {
+  const P = phone(), today = todayIso(), first = new Date(Date.UTC(y, m, 1)), lead = (first.getUTCDay() + 6) % 7, key = isoOf(y, m, 1).slice(0, 7);
   const days = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(), cells = Math.ceil((lead + days) / 7) * 7, start = addDays(isoOf(y, m, 1), -lead);
-  calHead(MONTHS[m] + " " + y, "Show the year", "month"); $("#grid").classList.remove("yv"); $("#mcounts").hidden = false;
   const byDay = new Map();                       /* one pass over the items, instead of one per day cell */
-  S.items.forEach(i => { if (inMonth(i) && match(i)) byDay.set(i.date, (byDay.get(i.date) || []).concat(i)); });
-  drawCounts();
-  let h = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(d => "<div class=\"dow\" aria-hidden=\"true\">" + d + "</div>").join("");
+  S.items.forEach(i => { if (i.date && i.date.slice(0, 7) === key && match(i)) byDay.set(i.date, (byDay.get(i.date) || []).concat(i)); });
+  let h = "";
   for (let c = 0; c < cells; c++) {
     const iso = addDays(start, c), p = dParts(iso), out = p.m !== m;
     const its = (!out && byDay.get(iso)) || [], clash = !out && S.clash.has(iso);
     /* the whole tile takes the colour of its booking, the most urgent one if there are more; a day with only enquiries keeps the dashed look */
     const bk = its.filter(i => i.booking).sort((a, b) => URGENT[a.kind] - URGENT[b.kind])[0], tone = bk ? " st-" + bk.kind : its.length ? " st-enquiry" : "";
     const cls = (out ? " out" : "") + (iso === today ? " today" : "") + (!out && iso < today ? " past" : "") + tone;      /* days already gone are dulled, with whatever is on them */
-    const deco = out ? "" : tileDeco(bk, clash);
+    const deco = out ? "" : tileDeco(its, bk, clash);
     if (P) {
       const first = bk || its[0];
       const inner = "<span class=\"num\">" + p.d + "</span><span class=\"nm\">" + (its.length ? esc(first.short) + (its.length > 1 ? " +" + (its.length - 1) : "") : "") + "</span>";
-      const bang = clash ? "<span class=\"bang\" role=\"img\" aria-label=\"Clash\">!</span>" : "";
+      const bang = "";                                     /* the clash mark is one of the tile's marks now (tileDeco) */
       /* more than one thing on a day: a tap asks which client first (version 22) */
       if (its.length > 1) h += "<div class=\"pc wm-cell" + cls + "\" data-iso=\"" + iso + "\">" + deco + "<button type=\"button\" class=\"pcb\" data-do=\"day\" data-day=\"" + iso + "\" data-fid=\"c-" + iso + "\" aria-haspopup=\"true\" aria-label=\"" + its.length + " things on " + fmt(iso) + ": " + esc(its.map(i => i.name + ", " + word(i)).join("; ")) + "\">" + inner + "</button>" + bang + "</div>";
-      else h += "<div class=\"pc wm-cell" + cls + "\"" + (out ? "" : " data-iso=\"" + iso + "\"") + ">" + deco + (its.length ? "<button type=\"button\" class=\"pcb\" data-do=\"item\" data-item=\"" + its[0].id + "\" data-fid=\"c-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"Open " + esc(its[0].name) + ", " + word(its[0]) + ", " + fmt(iso) + "\">" + inner + "</button>" : inner) + bang + "</div>";      /* anyone on the day opens their sheet: booked, waiting or an enquiry */
+      else h += "<div class=\"pc wm-cell" + cls + "\"" + (out ? "" : " data-iso=\"" + iso + "\"") + ">" + deco + (its.length ? "<button type=\"button\" class=\"pcb\" data-do=\"item\" data-item=\"" + its[0].id + "\" data-fid=\"c-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"Open " + esc(its[0].name) + ", " + word(its[0]) + ", " + fmt(iso) + "\">" + inner + "</button>"
+        : freeDay(iso, out) ? "<button type=\"button\" class=\"pcb\" data-do=\"empty\" data-fid=\"c-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"" + fmt(iso) + ", nothing booked. Add a booking\">" + inner + "</button>" : inner) + bang + "</div>";      /* anyone on the day opens their sheet: booked, waiting or an enquiry */
     } else {
-      h += "<div class=\"lc" + cls + (its.length ? " has" : "") + "\"" + (out ? "" : " data-iso=\"" + iso + "\"") + ">" + deco + "<div class=\"dn\">" + p.d + "</div>" + its.slice().sort((a, b) => (a.booking ? URGENT[a.kind] : 9) - (b.booking ? URGENT[b.kind] : 9)).map(i =>
-        "<button type=\"button\" class=\"pill " + i.kind + (i.booking && its.filter(o => o.booking).length > 1 ? " multi" : "") + "\" data-do=\"item\" data-item=\"" + i.id + "\" data-fid=\"c-" + i.id + "\" aria-haspopup=\"dialog\" aria-label=\"Open " + esc(i.name) + ", " + word(i) + ", " + fmt(iso) + "\">" + esc(i.short) + "</button>").join("") + (clash ? "<span class=\"ctag\">Clash</span>" : "") + "</div>";
+      h += "<div class=\"lc" + cls + (its.length ? " has" : "") + "\"" + (out ? "" : " data-iso=\"" + iso + "\"") + ">" + deco + "<div class=\"dn\">" + p.d + "</div>" +
+        (!its.length && freeDay(iso, out) ? "<button type=\"button\" class=\"lce\" data-do=\"empty\" data-fid=\"c-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"" + fmt(iso) + ", nothing booked. Add a booking\"></button>" : "") + its.slice().sort((a, b) => (a.booking ? URGENT[a.kind] : 9) - (b.booking ? URGENT[b.kind] : 9)).map(i =>
+        "<button type=\"button\" class=\"pill " + i.kind + (i.booking && its.filter(o => o.booking).length > 1 ? " multi" : "") + "\" data-do=\"item\" data-item=\"" + i.id + "\" data-fid=\"c-" + i.id + "\" aria-haspopup=\"dialog\" aria-label=\"Open " + esc(i.name) + ", " + word(i) + ", " + fmt(iso) + "\">" + esc(i.short) + "</button>").join("") + "" + "</div>";
     }
   }
-  $("#grid").innerHTML = h;
-  $("#clashes").innerHTML = [...S.clash].filter(e => e[0].slice(0, 7) === ymKey()).sort().map(([iso, its]) => {
-    const q = its.find(i => !i.booking);
-    return "<div class=\"clash wm-card\"><span class=\"bang\" aria-hidden=\"true\">!</span><span class=\"t\"><b>Clash on " + fmt(iso) + ".</b> " + esc(listAnd(its.map(said))) + ", on the same day.</span>" + (q ? "<button class=\"cardbtn wm-card\" type=\"button\" data-do=\"item\" data-item=\"" + q.id + "\" data-fid=\"x-" + iso + "\" aria-haspopup=\"dialog\">Open</button>" : "") + "</div>";
-  }).join("");
+  return h;
+}
+/** The title and the counts of what the calendar shows now: a month, or in the year view a year. */
+function calHeadNow() {
+  if (S.yv != null) { calHead(String(S.yv), "", "Back to " + MONTHS[S.ym[1]] + " " + S.ym[0], "year"); $("#mcounts").hidden = true; showKey(false); return; }
+  calHead(MONTHS[S.ym[1]], String(S.ym[0]), "Show the year", "month"); $("#mcounts").hidden = false; drawCounts();
 }
 
-/* ---------- the year view: twelve month tiles (version 22) ----------
-   Tapping the month's name shows its year. A month already over sums itself up in a few quiet words: how many are done and
-   the income, the hire money received for that month's events (no bonds, nothing removed). A month still to come (this month
-   too) shows its counts in the same dots as the month's counts and what is still to come in. A month with nothing is dim.
+/* ---------- the year view: twelve month tiles (version 22; Aadil's layout 2 since version 23) ----------
+   Tapping the month's name shows its year. Each month shows its short name, its counts in small squares of their status
+   colours, and its income large at the bottom. A month that is over shows only how many events were done; this month and
+   the months ahead show enquiries, waiting on deposit, deposit in, booked and done, where there are any. Income is the hire
+   money on the tracker's Payments tab dated in that month, not removed: no bonds, nothing still owed or expected, no costs
+   taken off. It counts by the day the money came in, like a bank statement (a deposit paid on 4 Nov for a December event
+   counts in November), so this month shows its income so far and months ahead have none yet. A month with nothing is dim.
    Tapping a month opens it; tapping the year goes back to the month that was showing. < and > change the year. */
-const hireIn = b => txt(b.invoice) && S.payBy[b.invoice] ? sum(S.payBy[b.invoice].filter(p => p.what === "Hire")) : num(b.received);
+/** The hire money that came in during one month ("2026-11"). */
+const incomeIn = key => sum(kept(S.data.payments).filter(p => p.what === "Hire" && txt(p.date).slice(0, 7) === key));
+/** The year tile's squares, in Aadil's order: [kind, one, many]. */
+const YEAR_SQ = [["enquiry", "enquiry", "enquiries"], ["waiting", "waiting on deposit", "waiting on deposit"], ["deposit", "deposit in", "deposit in"], ["booked", "booked", "booked"], ["done", "done", "done"]];
 function yearTile(Y, m, today) {
-  const key = isoOf(Y, m, 1).slice(0, 7), its = S.items.filter(i => i.date && i.date.slice(0, 7) === key && match(i)), bks = its.filter(i => i.booking);
-  const n = k => its.filter(i => i.kind === k).length, income = bks.reduce((t, i) => t + hireIn(i.ref), 0), toCome = bks.reduce((t, i) => t + i.owing, 0);
-  const over = addDays(isoOf(m === 11 ? Y + 1 : Y, (m + 1) % 12, 1), -1) < today, words = [];
-  if (over) { if (n("done")) words.push(n("done") + " done"); if (income > 0) words.push(money(income) + " income"); }
-  if (toCome > 0) words.push(money(toCome) + " to come");
-  const shown = COUNTS.filter(c => n(c[0]) > 0), dots = !over || !words.length ? shown.map(c => "<span class=\"mc\">" + c[2] + "<b>" + n(c[0]) + "</b></span>").join("") : "";
-  const said = (over ? words : shown.map(c => n(c[0]) + " " + (c[0] === "enquiry" && n(c[0]) === 1 ? "enquiry" : c[1])).concat(toCome > 0 ? [money(toCome) + " to come"] : [])).join(", ") || "nothing";
-  return "<button type=\"button\" class=\"ymt" + (!its.length && !income ? " dim" : "") + (key === today.slice(0, 7) ? " now" : "") + "\" data-do=\"ymonth\" data-m=\"" + m + "\" data-fid=\"ym-" + m + "\" aria-label=\"" + esc(MONTHS[m] + " " + Y + ": " + said + ". Open " + MONTHS[m]) + "\">" +
-    "<span class=\"ymn\">" + MONTHS[m].slice(0, 3) + "</span>" + (dots ? "<span class=\"ymd\" aria-hidden=\"true\">" + dots + "</span>" : "") +
-    (over && words.length ? "<span class=\"ymw\" aria-hidden=\"true\">" + words.map(w => "<span>" + esc(w) + "</span>").join("") + "</span>" : !over && toCome > 0 ? "<span class=\"ymw\" aria-hidden=\"true\"><span>" + esc(money(toCome) + " to come") + "</span></span>" : "") + "</button>";
+  const key = isoOf(Y, m, 1).slice(0, 7), income = incomeIn(key), over = key < today.slice(0, 7);
+  const on = S.items.filter(i => i.date && i.date.slice(0, 7) === key && match(i));
+  const sq = YEAR_SQ.filter(k => !over || k[0] === "done").map(k => [k, on.filter(i => i.kind === k[0]).length]).filter(x => x[1] > 0);
+  const said = sq.map(x => x[1] + " " + (x[1] === 1 ? x[0][1] : x[0][2])).concat(income > 0 ? [money(income) + " income"] : []);
+  return "<button type=\"button\" class=\"ymt" + (sq.length || income > 0 ? "" : " dim") + (key === today.slice(0, 7) ? " now" : "") + "\" data-do=\"ymonth\" data-m=\"" + m + "\" data-fid=\"ym-" + m + "\" aria-label=\"" +
+    esc(MONTHS[m] + " " + Y + ": " + (said.length ? said.join(", ") : "nothing") + ". Open " + MONTHS[m]) + "\">" +
+    "<span class=\"ymn\">" + MONTHS[m].slice(0, 3) + "</span>" +
+    (sq.length ? "<span class=\"ysq\" aria-hidden=\"true\">" + sq.map(x => "<b class=\"ys-" + x[0][0] + "\">" + x[1] + "</b>").join("") + "</span>" : "") +
+    (income > 0 ? "<span class=\"yinc\" aria-hidden=\"true\">" + esc(money(income)) + "</span>" : "") + "</button>";
 }
 function drawYear() {
-  const Y = S.yv, today = todayIso();
-  calHead(String(Y), "Back to " + MONTHS[S.ym[1]] + " " + S.ym[0], "year");
-  $("#mcounts").hidden = true; showKey(false);
-  const g = $("#grid"); g.classList.add("yv"); g.innerHTML = MONTHS.map((x, m) => yearTile(Y, m, today)).join("");
+  calHeadNow();
+  const g = $("#grid"); g.classList.add("yv"); g.innerHTML = yearGrid(S.yv);
 }
+const yearGrid = Y => { const today = todayIso(); return MONTHS.map((x, m) => yearTile(Y, m, today)).join(""); };
 /** One month (or in the year view one year) on: < and >, and a swipe across. */
 function shiftCal(by) {
   if (S.yv != null) S.yv += by;
@@ -238,42 +306,95 @@ function shiftCal(by) {
   keepFocus(() => { drawCal(); if (S.yv == null) drawList(); });
 }
 
-/* ---------- swiping the calendar across: the next month (or year) to the left, the one before to the right (version 22) ----------
-   Only a clearly sideways drag counts (10 px sideways, and more sideways than up or down), so scrolling the page, a tap on a
-   day and the sheets' swipe down all still work. The grid follows the finger; let go past a fifth of its width, or with a
-   flick, and it slides off while the next one springs in; otherwise it springs back. A new touch while it slides takes it
-   where it is. With reduced motion nothing slides: the month just changes. The < and > buttons stay. */
-const SPRING = "cubic-bezier(.3,1.25,.5,1)";
-let calSw = null, calAnim = null, calDragged = -1e9;
-const calWrap = () => $(".caltile .calwrap");
-function calSet(x, msecs, ease) {
-  const g = $("#grid"); if (!g) return;
-  g.style.transition = msecs ? "transform " + msecs + "ms " + (ease || SPRING) : "none";
-  g.style.transform = x ? "translateX(" + x.toFixed(1) + "px)" : "";
+/* ---------- turning the months like a cube (Aadil's "Step back", version 23; a sideways slide in version 22) ----------
+   Only the days turn, as the side of a box: the month showing, and the next one at 90° to it on the outside. As it turns, the
+   box steps back and comes forward again (scale 1 − 0.16 × sin(π × progress)), the face turning away darkens and the one
+   coming in lightens, and the month's name and counts change once it passes halfway. The title and the weekdays stay put.
+   It follows the finger (the grid's width is 110°): let go past 45°, or with a flick, and it finishes; otherwise it springs
+   back. Only a clearly sideways drag counts (10 px, and more sideways than up or down), so the page still scrolls and a tap
+   still opens a day. A new touch while it turns takes it where it is. < and > turn it in 620 ms. The box is as tall as the
+   taller of the two months. The year view turns its years the same way. With Reduce Motion it crossfades instead. */
+let cube = null, cubeSw = null, calDragged = -1e9, cubeEases = null;
+const cubeEase = () => cubeEases || (cubeEases = { eio: cardEase(.65, 0, .35, 1), eo: cardEase(.22, .9, .24, 1) });
+function cubeBox() {
+  const w = $(".caltile .calwrap"); if (!w || !$(".czoom", w)) return null;
+  return { w, zoom: $(".czoom", w), box: $(".ccube", w), f0: $(".c0", w), f1: $(".c1", w), s0: $(".c0 .cshade", w), s1: $(".c1 .cshade", w), next: $("#gridnext") };
 }
-const calAt = () => { const g = $("#grid"), t = g && getComputedStyle(g).transform; return t && t !== "none" ? new DOMMatrix(t).m41 : 0; };
-function calDone() { calAnim = null; calSet(0, 0); const w = calWrap(); if (w) w.classList.remove("sliding"); }
-/**
- * Stops a slide where it is (a new touch caught it): gives back where the grid now is. Nothing is drawn again while the
- * finger is down: the day under it would leave the page, and its touchend would never arrive here. Let go, and it goes to
- * the nearer month.
- */
-function calCatch() {
-  if (!calAnim) return 0;
-  clearTimeout(calAnim.timer);
-  const x = calAt();
-  calAnim = null; calSet(x, 0);
-  return x;
+/** Shows the title and counts of a place on the calendar: { ym: [year, month] } or { yv: year }. */
+function calGoTo(t) { if (t.yv != null) S.yv = t.yv; else S.ym = t.ym.slice(); calHeadNow(); }
+/** Sets up the box for a turn by d (1 = on, −1 = back), the face coming in drawn on its side. */
+function cubeStart(d) {
+  const b = cubeBox(); if (!b) return false;
+  if (cube && cube.past) calGoTo(cube.from);                 /* it was turning the other way, past halfway: its title goes back */
+  const from = cube ? cube.from : S.yv != null ? { yv: S.yv } : { ym: S.ym.slice() };
+  const n = from.ym ? from.ym[0] * 12 + from.ym[1] + d : 0, to = from.yv != null ? { yv: from.yv + d } : { ym: [Math.floor(n / 12), n % 12] };
+  if (cube) cancelAnimationFrame(cube.raf);
+  b.next.className = "grid" + (to.yv != null ? " yv" : "");
+  b.next.innerHTML = to.yv != null ? yearGrid(to.yv) : monthGrid(to.ym[0], to.ym[1]);
+  b.w.classList.add("turning");
+  const W = b.w.clientWidth, h0 = $("#grid").offsetHeight, h1 = b.next.offsetHeight, H = Math.max(h0, h1);
+  b.zoom.style.height = H + "px"; b.s0.style.height = h0 + "px"; b.s1.style.height = h1 + "px";
+  b.w.style.perspective = Math.round(W * 3) + "px"; b.w.style.perspectiveOrigin = "50% " + Math.round(b.zoom.offsetTop + H / 2) + "px";
+  cube = { d, from, to, W, ang: 0, past: false, raf: 0, goal: null, b, fade: reduced() };
+  cubePlace();
+  return true;
+}
+/** Puts the box where cube.ang says (0 to 90°, a little past while a finger pulls it). */
+function cubePlace() {
+  const c = cube, b = c.b, half = c.W / 2, p = Math.min(1.2, c.ang / 90), q = Math.min(1, p);
+  if (c.fade) { b.f0.style.opacity = (1 - q).toFixed(3); b.f1.style.opacity = q.toFixed(3); }
+  else {
+    b.f0.style.transform = "translateZ(" + half + "px)";
+    b.f1.style.transform = "rotateY(" + 90 * c.d + "deg) translateZ(" + half + "px)";
+    b.box.style.transform = "translateZ(" + -half + "px) rotateY(" + (-c.ang * c.d).toFixed(2) + "deg)";
+    b.zoom.style.transform = "scale(" + (1 - .16 * Math.sin(q * Math.PI)).toFixed(4) + ")";
+    b.s0.style.opacity = (q * .55).toFixed(3); b.s1.style.opacity = (Math.max(0, 1 - p) * .55).toFixed(3);
+  }
+  const past = c.ang >= 45;
+  if (past !== c.past) { c.past = past; calGoTo(past ? c.to : c.from); }       /* the name and counts change halfway round */
+}
+function cubeTween(to, msecs, ease, done) {
+  const c = cube; cancelAnimationFrame(c.raf); c.goal = to;
+  const from = c.ang, t0 = performance.now();
+  const step = now => {
+    if (cube !== c) return;
+    const t = Math.min(1, (now - t0) / msecs); c.ang = from + (to - from) * ease(t); cubePlace();
+    if (t < 1) c.raf = requestAnimationFrame(step); else { c.raf = 0; done(); }
+  };
+  c.raf = requestAnimationFrame(step);
+}
+/** Takes the box away: the grid is flat again, the side face empty. */
+function cubeClear() {
+  const c = cube; if (!c) return;
+  cube = null; cancelAnimationFrame(c.raf);
+  const b = c.b; b.w.classList.remove("turning"); b.w.style.perspective = ""; b.w.style.perspectiveOrigin = "";
+  [b.zoom, b.box, b.f0, b.f1].forEach(e => { e.style.transform = ""; e.style.opacity = ""; });
+  b.zoom.style.height = ""; b.next.innerHTML = "";
+}
+/** The turn is done: the calendar is the new month (or year). */
+function cubeFinish() {
+  const to = cube.to; cubeClear();
+  if (to.yv != null) S.yv = to.yv; else S.ym = to.ym.slice();
+  closeHold(true);
+  keepFocus(() => { drawCal(); if (S.yv == null) drawList(); });
+}
+/** < and >: a whole turn, 620 ms, or a quick crossfade with Reduce Motion. A tap while one turns finishes it first. */
+function calTurn(d) {
+  if (cubeSw && cubeSw.on) return;
+  if (cube) { if (cube.goal === 90) cubeFinish(); else cubeClear(); }
+  if (!cubeStart(d)) { shiftCal(d); return; }
+  cubeTween(90, cube.fade ? 200 : 620, cube.fade ? (t => t) : cubeEase().eio, cubeFinish);
 }
 document.addEventListener("touchstart", e => {
-  calSw = null;
+  cubeSw = null;
   const wrap = e.target.closest && e.target.closest(".caltile .calwrap");
-  if (!wrap || e.touches.length !== 1 || dlg.open) return;                    /* a touch elsewhere lets a slide finish */
-  const t = e.touches[0], base = calCatch();
-  calSw = { x: t.clientX, y: t.clientY, base, now: base, last: t.clientX, at: e.timeStamp, v: 0, on: base !== 0, off: false, w: wrap.clientWidth };
+  if (!wrap || e.touches.length !== 1 || dlg.open || (cube && cube.fade)) return;
+  const t = e.touches[0], caught = !!cube;
+  if (caught) { cancelAnimationFrame(cube.raf); cube.raf = 0; cube.goal = null; }      /* a new touch takes a turn where it is */
+  cubeSw = { x: t.clientX, y: t.clientY, dx: 0, a0: caught ? cube.ang : 0, d0: caught ? cube.d : 0, on: caught, off: false, hist: [[t.clientX, e.timeStamp]] };
 }, { passive: true });
 document.addEventListener("touchmove", e => {
-  const d = calSw; if (!d || d.off || e.touches.length !== 1) return;
+  const d = cubeSw; if (!d || d.off || e.touches.length !== 1) return;
   const t = e.touches[0], dx = t.clientX - d.x, dy = t.clientY - d.y;
   if (!d.on) {
     if (Math.abs(dy) >= 10 && Math.abs(dy) >= Math.abs(dx)) { d.off = true; return; }      /* up or down: the page scrolls */
@@ -281,28 +402,35 @@ document.addEventListener("touchmove", e => {
     d.on = true;
   }
   if (e.cancelable) e.preventDefault();
-  const w = calWrap(); if (w) w.classList.add("sliding");
   if ($("#holdm")) closeHold(true);
-  if (e.timeStamp > d.at) d.v = (t.clientX - d.last) / (e.timeStamp - d.at);
-  d.last = t.clientX; d.at = e.timeStamp; d.now = d.base + dx;
-  if (!reduced()) calSet(d.now, 0);
+  d.hist.push([t.clientX, e.timeStamp]); while (d.hist.length > 2 && e.timeStamp - d.hist[0][1] > 100) d.hist.shift();
+  d.dx = dx;
+  if (!reduced()) cubeDrag(d);                                /* with Reduce Motion nothing follows the finger */
 }, { passive: false });
-const calEnd = e => {
-  const d = calSw; calSw = null;
+/** The box follows the finger: the grid's width is 110°. Nothing is drawn again while it's down (the day under the finger
+    stays on the page, or its touchend would never arrive). */
+function cubeDrag(d) {
+  const W = cube ? cube.W : $(".caltile .calwrap").clientWidth, signed = (d.d0 ? d.a0 * d.d0 : 0) - d.dx / W * 110, want = Math.sign(signed);
+  if (want && (!cube || cube.d !== want) && !cubeStart(want)) return;
+  if (!cube) return;
+  cube.goal = null; cube.ang = want ? Math.min(100, Math.abs(signed)) : 0; cubePlace();
+}
+const cubeLetGo = e => {
+  const d = cubeSw; cubeSw = null;
   if (!d || !d.on) return;
   calDragged = performance.now();
-  const v = e.timeStamp - d.at > 100 ? 0 : d.v, x = d.now, cut = d.base ? d.w / 2 : d.w / 5;      /* caught while sliding: it goes to the nearer month */
-  const by = v < -0.4 ? 1 : v > 0.4 ? -1 : x < -cut ? 1 : x > cut ? -1 : 0;
-  if (reduced()) { calDone(); if (by) shiftCal(by); return; }
-  if (!by) { calSet(0, 380); calAnim = { phase: "in", timer: setTimeout(calDone, 400) }; return; }      /* not far enough: it springs back */
-  const W = d.w + 16;
-  calSet(-by * W, 170, "cubic-bezier(.4,0,1,1)");
-  calAnim = { phase: "out", by, w: W, timer: setTimeout(() => {
-    shiftCal(by); calSet(by * W, 0); void $("#grid").offsetWidth; calSet(0, 420);
-    calAnim = { phase: "in", timer: setTimeout(calDone, 440) };
-  }, 175) };
+  const a = d.hist[0], z = d.hist[d.hist.length - 1], v = e.timeStamp - z[1] > 100 ? 0 : (z[0] - a[0]) / Math.max(1, z[1] - a[1]);
+  if (reduced()) {                                             /* let go far enough, or a flick: it crossfades to the next */
+    const signed = -d.dx / $(".caltile .calwrap").clientWidth * 110, by = Math.abs(v) > .45 ? -Math.sign(v) : Math.abs(signed) > 45 ? Math.sign(signed) : 0;
+    if (by) calTurn(by);
+    return;
+  }
+  if (!cube) return;
+  const flick = Math.abs(v) > .45 && -Math.sign(v) === cube.d;
+  if (cube.ang > 45 || flick) cubeTween(90, Math.max(180, Math.min(620, (90 - cube.ang) / 90 * 620 * (Math.abs(v) > .6 ? .6 : 1))), cubeEase().eo, cubeFinish);
+  else cubeTween(0, 300, cubeEase().eo, cubeClear);              /* not far enough: it springs back */
 };
-document.addEventListener("touchend", calEnd); document.addEventListener("touchcancel", calEnd);
+document.addEventListener("touchend", cubeLetGo); document.addEventListener("touchcancel", cubeLetGo);
 /* the tap that ends a swipe opens no day */
 document.addEventListener("click", e => { if (performance.now() - calDragged < 400 && e.target.closest && e.target.closest("#grid")) { e.preventDefault(); e.stopPropagation(); } }, true);
 
@@ -457,7 +585,7 @@ Object.assign(TAPS, {
   "filter-reset": () => { Object.keys(S.f).forEach(k => S.f[k] = true); filterChanged(); },
   "acc": el => { S.acc = S.acc === el.dataset.acc ? "" : el.dataset.acc; SHEETS.filter.sync(); },
   "tick": el => { S.f[el.dataset.tick] = !S.f[el.dataset.tick]; filterChanged(); },
-  "month": el => shiftCal(+el.dataset.by),
+  "month": el => calTurn(+el.dataset.by),
   "mlabel": () => { S.yv = S.yv == null ? S.ym[0] : null; keepFocus(() => drawCal()); },                    /* the month view and the year view */
   "ymonth": el => { S.ym = [S.yv, +el.dataset.m]; S.yv = null; drawCal(); drawList(); focusForKeys($("#mlabel")); },
   "mkey": () => { const key = $("#mkey"); if (key) showKey(key.hidden); },
@@ -469,6 +597,7 @@ Object.assign(TAPS, {
     openSheet(el.dataset.item, false, "", x && el.dataset.item[0] === "b" && moneyOf(x).cancelled ? "money" : "");      /* a row under Refunds to send: the Money sheet, with its refund tick */
   },
   "day": (el, e) => calTap(el, keyed),
+  "empty": el => { const cell = el.closest("[data-iso]"); if (cell) openDayCard(cell, { empty: true, iso: cell.dataset.iso }, keyed); },
   "make": el => { if (!held || held.id !== picked) return; held.eventDate = el.dataset.skip != null ? "" : $("#edate").value; sheetFor = picked; confirmClient(); },
   "date-back": () => openSheet(picked, true),
   "new": () => openNew(),
@@ -559,11 +688,10 @@ function swipeHint() {
   }, 700);
 }
 
-/* ---------- a tap on a booking's day on the calendar: Board, Screen, Money and Details (version 22) ----------
-   A tap puts four round buttons beside the day (a hold of a second did, in version 21); each opens its sheet over the
-   calendar, and closing that comes back to the same month. A day with more than one client (two bookings, or a booking and
-   an enquiry) asks which client first. A day with only an enquiry opens the enquiry, as before. On a laptop a click on a
-   name does the same for that client. Focus moves into the menu only when it was opened with a key. */
+/* ---------- a tap on a day on the calendar: its card (version 23; four round buttons in version 22) ----------
+   A tap flips the day over into its card (card.js): a booking's, an enquiry's, or for an empty day from today on, a small
+   card to add a booking on it. A day with more than one client (two bookings, or a booking and an enquiry) asks which
+   client first, and the card flips out of that day. On a laptop a click on a name opens that client's card. */
 let holdFrom = null;
 const HOLD_ACTS = [["board", "Board"], ["screen", "Screen"], ["money", "Money"], ["details", "Details"]];
 /** Who a tapped day (or a clicked name on a laptop) stands for: bookings first, the most urgent first, then enquiries. */
@@ -573,25 +701,22 @@ function dayClients(cell, pill) {
   const one = pill && on.find(i => i.id === pill.dataset.item);
   return one ? [one] : on;
 }
-/** A tap on a day or a name: the menu for a booking, an enquiry's sheet, or which client first. byKey = Enter or Space. */
+/** A tap on a day or a name: its client's card, or which client first. byKey = Enter or Space. */
 function calTap(el, byKey) {
   const cell = el.closest("[data-iso]"), list = dayClients(cell, el.classList.contains("pill") ? el : null);
   if (!list.length) return;
-  if (list.length === 1 && !list[0].booking) { openSheet(list[0].id); return; }
+  if (list.length === 1) { openDayCard(cell, list[0], byKey); return; }
   openHold(cell, list, byKey);
 }
 addEventListener("scroll", () => { if ($("#holdm")) closeHold(); }, { passive: true });
 
-/** The menu for a tapped day: which client first if there are more, then the four buttons. */
+/** "Which client?" for a tapped day with more than one client on it. */
 function openHold(cell, list, byKey) {
-  if (!list.length) return;
+  if (list.length < 2) return;
   closeHold(true); holdFrom = cell;
   const wrap = document.createElement("div"); wrap.className = "holdwrap"; wrap.id = "holdm";
-  const one = list.length === 1 ? list[0] : null;
   wrap.innerHTML = "<button class=\"holdscrim\" type=\"button\" data-do=\"hold-close\" tabindex=\"-1\" aria-label=\"Close the menu\"></button>" +
-    "<div class=\"holdm\" role=\"group\" aria-label=\"" + esc(one ? one.name : "Which client?") + "\">" + (one
-      ? "<p class=\"holdn\">" + esc(one.name) + "</p><div class=\"holdacts\">" + HOLD_ACTS.map(a => "<button type=\"button\" class=\"qbtn\" data-do=\"hold-go\" data-act=\"" + a[0] + "\" data-who=\"" + one.id + "\" data-fid=\"hold-" + a[0] + "\" aria-label=\"" + a[1] + ", " + esc(one.name) + "\"><span class=\"qc\" aria-hidden=\"true\"><svg width=\"21\" height=\"21\" viewBox=\"0 0 24 24\">" + QUICK_ICON[a[0]] + "</svg></span><span class=\"ql\" aria-hidden=\"true\">" + a[1] + "</span></button>").join("") + "</div>"
-      : "<p class=\"holdn\">Which client?</p><div class=\"holdpick\">" + list.map(i => "<button type=\"button\" class=\"holdc\" data-do=\"hold-pick\" data-who=\"" + i.id + "\" data-fid=\"hold-pick-" + i.id + "\"" + (i.booking ? "" : " aria-haspopup=\"dialog\"") + ">" + (i.booking ? "<i class=\"dot " + i.kind + "\" aria-hidden=\"true\"></i>" : "<i class=\"keyq\" aria-hidden=\"true\"></i>") + esc(i.name) + (i.booking ? "" : "<span class=\"sr\">, enquiry</span>") + "</button>").join("") + "</div>") + "</div>";
+    "<div class=\"holdm\" role=\"group\" aria-label=\"Which client?\">" + "<p class=\"holdn\">Which client?</p><div class=\"holdpick\">" + list.map(i => "<button type=\"button\" class=\"holdc\" data-do=\"hold-pick\" data-who=\"" + i.id + "\" data-fid=\"hold-pick-" + i.id + "\"" + (i.booking ? "" : " aria-haspopup=\"dialog\"") + ">" + (i.booking ? "<i class=\"dot " + i.kind + "\" aria-hidden=\"true\"></i>" : "<i class=\"keyq\" aria-hidden=\"true\"></i>") + esc(i.name) + (i.booking ? "" : "<span class=\"sr\">, enquiry</span>") + "</button>").join("") + "</div>" + "</div>";
   $("#app").appendChild(wrap);
   /* beside the day: above it, or below it when there is no room above (the phone's top bar covers the top) */
   const m = $(".holdm", wrap), r = cell.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight, topMin = phone() ? $(".bar.ph").getBoundingClientRect().bottom + 6 : 8;
@@ -609,12 +734,7 @@ Object.assign(TAPS, {
   "hold-close": () => closeHold(),
   "hold-pick": (el, e) => {
     const i = itemOf(el.dataset.who), cell = holdFrom; if (!i || !cell) return;
-    if (i.booking) openHold(cell, [i], keyed); else { closeHold(true); openSheet(i.id); }      /* an enquiry opens as it does on its own day */
-  },
-  "hold-go": el => {
-    const id = el.dataset.who, row = +id.slice(1), act = el.dataset.act; closeHold(true);
-    if (act === "board" || act === "screen") openPreview(row, act);
-    else if (act === "money") openMoney(row);
-    else openDetails(row);
+    closeHold(true);
+    openDayCard(cell, i, keyed);                                            /* the client's card flips out of the day */
   }
 });

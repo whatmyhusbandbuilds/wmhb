@@ -30,6 +30,9 @@ function todayIso() {
   return p.year + "-" + p.month + "-" + p.day;
 }
 const clock = t => new Intl.DateTimeFormat("en-NZ", { timeZone: "Pacific/Auckland", hour: "numeric", minute: "2-digit" }).format(new Date(t)).replace(/\s/g, " ").toLowerCase();
+/** When the tracker was read, in words: "9:14 am today", "4:02 pm yesterday", "11:30 am on Sat 28 Nov". */
+const readWhen = t => { const d = new Intl.DateTimeFormat("en-CA", { timeZone: "Pacific/Auckland" }).format(new Date(t)), today = todayIso();
+  return clock(t) + (d === today ? " today" : d === addDays(today, -1) ? " yesterday" : " on " + fmt(d)); };
 const listAnd = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
 const phone = () => !matchMedia("(min-width:1000px)").matches;
 const copy = x => JSON.parse(JSON.stringify(x));
@@ -319,7 +322,8 @@ function go(tab) {
   S.tab = tab;
   const t = TABS.find(x => x.id === tab), screen = SCREENS[tab], title = t.label.toLowerCase();
   let body;
-  if (t.next || !screen) body = headHtml(title) + (t.next ? boxHtml("We design this screen next. It will have:", t.next) : "") + (tab === "settings" && VERSION ? "<p class=\"ver\">Version " + VERSION + "</p>" : "");
+  if (t.next || !screen) body = headHtml(title) + (t.next ? boxHtml("We design this screen next. It will have:", t.next) : "") + (tab === "settings" && VERSION ? "<p class=\"ver\">Version " + VERSION + "</p>" : "") +
+    (tab === "settings" && !DEMO && S.data && S.readAt ? "<p class=\"ver\" id=\"readat\">Read from the tracker at " + readWhen(S.readAt) + "</p>" : "");
   else if (!S.data) body = headHtml(title, screen.right) + (S.trouble ? troubleHtml() : "<p class=\"wait wm-card\" role=\"status\"><span>Loading your bookings…</span></p>");
   else body = (screen.top && screen.top() || headHtml(title, screen.right, !phone() && screen.side ? screen.side() : null, screen.head)) + troubleHtml() + screen.html() + footHtml();
   /* a screen with no laptop design keeps the phone layout, in a centred column */
@@ -330,6 +334,7 @@ function go(tab) {
 /** Brings the screen up to date after the data changes, without drawing it all again. */
 function refresh() {
   if (S.data) {
+    keepCopy();
     S.T = readTerms(S.data); S.payBy = {}; S.payAll = {};
     (S.data.payments || []).forEach(p => { (S.payAll[p.invoice] = S.payAll[p.invoice] || []).push(p); if (!p.removed) (S.payBy[p.invoice] = S.payBy[p.invoice] || []).push(p); });      /* a removed row stays for History, and counts for nothing */
     build(S.data);
@@ -367,7 +372,7 @@ function troubleHtml() {
 }
 function stamp() {
   const el = $("#fresh"); if (!el) return;
-  el.textContent = DEMO ? "Sample data, made up for testing the screens. Nothing is saved." : "Read from the tracker at " + clock(S.readAt) + ".";
+  el.textContent = DEMO ? "Sample data, made up for testing the screens. Nothing is saved." : "Read from the tracker at " + readWhen(S.readAt) + ".";
 }
 
 /* ---------- sheets: one <dialog>, a bottom sheet on the phone and a centred box on a laptop ---------- */
@@ -494,6 +499,31 @@ function downDone() {
   dlg.removeAttribute("style"); dlg.classList.remove("held"); dlg.style.animation = "none"; void dlg.offsetWidth; dlg.style.animation = "";
   backOrHide();
 }
+
+/* ---------- the copy on this device (version 23) ----------
+   The app opens straight from the last data it had, kept on this device, with no loading screen and no read: the tracker
+   is read only when Refresh is tapped, on the very first open on a device (no copy yet), and when brief words are waiting
+   to save once the internet is back. Every change still saves to the tracker as before, and the copy follows the screen:
+   a change is in it at once, and goes back out of it if the save fails; a read replaces it. Changes made straight in the
+   tracker, or on another device, show after a Refresh. Demo mode keeps no copy. */
+const COPY = "wmhb2.copy";
+let copyTimer = 0;
+/** The data changed: the copy is written a moment later (once, however many changes come together). */
+function keepCopy() { if (DEMO || !S.data) return; clearTimeout(copyTimer); copyTimer = setTimeout(writeCopy, 250); }
+function writeCopy() {
+  clearTimeout(copyTimer); copyTimer = 0;
+  if (DEMO || !S.data) return;
+  try { localStorage.setItem(COPY, JSON.stringify({ readAt: S.readAt, data: S.data })); }
+  catch (e) { try { localStorage.removeItem(COPY); } catch (e2) {} }           /* no room on this device: it reads the tracker on opening, as before */
+}
+function readCopy() {
+  if (DEMO || !KEY) return null;
+  try { const c = JSON.parse(localStorage.getItem(COPY) || "null"); return c && c.data && typeof c.data === "object" && Array.isArray(c.data.bookings) ? c : null; }
+  catch (e) { return null; }
+}
+/* leaving (or the app put away): a copy still waiting is written now */
+addEventListener("pagehide", () => { if (copyTimer) writeCopy(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && copyTimer) writeCopy(); });
 
 /* ---------- talking to the tracker ---------- */
 async function server(fn, arg) {
@@ -630,14 +660,15 @@ matchMedia("(min-width:1000px)").addEventListener("change", () => {
   $("#menu").classList.remove("open"); $("#scrim").classList.remove("on"); document.body.classList.remove("lock"); $("#main").inert = false;
   hide(); go(S.tab);
 });
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.data && !DEMO && !dlg.open && !saving && Date.now() - S.readAt > 120000) load(); });
+/* coming back to the app reads nothing (version 23): the tracker is read when Refresh is tapped */
 
 /* ---------- start ---------- */
 function start() {
   $$(".ruler").forEach(el => el.setAttribute("d", RULER));
   if (/[?&]fresh=/.test(location.search)) { try { history.replaceState(null, "", location.pathname + withoutFresh(location.search) + location.hash); } catch (e) {} }
-  go(S.tab);
-  load();
+  const kept = readCopy();
+  if (kept) { S.data = kept.data; S.readAt = kept.readAt || 0; refresh(); }      /* straight from the copy: no loading screen, no read */
+  else { document.documentElement.classList.remove("hascopy"); go(S.tab); load(); }      /* a first open on this device (or demo): read the tracker */
   checkVersion();
 }
 
@@ -670,6 +701,7 @@ function reloadSoon() {
   let tried = {}; try { tried = JSON.parse(sessionStorage.getItem("wmhb2.fresh") || "{}"); } catch (e) {}
   if (tried[newer]) return;                                            /* once only for each version, so it can never go round in circles */
   tried[newer] = 1; try { sessionStorage.setItem("wmhb2.fresh", JSON.stringify(tried)); } catch (e) {}
+  if (copyTimer) writeCopy();                                          /* the new version opens from the copy too */
   const search = withoutFresh(location.search);
   location.replace(location.pathname + (search ? search + "&" : "?") + "fresh=" + newer + location.hash);
 }
