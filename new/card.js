@@ -88,7 +88,9 @@ const cardIcon = (paths, size) => "<svg class=\"fic\" width=\"" + size + "\" hei
 /** The status chip: what is late, if anything ("Deposit 5 days late"), or where it is up to. */
 function cardChip(item) {
   const late = lateOf(item.ref);
-  return late ? late.what + " " + late.days + " day" + (late.days === 1 ? "" : "s") + " late" : CARD_CHIP[item.kind];
+  if (late) return late.what + " " + late.days + " day" + (late.days === 1 ? "" : "s") + " late";
+  const f = item.kind === "deposit" ? moneyOf(item.ref) : null;                 /* deposit in: how much is left (version 26) */
+  return f && f.owing > 0 ? CARD_CHIP.deposit + ", " + money(f.owing) + " to pay" : CARD_CHIP[item.kind];
 }
 /* ---------- when the full payment is due: a leaf torn off a desk calendar (Aadil's E, version 24) ----------
    The same date the Money tab shows in "Next: Balance … due …" for a client whose deposit is in: a date written in the
@@ -132,7 +134,8 @@ function cardFace(item) {
     "<span class=\"fbm2 floc\">" + cardIcon(PIN, 15) + "<span>" + esc(lines[2]) + "</span></span></button></div>" +
     (leaf ? leafHtml(item, leaf) : "") +
     "<div class=\"facts\">" + CARD_ACTS.map(a => "<button type=\"button\" class=\"fact\" data-act=\"" + a[0] + "\" data-fid=\"fc-" + a[0] + "\" aria-label=\"" + a[1] + ", " + esc(b.client) + "\">" + cardIcon(QUICK_ICON[a[0]], 26) + "<span>" + a[1] + "</span></button>").join("") + "</div>" +
-    "<p class=\"fbh\">Swipe down or tap outside to close</p></div>";
+    /* along the bottom (version 26): the invoice number, and the swipe's Cancel as "Cancel or change date" */
+    "<div class=\"fbot\"><span class=\"finv\">" + esc(txt(b.invoice)) + "</span><button type=\"button\" class=\"fcx\" data-act=\"cancel\" data-fid=\"fc-cancel\" aria-haspopup=\"dialog\" aria-label=\"Cancel or change date, " + esc(b.client) + "\">Cancel or change date</button></div></div>";
 }
 
 /* ---------- where it flies ---------- */
@@ -215,6 +218,7 @@ function fcAct(act) {
   else if (act === "money") openMoney(row);
   else if (act === "client") openSheet("b" + row);                              /* the client's details, as a tap on them in the list (version 24) */
   else if (act === "bond") openBond(row);
+  else if (act === "cancel") openCancel(row);                                    /* the same sheet as the swipe's Cancel (version 26) */
   else openDetails(row);
 }
 /** The Money sheet with its bond in view and focused, where the bond is ticked as paid (version 24). */

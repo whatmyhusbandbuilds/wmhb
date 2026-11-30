@@ -1,7 +1,7 @@
 "use strict";
 /* wmhb app: the client sheets (Aadil's workflow of 27 Nov 2026; split in two in version 22).
    - The client sheet is about the client, the event and the package: contact, client, event, package, and the status in its
-     colour (it follows the money, so it isn't changed here). It opens from a Clients list row, Event day and anywhere else
+     colour (it follows the money, so it isn't changed here). It opens from a Calendar list row, Event day and anywhere else
      a client is opened to look at.
    - The Money sheet holds the money: bar B, the amount box, the bond tick and History, and for a cancelled booking its
      refund. It opens from the swipe's Money button, the calendar's Money option, a Money card, the bonds list, a row under
@@ -432,7 +432,7 @@ function cancelPane(b) {
     (r.late ? line("Kept: it’s past the balance due date", r.kept ? "−" + money(r.kept) : money(0)) : line("Minus the deposit (non-refundable)", r.kept ? "−" + money(r.kept) : money(0))) +
     (r.bond ? line("Plus the bond", money(r.bond)) : "") + line("Refund", money(r.total), "sum") + "</div>" +
     (r.late ? "<p class=\"cxnote\">It’s on or after the balance due date" + (r.due ? " (" + fmt(r.due) + ")" : "") + ", so the balance is kept unless the date is rebooked. The refund is the bond only.</p>" : "") +
-    "<p class=\"cxnote\">Confirm marks the booking cancelled. The refund isn’t sent or logged by the app: it stays on the Clients list until you tick Refund sent on their sheet.</p>";
+    "<p class=\"cxnote\">Confirm marks the booking cancelled. The refund isn’t sent or logged by the app: it stays under Refunds to send on the Calendar until you tick Refund sent on their sheet.</p>";
 }
 function datePane(b) {
   const [y, m] = cx.ym, today = todayIso(), lead = (new Date(Date.UTC(y, m, 1)).getUTCDay() + 6) % 7, days = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();

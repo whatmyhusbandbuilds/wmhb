@@ -84,12 +84,16 @@ const word = i => i.kind === "booked" ? "booked" : i.kind === "deposit" ? "depos
 SCREENS.clients = {
   /* no Add a booking button in the top bar (version 23): bookings are added from an empty day on the calendar (card.js) */
   html() {
-    return "<div class=\"fbar ph\" data-screen=\"clients\"><button class=\"cardbtn wm-card\" type=\"button\" id=\"fopen\" data-do=\"filter-open\" data-fid=\"fopen\" aria-haspopup=\"dialog\"><svg aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\"><path d=\"M4 6h16M7 12h10M10 18h4\"/></svg>Filters<span class=\"ontag\" id=\"fon\" hidden>On</span></button><p class=\"fsum\" id=\"fsum\"></p></div>" +
-      "<div class=\"cols\"><div class=\"panel wm-card lp\" id=\"panel\" aria-label=\"Filter the calendar\"></div>" +
+    /* no Filters row above the calendar on the phone (version 26): a quiet Filter button in the calendar's header instead */
+    return "<div class=\"cols\" data-screen=\"clients\"><div class=\"panel wm-card lp\" id=\"panel\" aria-label=\"Filter the calendar\"></div>" +
       "<div class=\"cal\"><div id=\"clashes\"></div>" +
-      "<div class=\"caltile\"><div class=\"mbar\"><div class=\"mmid\"><button type=\"button\" class=\"mlabel\" id=\"mlabel\" data-do=\"mlabel\" data-fid=\"mlabel\" aria-live=\"polite\"></button><button type=\"button\" class=\"mcounts\" id=\"mcounts\" data-do=\"mkey\" data-fid=\"mcounts\" aria-expanded=\"false\" aria-controls=\"mkey\"></button></div>" +
-      "<div class=\"mpair\"><button type=\"button\" data-do=\"month\" data-by=\"-1\" data-fid=\"prev\" aria-label=\"Previous month\">" + TURN_L + "</button><button type=\"button\" data-do=\"month\" data-by=\"1\" data-fid=\"next\" aria-label=\"Next month\">" + TURN_R + "</button></div></div>" +
+      "<div class=\"caltile\"><div class=\"mbar\"><button type=\"button\" class=\"mlabel\" id=\"mlabel\" data-do=\"mlabel\" data-fid=\"mlabel\" aria-live=\"polite\"></button>" +
+      "<div class=\"mpair\"><button type=\"button\" data-do=\"month\" data-by=\"-1\" data-fid=\"prev\" aria-label=\"Previous month\">" + TURN_L + "</button><button type=\"button\" data-do=\"month\" data-by=\"1\" data-fid=\"next\" aria-label=\"Next month\">" + TURN_R + "</button></div>" +
+      "<button type=\"button\" class=\"mcounts\" id=\"mcounts\" data-do=\"mkey\" data-fid=\"mcounts\" aria-expanded=\"false\" aria-controls=\"mkey\"></button>" +
+      "<button type=\"button\" class=\"mfilt ph\" id=\"mfilt\" data-do=\"filter-open\" data-fid=\"mfilt\" aria-haspopup=\"dialog\" aria-label=\"Filter the calendar\"><svg aria-hidden=\"true\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\"><path d=\"M4 6h16M7 12h10M10 18h4\"/></svg><span>Filter</span></button></div>" +
       "<div class=\"mkey\" id=\"mkey\" hidden><span><i class=\"dot\" aria-hidden=\"true\"></i>Booked</span><span><i class=\"dot deposit\" aria-hidden=\"true\"></i>Deposit received</span><span><i class=\"dot waiting\" aria-hidden=\"true\"></i>Waiting on deposit</span><span><i class=\"keyq\" aria-hidden=\"true\"></i>Enquiry</span><span><i class=\"dot done\" aria-hidden=\"true\"></i>Done</span><span><i class=\"bang\" aria-hidden=\"true\">!</i>Clash</span></div>" +
+      /* when a filter is on (phone): what it shows, and Reset, between the header and the days */
+      "<div class=\"fline ph\" id=\"fline\" hidden><span id=\"fsum\"></span><button type=\"button\" class=\"flreset\" data-do=\"fline-reset\" data-fid=\"fline-reset\">Reset</button></div>" +
       "<div class=\"calwrap\"><div class=\"grid dows\" aria-hidden=\"true\">" + ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(d => "<div class=\"dow\">" + d + "</div>").join("") + "</div>" +
       "<div class=\"czoom\"><div class=\"ccube\"><div class=\"cface c0\"><div class=\"grid\" id=\"grid\"></div><i class=\"cshade\"></i></div><div class=\"cface c1\" aria-hidden=\"true\" inert><div class=\"grid\" id=\"gridnext\"></div><i class=\"cshade\"></i></div></div></div></div></div></div>" +
       "<div class=\"list\" id=\"list\"></div></div>";
@@ -113,7 +117,9 @@ const ticksS = () => STATUS_KEYS.map(k => tickHtml(k[0], k[1], k[2], true)).join
 const filterHead = "<div class=\"f-head\"><h2 id=\"dlg-title\">filter</h2><button class=\"linkbtn\" type=\"button\" data-do=\"filter-reset\" data-fid=\"reset\">Reset</button></div>";
 function drawFilter() {
   const on = offStatus().length + offType().length > 0, sum = filterSummary();
-  const fon = $("#fon"); if (fon) { fon.hidden = !on; $("#fsum").textContent = sum; }
+  /* the phone's Filter button turns into a white "Filter on", and the line under the header says what is showing (version 26) */
+  const fb = $("#mfilt"); if (fb) { fb.classList.toggle("on", on); $("span", fb).textContent = on ? "Filter on" : "Filter"; fb.setAttribute("aria-label", on ? "Filter the calendar, on: " + sum : "Filter the calendar"); }
+  const fl = $("#fline"); if (fl) { fl.hidden = !on; $("#fsum").textContent = sum; }
   const panel = $("#panel");
   if (!panel || phone()) return;
   if (!panel.firstChild) panel.innerHTML = filterHead.replace(" id=\"dlg-title\"", "") + "<h3 class=\"fh\">Bookings</h3>" + ticksS() + "<h3 class=\"fh\">Event type</h3>" + ticksT() + "<p class=\"fnote\"></p>";
@@ -136,6 +142,7 @@ function openFilter() {
 }
 /* While the filter sheet is open, a tick changes what is already there, so the tick and the opening sections can move. */
 SHEETS.filter = {
+  closed() { const b = $("#mfilt"); if (b && phone()) focusQuietly(b); },          /* back to the Filter button (version 26) */
   sync() {
     syncTicks(dlg);
     $$("[data-acc]", dlg).forEach(b => { const open = S.acc === b.dataset.acc; b.setAttribute("aria-expanded", open); $("#coll-" + b.dataset.acc).classList.toggle("open", open); });
@@ -490,9 +497,10 @@ function drawList() {
   const shown = S.items.filter(match), mName = MONTHS[S.ym[1]], sec = (title, rows) => "<h3 class=\"sec\">" + title + "</h3><div class=\"rows\">" + rows + "</div>";
   const refunds = S.refunds.length ? sec("Refunds to send", S.refunds.map(refundRow).join("")) : "";
   if (!phone()) { $("#list").innerHTML = sec("Everything that matches", shown.map(rowHtml).join("") || "<p class=\"empty\">Nothing matches these filters.</p>") + refunds; return; }
-  const month = shown.filter(inMonth), enq = shown.filter(i => !i.date && !i.booking), bk = shown.filter(i => !i.date && i.booking);
-  $("#list").innerHTML = sec("In " + mName, month.map(rowHtml).join("") || "<p class=\"empty\">Nothing in " + mName + (S.items.some(inMonth) ? " with these filters." : ".") + "</p>") +
-    (enq.length ? sec("Enquiries with no date yet", enq.map(rowHtml).join("")) : "") + (bk.length ? sec("Bookings with no date yet", bk.map(rowHtml).join("")) : "") + refunds;
+  /* the phone (version 26): no month's list, since a tap on a day opens its card; only what the calendar can't show, each
+     section only when it has rows: clients with no date yet (enquiries first), and refunds to send */
+  const undated = shown.filter(i => !i.date && !i.booking).concat(shown.filter(i => !i.date && i.booking));
+  $("#list").innerHTML = (undated.length ? sec("Not on the calendar yet", undated.map(rowHtml).join("")) : "") + refunds;
 }
 
 /* ---------- the date step when an enquiry becomes a booking ---------- */
@@ -583,6 +591,7 @@ dlg.addEventListener("change", e => {
 Object.assign(TAPS, {
   "filter-open": () => openFilter(),
   "filter-reset": () => { Object.keys(S.f).forEach(k => S.f[k] = true); filterChanged(); },
+  "fline-reset": () => { Object.keys(S.f).forEach(k => S.f[k] = true); filterChanged(); focusQuietly($("#mfilt")); },
   "acc": el => { S.acc = S.acc === el.dataset.acc ? "" : el.dataset.acc; SHEETS.filter.sync(); },
   "tick": el => { S.f[el.dataset.tick] = !S.f[el.dataset.tick]; filterChanged(); },
   "month": el => calTurn(+el.dataset.by),
@@ -679,7 +688,7 @@ document.addEventListener("touchend", swipeEnd); document.addEventListener("touc
 addEventListener("scroll", () => { if (swOpen && !sw) setOpen(swOpen, false); }, { passive: true });
 /** The first time Clients opens on a device, one row shows its buttons briefly and slides back, so Sara knows rows swipe. */
 function swipeHint() {
-  if (!phone()) return;
+  if (!phone() || !$("#list .srow")) return;                 /* only when a row that swipes is on screen (version 26) */
   let seen = true; try { seen = localStorage.getItem("wmhb2.swipeHint") === "1"; if (!seen) localStorage.setItem("wmhb2.swipeHint", "1"); } catch (e) { seen = true; }
   if (seen) return;
   setTimeout(() => {

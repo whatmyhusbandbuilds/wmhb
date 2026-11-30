@@ -156,9 +156,7 @@ h1{margin:16px 0 0;font-size:36px;font-weight:900;letter-spacing:-.05em;line-hei
 .scrim.on{opacity:1;pointer-events:auto}
 .wm-root .scrim:active{transform:none}
 
-/* ---------- clients: filter bar, clash boxes, calendar ---------- */
-.fbar{display:flex;align-items:center;gap:12px;padding:0 20px 12px}
-.fsum{flex:1;min-width:0;font-size:14px;font-weight:600;color:var(--mute);line-height:1.3}
+/* ---------- clients: clash boxes, calendar ---------- */
 .cardbtn svg{fill:none;stroke:var(--text);stroke-width:2.2;stroke-linecap:round}
 .ontag{padding:1px 7px;border-radius:3px;background:var(--text);color:var(--ink);font-size:12px;font-weight:800}
 .clash{margin:0 20px 12px;padding:10px 12px;border-radius:6px;border:1.5px solid var(--text);display:flex;align-items:center;gap:10px}
@@ -1328,3 +1326,32 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 .fbt>*{flex:none;white-space:nowrap}
 .fbt.wrap{flex-wrap:wrap;row-gap:6px}
 .fbt.wrap>*{white-space:normal}
+
+/* ======================================================================
+   Version 26 (Aadil, 30 Nov 2026): the Calendar screen. On the phone the month's list goes, Filter moves into the header;
+   a booking's card gets its invoice number and Cancel or change date along the bottom
+   ====================================================================== */
+/* the header: the month and its arrows, then the counts and (phone) Filter under the arrows */
+.caltile .mbar{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;row-gap:6px;align-items:center}
+.caltile .mbar .mlabel{grid-column:1;grid-row:1;justify-self:start}
+.caltile .mbar .mpair{grid-column:2;grid-row:1}
+.caltile .mbar .mcounts{grid-column:1;grid-row:2;justify-self:start}
+.mbar .mfilt{grid-column:2;grid-row:2;justify-self:end;position:relative;display:inline-flex;align-items:center;gap:5px;width:auto;height:24px;margin:0;padding:0 2px;border:0;border-radius:999px;background:none;box-shadow:none;color:#DEE1E4;font:700 12px/1 var(--font);letter-spacing:0;text-shadow:inherit}
+.mbar .mfilt svg{fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+/* its 44 px: down from just under the arrows, never over them */
+.mbar .mfilt::before{content:"";position:absolute;left:-8px;right:-8px;top:-2px;height:44px}
+.mbar .mfilt:active{background:none;box-shadow:none}
+/* a filter on: a white "Filter on" pill */
+.mbar .mfilt.on{padding:0 10px;background:#fff;color:#1C1B15;text-shadow:none;box-shadow:0 1px 3px rgba(0,0,0,.45)}
+.mbar .mfilt.on:active{background:#fff}
+/* and a line saying what is showing, with Reset */
+.fline{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:10px;background:rgba(0,0,0,.28);font-size:12.5px;font-weight:700;line-height:1.35;color:#FAFAF7}
+.fline>span{flex:1;min-width:0}
+.flreset{position:relative;flex:none;margin:0;padding:0;border:0;background:none;box-shadow:none;color:inherit;font:inherit;text-decoration:underline;text-underline-offset:2px}
+.flreset::before{content:"";position:absolute;left:-10px;right:-10px;top:50%;height:44px;transform:translateY(-50%)}
+.flreset:active{transform:none}
+/* a booking's card: along the bottom, the invoice number and Cancel or change date */
+.fbot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px 14px;font-size:12.5px;font-weight:700;line-height:1.2}
+.fcx{position:relative;margin:0 0 0 auto;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:inherit;font:inherit;text-decoration:underline;text-underline-offset:2px;text-shadow:inherit}
+.fcx::before{content:"";position:absolute;left:-8px;right:-8px;top:50%;height:44px;transform:translateY(-50%)}
+.fcx:active{transform:none}
