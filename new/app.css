@@ -1569,7 +1569,7 @@ dialog .mq-rows{margin-top:8px}
 .mq-tile{position:relative;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;min-width:0;padding:10px 12px;border-radius:14px}
 .mq-l{padding-right:20px;font-size:12px;font-weight:700;line-height:1.25;letter-spacing:-.01em;color:#DADCDF}
 .mq-v{font-size:24px;font-weight:900;letter-spacing:-.03em;line-height:1.15}
-.mq-i{position:absolute;top:0;right:0;display:flex;align-items:flex-start;justify-content:flex-end;width:44px;height:44px;margin:0;padding:8px 9px 0 0;border:0;border-radius:0 14px 0 14px;background:none;box-shadow:none;color:#C9CCD1}
+.mq-i{position:absolute;top:0;right:0;display:flex;align-items:flex-start;justify-content:flex-end;width:44px;height:44px;margin:0;padding:8px 9px 0 0;border:0;border-radius:0 14px 0 0;background:none;box-shadow:none;color:#C9CCD1}
 .mq-i span{display:flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;border:1.5px solid currentColor;font:800 11px/1 var(--font)}
 .mq-i[aria-expanded=true] span{background:#FAFAF7;border-color:#FAFAF7;color:#1C1B15}
 .wm-root .mq-i:active{transform:none}
