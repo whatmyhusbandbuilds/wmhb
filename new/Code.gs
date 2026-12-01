@@ -12,7 +12,7 @@
  *     version 28), and the Status, What happened, Booking ID, Got in touch by and Handle or number cells.
  *   - Google Drive: a brief photo, into the client's own folder inside the designs folder
  *     ("07 Client Designs", script property DESIGNS_FOLDER). The client's folder is named like the
- *     invoice folders, "005, Pearl", and is made the first time a photo is added.
+ *     invoice folders, "005, Ruby", and is made the first time a photo is added.
  *
  * What it never does
  *   - write to a cell that holds a formula (the grey "auto" columns),
@@ -42,6 +42,17 @@ const PHOTO_MAX_CHARS = 4000000;              // about 3 MB once decoded
 const PHOTOS_SHOWN = 12;
 const NOTE_LINE_MAX = 1000;                   // Notes, one note a line (version 30): the app's boxes stop at 300, but a longer note
 const NOTES_MAX = 5000;                       // already in the tracker (an enquiry's message can be 600) is kept whole
+/* A client's design (version 32): three pictures, each in the client's own folder in 07 Client Designs, with the Drive link of
+   the current one in its own column on the Designs tab. The columns are read only if they are there (no uploads otherwise);
+   saving needs them. */
+const DESIGN_PARTS = {
+  screen: { heading: 'Screen file', name: 'Screen' },
+  top: { heading: 'Top sticker file', name: 'Top sticker' },
+  bottom: { heading: 'Bottom sticker file', name: 'Bottom sticker' }
+};
+const DESIGN_VIEWS = { front: 'Board front', angle: 'Board angle' };     // the finished board, saved by the app for other phones
+const DESIGN_MAX_CHARS = 14000000;            // a design picture: about 10 MB once decoded (the app shrinks anything bigger first)
+const DESIGN_NOTE = 'wmhb design';            // starts the Drive description of every file the Design sheet saves: the brief photos skip them
 
 const ENQUIRY_STATUSES = ['New', 'Waiting on response', 'Waiting on deposit', 'Cancelled'];
 /* How a client got in touch. The Settings tab may hold its own list, called "Got in touch by". */
@@ -157,6 +168,10 @@ function newKey() {
 function checkTracker() {
   const found = [];
   try { read_(null, found); } catch (err) { found.push(String((err && err.message) || err)); }
+  try {                                       // the design's three columns (version 32): the app reads without them, but can't save a design
+    const designs = bookingTab_(TAB.designs);
+    Object.keys(DESIGN_PARTS).forEach(key => { if (!designs.col[DESIGN_PARTS[key].heading]) found.push('The Designs tab is missing its "' + DESIGN_PARTS[key].heading + '" heading.'); });
+  } catch (err) { /* the Designs tab itself is reported above */ }
   if (!found.length) console.log('The tracker has every tab and heading the app needs.');
   found.forEach(line => console.log('Check: ' + line));
   return found;
@@ -171,7 +186,9 @@ function doGet() {
 /** Reads need the key. Changes need the key and are done one at a time. */
 const READS = {
   getData: () => ({ data: read_() }),
-  getBriefPhotos: arg => getBriefPhotos_(arg)
+  getBriefPhotos: arg => getBriefPhotos_(arg),
+  getDesignFiles: arg => getDesignFiles_(arg),
+  getDesignBoard: arg => getDesignBoard_(arg)
 };
 const CHANGES = {
   setEnquiryStatus: arg => setEnquiryStatus_(arg),
@@ -186,7 +203,9 @@ const CHANGES = {
   setPacking: arg => setPacking_(arg),
   saveBrief: arg => saveBrief_(arg),
   addBriefPhoto: arg => addBriefPhoto_(arg),
-  setDesignPick: arg => setDesignPick_(arg)
+  setDesignPick: arg => setDesignPick_(arg),
+  saveDesignFile: arg => saveDesignFile_(arg),
+  saveDesignBoard: arg => saveDesignBoard_(arg)
 };
 const has_ = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
@@ -404,6 +423,8 @@ function readBookings_(day, problems) {
   const money = side(TAB.money, false), eventDay = side(TAB.eventDay, true), videos = side(TAB.videos, true), designs = side(TAB.designs, false);
   const folders = links_(videos.tab, 'Drive folder link', first, count);
   const photos = links_(designs.tab, 'Photos link', first, count);
+  const designFiles = {};                     // the design's current files (version 32), as Drive file ids: '' for none, or no column yet
+  Object.keys(DESIGN_PARTS).forEach(key => { designFiles[key] = links_(designs.tab, DESIGN_PARTS[key].heading, first, count).map(fileId_); });
   const canva = links_(designs.tab, 'Canva link', first, count);
 
   const text = value => String(value == null ? '' : value).trim();
@@ -500,7 +521,8 @@ function readBookings_(day, problems) {
         colours: text(designs.cell(i, 'Theme colours')),
         notes: text(designs.cell(i, 'Brief notes')),
         photos: photos[i] || '',
-        madeOn: isDate_(made) ? day(made) : text(made)
+        madeOn: isDate_(made) ? day(made) : text(made),
+        files: { screen: designFiles.screen[i] || '', top: designFiles.top[i] || '', bottom: designFiles.bottom[i] || '' }
       }
     });
   });
@@ -1326,7 +1348,7 @@ function inDesigns_(folder, designs) {
 
 /**
  * arg = {row, id, name, mime, data}. data is the picture as base64 text.
- * Saves it in the client's own folder inside the designs folder, named like the invoice folders: "005, Pearl"
+ * Saves it in the client's own folder inside the designs folder, named like the invoice folders: "005, Ruby"
  * (the last three digits of the invoice number, a comma, the client's name). The folder is made the first time,
  * and its link is kept in Designs > Photos link. A link there to a folder anywhere else is never written to.
  */
@@ -1336,7 +1358,20 @@ function addBriefPhoto_(arg) {
   if (!data) throw new Error('The picture arrived empty. Try again.');
   if (data.length > PHOTO_MAX_CHARS) throw new Error('That picture is too big. Try a smaller one.');
 
-  const clients = bookingTab_(TAB.clients), money = sideTab_(TAB.money), designs = sideTab_(TAB.designs);
+  const designs = sideTab_(TAB.designs), place = clientFolder_(row, designs), folder = place.folder;
+  const file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(data), mime, tidy_(arg.name, 80).replace(/[\\/]/g, ' ') || 'Brief photo'));
+  place.keepLink();
+  return { photo: { id: file.getId(), name: file.getName() }, folder: folder.getUrl() };
+}
+
+/**
+ * The client's own folder inside the designs folder, named like the invoice folders: "005, Ruby". The one Designs > Photos
+ * link points to if it sits directly inside the designs folder; otherwise one of that name there, or a new one. A folder
+ * anywhere else is never written to. Gives back {folder, keepLink()}: keepLink() points Photos link at it, after a save.
+ * Call before writing anything else: it checks the Photos link cell first.
+ */
+function clientFolder_(row, designs) {
+  const clients = bookingTab_(TAB.clients), money = sideTab_(TAB.money);
   const client = tidy_(clients.sheet.getRange(row, need_(clients, 'Client name')).getDisplayValue(), 80).replace(/[\\/]/g, ' ');
   const invoice = String(money.sheet.getRange(row, need_(money, 'Invoice no.')).getDisplayValue()).trim();
   const number = /^INV-(\d+)$/.exec(invoice);
@@ -1345,14 +1380,19 @@ function addBriefPhoto_(arg) {
   const linkCell = checked_(designs, row, [{ heading: 'Photos link', type: 'text', text: 'https://drive.google.com' }], lists_())[0];
 
   const top = designsFolder_();
-  let folder = null;
-  const linked = folderId_(links_(designs, 'Photos link', row, 1)[0] || '');
-  if (linked) { try { const f = DriveApp.getFolderById(linked); if (inDesigns_(f, top)) folder = f; } catch (err) { /* gone: find or make it below */ } }
+  let folder = linkedFolder_(row, designs, top);
   if (!folder) { const same = top.getFoldersByName(name); folder = same.hasNext() ? same.next() : top.createFolder(name); }
+  return {
+    folder: folder,
+    keepLink: () => { if (folderId_(links_(designs, 'Photos link', row, 1)[0] || '') !== folder.getId()) { linkCell.text = folder.getUrl(); writeValue_(linkCell); } }
+  };
+}
 
-  const file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(data), mime, tidy_(arg.name, 80).replace(/[\\/]/g, ' ') || 'Brief photo'));
-  if (folderId_(links_(designs, 'Photos link', row, 1)[0] || '') !== folder.getId()) { linkCell.text = folder.getUrl(); writeValue_(linkCell); }
-  return { photo: { id: file.getId(), name: file.getName() }, folder: folder.getUrl() };
+/** The folder Designs > Photos link points to, if it sits directly inside the designs folder; null otherwise. Makes nothing. */
+function linkedFolder_(row, designs, top) {
+  const linked = folderId_(links_(designs, 'Photos link', row, 1)[0] || '');
+  if (!linked) return null;
+  try { const f = DriveApp.getFolderById(linked); return inDesigns_(f, top || designsFolder_()) ? f : null; } catch (err) { return null; }      // gone, or not shared
 }
 
 /** arg = {row, id}. The client's brief photos, newest first, for the app to show and to use in the styles. */
@@ -1363,6 +1403,7 @@ function getBriefPhotos_(arg) {
   const files = DriveApp.getFolderById(id).getFiles(), pictures = [];
   while (files.hasNext()) {
     const file = files.next();
+    if (designFile_(file)) continue;          // the Design sheet's own pictures (version 32) aren't brief photos
     if (/^image\/(jpeg|png|webp)$/.test(String(file.getMimeType()))) pictures.push({ file: file, made: file.getDateCreated().getTime() });
   }
   pictures.sort((a, b) => b.made - a.made);
@@ -1372,6 +1413,127 @@ function getBriefPhotos_(arg) {
       return { id: one.file.getId(), name: one.file.getName(), mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()) };
     })
   };
+}
+
+/* ---------- the design: three pictures and the board they make (version 32) ---------- */
+
+/** A Drive file id from its link ("…/file/d/ID/view", "…?id=ID", or a bare id); '' if there is none. */
+function fileId_(link) {
+  const text = String(link || '').trim();
+  const match = /\/d\/([-\w]{20,})/.exec(text) || /[?&]id=([-\w]{20,})/.exec(text) || /^([-\w]{20,})$/.exec(text);
+  return match ? match[1] : '';
+}
+/** True for a file the Design sheet saved (its description starts with the note). */
+const designFile_ = file => String(file.getDescription() || '').indexOf(DESIGN_NOTE) === 0;
+/** True when the file sits directly in that folder. */
+function inFolder_(file, folder) {
+  const parents = file.getParents();
+  while (parents.hasNext()) if (parents.next().getId() === folder.getId()) return true;
+  return false;
+}
+const designDay_ = file => Utilities.formatDate(file.getDateCreated(), book_().getSpreadsheetTimeZone(), 'yyyy-MM-dd');
+
+/**
+ * arg = {row, id, part: 'screen' | 'top' | 'bottom', mime, data}. data is the picture as base64 text.
+ * Saves it in the client's folder as "Screen.png" (its own ending), points the part's column at it, then puts the picture it
+ * replaces in the Drive bin, but only if it is the file that column pointed to and it sits in that client's folder. Nothing
+ * is ever deleted for good. Gives back the new file's id and the day it was added.
+ */
+function saveDesignFile_(arg) {
+  const row = bookingRow_(arg), key = String(arg.part || ''), part = has_(DESIGN_PARTS, key) ? DESIGN_PARTS[key] : null;
+  if (!part) throw new Error('"' + key + '" is not a part of the design.');
+  const mime = String(arg.mime || ''), data = String(arg.data || '');
+  if (!/^image\/(jpeg|png|webp)$/.test(mime)) throw new Error('That file is not a picture the app can use. Try a PNG or a JPG.');
+  if (!data) throw new Error('The picture arrived empty. Try again.');
+  if (data.length > DESIGN_MAX_CHARS) throw new Error('That picture is too big. Try a smaller one.');
+
+  const designs = sideTab_(TAB.designs);
+  const cell = checked_(designs, row, [{ heading: part.heading, type: 'text', text: 'https://drive.google.com' }], lists_())[0];     // the column is there and holds no formula
+  const was = fileId_(links_(designs, part.heading, row, 1)[0] || '');
+  const place = clientFolder_(row, designs);
+  const ending = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp' }[mime];
+  const file = place.folder.createFile(Utilities.newBlob(Utilities.base64Decode(data), mime, part.name + ending));
+  file.setDescription(DESIGN_NOTE + ': ' + part.name);
+  cell.text = file.getUrl(); writeValue_(cell);
+  place.keepLink();
+  if (was && was !== file.getId()) {
+    try { const old = DriveApp.getFileById(was); if (inFolder_(old, place.folder)) old.setTrashed(true); } catch (err) { /* already gone: nothing to bin */ }
+  }
+  SpreadsheetApp.flush();
+  return { id: file.getId(), added: designDay_(file) };
+}
+
+/**
+ * A part's current file: {id: '', file: null} when its column is empty; {id, file: null, gone: true} when the file was
+ * deleted for good, sits in the Drive bin or is no longer shared with the script; otherwise {id, file}. Never throws for
+ * one missing picture, so the other two still come back.
+ */
+function designFileOf_(designs, row, key) {
+  const id = fileId_(links_(designs, DESIGN_PARTS[key].heading, row, 1)[0] || '');
+  if (!id) return { id: '', file: null };
+  try {
+    const file = DriveApp.getFileById(id);
+    return file.isTrashed() ? { id: id, file: null, gone: true } : { id: id, file: file };
+  } catch (err) { return { id: id, file: null, gone: true }; }
+}
+
+/**
+ * arg = {row, id, parts: ['screen', …]}. The current files of those parts, as {id, added, mime, data}; null for a part with
+ * none; {id, gone: true} for a part whose file is no longer in Drive (see designFileOf_).
+ */
+function getDesignFiles_(arg) {
+  const row = bookingRow_(arg), designs = sideTab_(TAB.designs), out = {};
+  const keys = Array.isArray(arg.parts) && arg.parts.length ? arg.parts.map(String) : Object.keys(DESIGN_PARTS);
+  keys.forEach(key => {
+    if (!has_(DESIGN_PARTS, key)) throw new Error('"' + key + '" is not a part of the design.');
+    const one = designFileOf_(designs, row, key);
+    if (!one.id) { out[key] = null; return; }
+    if (one.gone) { out[key] = { id: one.id, gone: true }; return; }
+    const blob = one.file.getBlob();
+    out[key] = { id: one.id, added: designDay_(one.file), mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()) };
+  });
+  return { files: out };
+}
+
+/**
+ * arg = {row, id, view: 'front' | 'angle', data, mark}. The finished board as the app drew it (a JPEG, base64), saved in the
+ * client's folder as "Board front.jpg" or "Board angle.jpg", marked with the three file ids it was made from (mark, in its
+ * description). Older copies of that picture the app saved there go to the Drive bin.
+ */
+function saveDesignBoard_(arg) {
+  const row = bookingRow_(arg), key = String(arg.view || ''), view = has_(DESIGN_VIEWS, key) ? DESIGN_VIEWS[key] : '';
+  if (!view) throw new Error('"' + key + '" is not a view of the board.');
+  const data = String(arg.data || ''), mark = String(arg.mark || '');
+  if (!data) throw new Error('The picture arrived empty. Try again.');
+  if (data.length > PHOTO_MAX_CHARS) throw new Error('That picture is too big.');
+  if (!/^[-\w,]{0,200}$/.test(mark)) throw new Error('The board’s mark can only hold file ids.');
+  const place = clientFolder_(row, sideTab_(TAB.designs));
+  const file = place.folder.createFile(Utilities.newBlob(Utilities.base64Decode(data), 'image/jpeg', view + '.jpg'));
+  file.setDescription(DESIGN_NOTE + ' board: ' + mark);
+  place.keepLink();
+  const same = place.folder.getFilesByName(view + '.jpg');
+  while (same.hasNext()) { const f = same.next(); if (f.getId() !== file.getId() && designFile_(f)) f.setTrashed(true); }
+  return { id: file.getId() };
+}
+
+/**
+ * arg = {row, id, views: ['front', 'angle']}. The finished board pictures the app saved, as {data, mark}, or null for none
+ * (an empty list of views gives none: only the check below). gone = the parts whose file is no longer in Drive, so the app
+ * draws the board without them even when a picture's mark still matches.
+ */
+function getDesignBoard_(arg) {
+  const row = bookingRow_(arg), designs = sideTab_(TAB.designs), folder = linkedFolder_(row, designs), out = {};
+  const keys = Array.isArray(arg.views) ? arg.views.map(String) : Object.keys(DESIGN_VIEWS);
+  keys.forEach(key => {
+    if (!has_(DESIGN_VIEWS, key)) throw new Error('"' + key + '" is not a view of the board.');
+    out[key] = null;
+    if (!folder) return;
+    let best = null;
+    const same = folder.getFilesByName(DESIGN_VIEWS[key] + '.jpg');
+    while (same.hasNext()) { const f = same.next(); if (designFile_(f) && !f.isTrashed() && (!best || f.getDateCreated() > best.getDateCreated())) best = f; }
+    if (best) out[key] = { mark: String(best.getDescription()).replace(DESIGN_NOTE + ' board: ', ''), data: Utilities.base64Encode(best.getBlob().getBytes()) };
+  });
+  return { boards: out, gone: Object.keys(DESIGN_PARTS).filter(key => designFileOf_(designs, row, key).gone) };
 }
 
 /* ---------- dates ---------- */

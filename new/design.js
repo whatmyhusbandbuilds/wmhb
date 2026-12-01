@@ -1,0 +1,507 @@
+"use strict";
+/* wmhb app: a client's design (version 32, Aadil's brief). One Design tile on the booking's card opens one sheet with three
+   pages:
+   - Add: the three pictures (the screen, the top sticker, the bottom sticker). Each saves by itself to the client's folder in
+     07 Client Designs (saveDesignFile); nothing is held for a Confirm.
+   - The board: the pictures on the board's two photos, Front and Angle, drawn here with the drawing kit in art.js.
+   - Edit uploads: the Add page again, to swap a picture out. There is no remove.
+   Where the pictures come from (Aadil's 4.3):
+   - This device keeps every picture it uploads or fetches, and the two board pictures it draws, in IndexedDB ("the device
+     store"), so the board opens at once every time after the first.
+   - The phone that uploads also saves the two finished board pictures to the client's folder, marked with the three file ids
+     they were drawn from (saveDesignBoard). Another phone fetches those (getDesignBoard); if their mark doesn't match the
+     booking's ids, it fetches the three pictures (getDesignFiles), draws the board itself and saves fresh ones.
+   - In the background, after the app opens, the boards of the coming events are fetched a few at a time, soonest first,
+     and never while something is saving.
+   - A picture deleted in Drive, sitting in the Drive bin or no longer shared is "gone" (the back end says so when it is
+     asked): this device remembers it, its row says to add it again, it doesn't count, and the board is drawn without it. */
+
+const DS_PARTS = [["screen", "Screen", "1920 × 1080"], ["top", "Top sticker", "Up to 650 × 200 mm"], ["bottom", "Bottom sticker", "Up to 650 × 430 mm"]];
+const DS_KEYS = DS_PARTS.map(p => p[0]), DS_VIEWS = ["front", "angle"];
+const DS_PART_NAME = { screen: "Screen", top: "Top sticker", bottom: "Bottom sticker" };
+/* A file is kept as it was chosen when it is a PNG or a JPG of 10 MB or less (and, for the screen, no wider than 1920);
+   otherwise it is shrunk first: the screen to 1920 wide as a JPG, a sticker to 2400 wide as a PNG so its see-through parts
+   stay. 10 MB is about 14,000,000 characters once encoded, the most Code.gs takes. */
+const DS_MOST = 10 * 1024 * 1024, DS_SCREEN_W = 1920, DS_STICKER_W = [2400, 1800, 1200];
+const DS_NOT_A_PICTURE = "That file is not a picture the app can use. Try a PNG or a JPG.";
+const DS_GONE_LINE = "This picture is no longer in Drive. Add it again.";
+const DS_PALETTE = '<path d="M12 3.5a8.5 8.5 0 0 0 0 17c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.7 1.7-1.7h2.2A4.3 4.3 0 0 0 21 10.4C21 6.6 17 3.5 12 3.5z"/><circle cx="7.4" cy="11.3" r="1.1"/><circle cx="9.6" cy="7.4" r="1.1"/><circle cx="14.2" cy="7.2" r="1.1"/>';
+const DS_VIEW_KEY = "wmhb2-design-view";
+
+/* ---------- this device's store: IndexedDB, or memory where there is none (and in the demo, so nothing is kept) ---------- */
+const dsStore = (() => {
+  const mem = new Map(); let open = null;
+  const base = () => {
+    if (DEMO || typeof indexedDB === "undefined") return Promise.resolve(null);
+    return open || (open = new Promise(done => {
+      try { const r = indexedDB.open("wmhb2-design", 1); r.onupgradeneeded = () => r.result.createObjectStore("pics"); r.onsuccess = () => done(r.result); r.onerror = r.onblocked = () => done(null); }
+      catch (x) { done(null); }
+    }));
+  };
+  /* one request in its own transaction; undefined when there is no store or it failed */
+  const run = async (mode, ask) => {
+    const db = await base(); if (!db) return undefined;
+    return new Promise(done => {
+      try { const t = db.transaction("pics", mode), q = ask(t.objectStore("pics")); t.oncomplete = () => done(q.result === undefined ? null : q.result); t.onerror = t.onabort = () => done(undefined); }
+      catch (x) { done(undefined); }
+    });
+  };
+  return {
+    async get(key) { if (mem.has(key)) return mem.get(key); return (await run("readonly", s => s.get(key))) || null; },
+    async put(key, value) { if ((await run("readwrite", s => s.put(value, key))) === undefined) mem.set(key, value); else mem.delete(key); },
+    async del(key) { mem.delete(key); await run("readwrite", s => s.delete(key)); },
+    async keys() { return ((await run("readonly", s => s.getAllKeys())) || []).concat(Array.from(mem.keys())); }
+  };
+})();
+
+/* ---------- what a booking has ---------- */
+/* this session's addresses for the pictures: boards by "<booking id>:<view>" {mark, url}, files by id {url, added} */
+const dsBoards = new Map(), dsInfo = new Map();
+/* file ids this device has been told are no longer in Drive (kept on the device, so it still knows after a restart) */
+const dsGone = new Set();
+const dsGoneReady = dsStore.get("gone").then(list => { (Array.isArray(list) ? list : []).forEach(id => dsGone.add(id)); if (dsGone.size && S.data) refresh(); }).catch(() => {});
+const dsFilesOf = b => (b && b.designs && b.designs.files) || {};
+/** The booking's three file ids, "" for none and for one that is gone. */
+const dsLive = b => { const f = dsFilesOf(b), out = {}; DS_KEYS.forEach(k => { const id = txt(f[k]); out[k] = id && !dsGone.has(id) ? id : ""; }); return out; };
+const dsGoneParts = b => { const f = dsFilesOf(b); return DS_KEYS.filter(k => txt(f[k]) && dsGone.has(txt(f[k]))); };
+/** How many of the three pictures are in (0 to 3). Version 31's data has none. */
+const dsCount = b => { const l = dsLive(b); return DS_KEYS.filter(k => l[k]).length; };
+/** The mark of the design: the three ids it is drawn from, joined ("" for each one not in). */
+const dsMark = b => { const l = dsLive(b); return DS_KEYS.map(k => l[k]).join(","); };
+const dsBoardUrl = (b, view) => { const kept = b && dsBoards.get(b.id + ":" + view); return kept && kept.mark === dsMark(b) ? kept.url : ""; };
+const dsReady = b => DS_VIEWS.every(v => dsBoardUrl(b, v));
+async function dsKeepGone(ids, back) {
+  let changed = false;
+  ids.forEach(id => { if (id && !dsGone.has(id)) { dsGone.add(id); changed = true; } });
+  (back || []).forEach(id => { if (dsGone.delete(id)) changed = true; });      /* back in Drive (taken out of the bin) */
+  if (changed) { await dsStore.put("gone", Array.from(dsGone)); dsAfterChange(); }
+  return changed;
+}
+/** Something this device knows about the designs changed: the card, the checklist and the sheet follow. */
+function dsAfterChange() { if (S.data) refresh(); }
+
+/* ---------- putting the pictures on the board (Aadil's section 3) ---------- */
+const dsImage = async blob => { const url = URL.createObjectURL(blob); try { return await loadImage(url); } finally { URL.revokeObjectURL(url); } };
+const dsBlob = (canvas, type, q) => new Promise((yes, no) => canvas.toBlob(blob => blob ? yes(blob) : no(new Error("")), type, q));
+/** A picture drawn onto a canvas w × h, from the part of it given by sx, sy, sw, sh (all of it if left out). */
+function dsCanvas(img, w, h, crop) {
+  const c = canvasOf(Math.max(1, Math.round(w)), Math.max(1, Math.round(h))), x = c.getContext("2d"), r = crop || [0, 0, img.naturalWidth, img.naturalHeight];
+  x.imageSmoothingQuality = "high"; x.drawImage(img, r[0], r[1], r[2], r[3], 0, 0, c.width, c.height);
+  return c;
+}
+/**
+ * One view of the board, BOARD_PX (1080 × 1800): the photo; the screen picture on its screen (a picture that isn't 16 by 9
+ * covers it from its centre); each sticker fitted inside its zone, keeping its shape, centred across, the top one hanging
+ * from the top of its zone and the bottom one sitting on the bottom of its zone. The stickers are drawn onto the photo with
+ * multiply, as the opened board is (print), so a white background disappears into the board and the lettering takes its
+ * shading. A part not in is left off (the photo's own screen shows). blobs = {screen, top, bottom}.
+ */
+async function dsDrawBoard(view, blobs) {
+  const W = BOARD_PX[0], H = BOARD_PX[1], k = W / PLANE[0], canvas = canvasOf(W, H), ctx = canvas.getContext("2d");
+  ctx.drawImage(await boardPhoto(view), 0, 0, W, H);
+  if (blobs.screen) {
+    const img = await dsImage(blobs.screen), iw = img.naturalWidth, ih = img.naturalHeight, wide = iw / ih > 16 / 9;
+    const crop = wide ? [(iw - ih * 16 / 9) / 2, 0, ih * 16 / 9, ih] : [0, (ih - iw * 9 / 16) / 2, iw, iw * 9 / 16];
+    const flat = dsCanvas(img, 800, 450, crop);                        /* about twice its size on the board */
+    warp(ctx, flat, 640, 360, (x, y) => through(M_SCREEN[view], x, y).map(v => v * k)); freeCanvas(flat);
+  }
+  const ink = canvasOf(W, H), ictx = ink.getContext("2d");
+  for (const which of ["top", "bottom"]) {
+    if (!blobs[which]) continue;
+    const img = await dsImage(blobs[which]), z = zoneBox(which), a = img.naturalWidth / img.naturalHeight;
+    const dw = Math.min(z.w, z.h * a), dh = dw / a, ox = (z.w - dw) / 2, oy = which === "top" ? 0 : z.h - dh, place = onPlane(view, which, k);
+    const flat = dsCanvas(img, Math.min(img.naturalWidth, Math.ceil(dw * k * 1.6)), Math.min(img.naturalHeight, Math.ceil(dh * k * 1.6)));
+    warp(ictx, flat, dw, dh, (x, y) => place(ox + x, oy + y)); freeCanvas(flat);
+  }
+  ctx.globalCompositeOperation = "multiply"; ctx.drawImage(ink, 0, 0); ctx.globalCompositeOperation = "source-over"; freeCanvas(ink);
+  try { return await dsBlob(canvas, "image/jpeg", 0.88); } finally { freeCanvas(canvas); }
+}
+
+/* ---------- getting the board onto this device ---------- */
+async function dsKeepBoard(bid, view, mark, blob) {
+  await dsStore.put("board:" + bid + ":" + view, { mark, blob });
+  const was = dsBoards.get(bid + ":" + view); if (was) URL.revokeObjectURL(was.url);
+  dsBoards.set(bid + ":" + view, { mark, url: URL.createObjectURL(blob), blob });
+}
+async function dsKeepFile(id, blob, added) {
+  await dsStore.put("file:" + id, { blob, added: added || "" });
+  const was = dsInfo.get(id); if (was && was.url) URL.revokeObjectURL(was.url);
+  dsInfo.set(id, { url: URL.createObjectURL(blob), added: added || "", blob });
+}
+/** A picture this device has: from this session, or from the device store. null if it hasn't. */
+async function dsFileHere(id) {
+  const now = dsInfo.get(id); if (now && now.blob) return now;
+  const kept = await dsStore.get("file:" + id); if (!kept || !kept.blob) return null;
+  dsInfo.set(id, { url: URL.createObjectURL(kept.blob), added: kept.added || "", blob: kept.blob });
+  return dsInfo.get(id);
+}
+const photoOf = (data, mime) => photoBlob(data, mime || "image/png");
+/** Fetches the pictures this device hasn't got (for the parts given), one part per call so no answer carries more than one
+    picture of up to 10 MB, and notes any that are gone. The ones that came are kept even if another fails; then it throws. */
+async function dsFetchFiles(row, bid, parts) {
+  const gone = [], back = []; let failed = null;
+  for (const k of parts) {
+    try {
+      const f = ((await server("getDesignFiles", { row, id: bid, parts: [k] })).files || {})[k]; if (!f) continue;
+      if (f.gone) { gone.push(f.id); continue; }
+      back.push(f.id); await dsKeepFile(f.id, photoOf(f.data, f.mime), f.added);
+    } catch (x) { failed = failed || x; }
+  }
+  await dsKeepGone(gone, back);
+  if (failed) throw failed;
+}
+/** The live pictures of a booking on this device: {blobs, missing (parts this device hasn't got)}. */
+async function dsPartsHere(b) {
+  const live = dsLive(b), blobs = {}, missing = [];
+  for (const k of DS_KEYS) { if (!live[k]) continue; const f = await dsFileHere(live[k]); if (f) blobs[k] = f.blob; else missing.push(k); }
+  return { blobs, missing };
+}
+/** Draws both views from the pictures (fetching any this device hasn't got) and keeps them. Gives back the mark drawn. */
+async function dsDrawHere(row) {
+  let b = eventAt(row); if (!b) throw new Error("");
+  let parts = await dsPartsHere(b);
+  if (parts.missing.length) { await dsFetchFiles(row, b.id, parts.missing); b = eventAt(row); if (!b) throw new Error(""); parts = await dsPartsHere(b); if (parts.missing.length) throw new Error(""); }
+  const mark = dsMark(b), bid = b.id;
+  for (const v of DS_VIEWS) await dsKeepBoard(bid, v, mark, await dsDrawBoard(v, parts.blobs));
+  return { bid, mark };
+}
+/** Saves the two board pictures this device drew to the client's folder, for other phones. Quiet if it can't. */
+async function dsSaveBoards(row, bid, mark) {
+  for (const v of DS_VIEWS) {
+    const kept = dsBoards.get(bid + ":" + v); if (!kept || kept.mark !== mark) return;
+    try { await server("saveDesignBoard", { row, id: bid, view: v, mark, data: (await asDataUrl(kept.blob)).split(",")[1] }); } catch (x) { return; }
+  }
+}
+const dsJobs = new Map();
+/**
+ * Makes sure this device has both board pictures of the booking's design (Aadil's 4.3): from this session, the device store,
+ * the board pictures in Drive (if their mark matches and no part is gone), or else drawn here from the three pictures, with
+ * fresh board pictures saved for the other phones. One job per design at a time.
+ */
+function dsLoad(row) {
+  const b = eventAt(row); if (!b || !dsCount(b)) return Promise.resolve(false);
+  if (dsReady(b)) return Promise.resolve(true);
+  const key = b.id + "|" + dsMark(b); if (dsJobs.has(key)) return dsJobs.get(key);
+  const job = (async () => {
+    await dsGoneReady;
+    let now = eventAt(row); if (!now) return false;
+    const bid = now.id, mark = dsMark(now);
+    const kept = await Promise.all(DS_VIEWS.map(v => dsStore.get("board:" + bid + ":" + v)));
+    if (kept.every(x => x && x.mark === mark && x.blob)) { for (let i = 0; i < DS_VIEWS.length; i++) await dsKeepBoard(bid, DS_VIEWS[i], mark, kept[i].blob); return true; }
+    const here = await dsPartsHere(now);
+    if (!here.missing.length) { await dsDrawHere(row); return true; }       /* every picture is on this device: drawn here, at once */
+    const res = await server("getDesignBoard", { row, id: bid, views: DS_VIEWS });
+    const f = dsFilesOf(now), gone = (res.gone || []).map(k => txt(f[k])).filter(Boolean), back = DS_KEYS.filter(k => txt(f[k]) && !(res.gone || []).includes(k)).map(k => txt(f[k]));
+    await dsKeepGone(gone, back);
+    now = eventAt(row); if (!now || !dsCount(now)) return false;
+    const want = dsMark(now), got = DS_VIEWS.map(v => res.boards && res.boards[v]);
+    if (got.every(x => x && x.mark === want)) { for (let i = 0; i < DS_VIEWS.length; i++) await dsKeepBoard(bid, DS_VIEWS[i], want, photoOf(got[i].data, "image/jpeg")); return true; }
+    const drawn = await dsDrawHere(row);
+    dsSaveBoards(row, drawn.bid, drawn.mark);                               /* fresh ones for the other phones, quietly */
+    return true;
+  })();
+  dsJobs.set(key, job);
+  job.then(() => dsJobs.delete(key), () => dsJobs.delete(key));
+  return job;
+}
+/** Asks Drive which of the booking's pictures are gone (no pictures are sent). Quiet if it can't. */
+async function dsCheckGone(row) {
+  const b = eventAt(row); if (!b || !DS_KEYS.some(k => txt(dsFilesOf(b)[k]))) return;
+  try {
+    const res = await server("getDesignBoard", { row, id: b.id, views: [] }), now = eventAt(row); if (!now) return;
+    const f = dsFilesOf(now), parts = res.gone || [];
+    await dsKeepGone(parts.map(k => txt(f[k])).filter(Boolean), DS_KEYS.filter(k => txt(f[k]) && !parts.includes(k)).map(k => txt(f[k])));
+  } catch (x) { /* offline: what this device knows stands */ }
+}
+
+/* ---------- the background: the coming events' boards, a few at a time, soonest first ---------- */
+let dsSoonTimer = 0, dsRunning = 0;
+const dsTried = new Set();                 /* designs (id|mark) already tried this session, so a failure isn't tried over and over */
+function dsSoon() { if (!dsWarmed) dsWarm(); clearTimeout(dsSoonTimer); dsSoonTimer = setTimeout(dsBackground, 2500); }
+let dsWarmed = false;
+/** Once, as soon as there is data: the boards this device keeps, read from its own store (no internet), so the card and the
+    sheet show them at once after the app restarts. */
+async function dsWarm() {
+  if (dsWarmed || !S.data) return; dsWarmed = true;
+  await dsGoneReady;
+  for (const b of (S.data && S.data.bookings) || []) {
+    if (!dsCount(b) || dsReady(b)) continue;
+    const mark = dsMark(b);
+    for (const v of DS_VIEWS) {
+      const kept = await dsStore.get("board:" + b.id + ":" + v);
+      if (kept && kept.mark === mark && kept.blob && !dsBoards.has(b.id + ":" + v)) dsBoards.set(b.id + ":" + v, { mark, url: URL.createObjectURL(kept.blob), blob: kept.blob });
+    }
+  }
+}
+function dsBackground() {
+  if (!S.data || document.visibilityState === "hidden") return;
+  if (saving) { dsSoon(); return; }                                         /* never alongside a save */
+  const today = todayIso(), queue = (S.data.bookings || []).filter(b => { const f = moneyOf(b); return !f.cancelled && f.date && f.date >= today && dsCount(b) && !dsReady(b) && !dsTried.has(b.id + "|" + dsMark(b)); })
+    .sort((a, b) => (moneyOf(a).date < moneyOf(b).date ? -1 : 1));
+  while (dsRunning < 2 && queue.length) {
+    const b = queue.shift(), row = b.row; dsTried.add(b.id + "|" + dsMark(b)); dsRunning++;
+    dsLoad(row).then(ok => { if (ok) dsArrived(row); }, () => {}).then(() => { dsRunning--; setTimeout(dsBackground, 300); });
+  }
+  if (!dsRunning && !queue.length) dsTidy();
+}
+let dsTidied = false;
+/** Once a session: drops pictures this device keeps for designs that have changed or bookings that are gone. */
+async function dsTidy() {
+  if (dsTidied || !S.data) return; dsTidied = true;
+  const ids = new Set(), books = new Set();
+  (S.data.bookings || []).forEach(b => { books.add(b.id); DS_KEYS.forEach(k => { const id = txt(dsFilesOf(b)[k]); if (id) ids.add(id); }); });
+  for (const key of await dsStore.keys()) {
+    const p = String(key).split(":");
+    if ((p[0] === "file" && !ids.has(p[1])) || (p[0] === "board" && !books.has(p[1]))) await dsStore.del(key);
+  }
+  const keep = Array.from(dsGone).filter(id => ids.has(id));
+  if (keep.length !== dsGone.size) { dsGone.clear(); keep.forEach(id => dsGone.add(id)); await dsStore.put("gone", keep); }
+}
+/** A board arrived on this device: the open card's tile follows, and the open sheet (unless sheet = false). */
+function dsArrived(row, sheet) {
+  const b = eventAt(row); if (!b) return;
+  if (fc && fc.row === row && fc.item && fc.item.booking) dsTileIn(b);
+  if (sheet !== false && sheetKind === "design" && ds && ds.row === row) keepFocus(dsDraw);
+}
+
+/* ---------- the card's Design tile (layout C) ---------- */
+/** The tile: the board (angle) with "Design" along a dark fade; on the glass a palette while this device hasn't got the
+    picture yet, or a plus and "Add the design" before anything is uploaded. "Design, 2 of 3" while one is missing. */
+function designTile(b) {
+  const n = dsCount(b), url = n ? dsBoardUrl(b, "angle") : "", words = !n ? "Add the design" : n < 3 ? "Design, " + n + " of 3" : "Design";
+  return "<button type=\"button\" class=\"fact fdes" + (url ? " pic" : "") + "\" data-act=\"design\" data-fid=\"fc-design\" data-st=\"" + n + (url ? "p" : "") + "\" aria-label=\"" + esc(words + ", " + b.client) + "\">" +
+    (url ? "<img alt=\"\" src=\"" + url + "\"><span class=\"fdw\">" + words + "</span>" : cardIcon(n ? DS_PALETTE : CARD_ICONS.add, 26) + "<span class=\"fdg\">" + words + "</span>") + "</button>";
+}
+/** The card opened: if this device hasn't got the board yet, it is fetched, and fades in when it arrives. The card never waits. */
+function dsCardOpened(b) {
+  if (!dsCount(b) || dsBoardUrl(b, "angle")) return;
+  const row = b.row; dsLoad(row).then(ok => { if (ok) dsArrived(row); }, () => {});
+}
+/** The tile, brought up to date where it is (the picture fades in over 200 ms; no fade with reduced motion). */
+function dsTileIn(b) {
+  const old = fc && $(".fact[data-act=design]", fc.ov); if (!old) return;
+  const fresh = designTile(b), st = /data-st="([^"]*)"/.exec(fresh)[1]; if (old.dataset.st === st) return;
+  const had = document.activeElement === old, pic = /p$/.test(st) && !/p$/.test(old.dataset.st || "");
+  old.outerHTML = fresh;
+  const now = $(".fact[data-act=design]", fc.ov);
+  if (pic && !fcReduced()) { const img = $("img", now); img.classList.add("fdin"); requestAnimationFrame(() => requestAnimationFrame(() => img.classList.add("on"))); }
+  if (had) focusQuietly(now);
+}
+
+/* ---------- the Design sheet ---------- */
+let ds = null;                                  /* {row, page: "add" | "board" | "edit", err, fail (the mark that couldn't be loaded)} */
+const dsPend = new Map();                       /* "<row>:<part>" → {url}: a picture chosen and still saving */
+let dsView = (() => { try { return localStorage.getItem(DS_VIEW_KEY) === "front" ? "front" : "angle"; } catch (x) { return "angle"; } })();
+let dsInput = null;
+/** The file chooser: one input, kept across the sheet's redraws so a picture chosen while it redraws still arrives. No
+    capture, so the photo library and Files both show. */
+function dsChooser() {
+  if (!dsInput) {
+    dsInput = document.createElement("input");
+    Object.assign(dsInput, { type: "file", accept: "image/png,image/jpeg,image/webp", id: "ds-file" });
+    dsInput.className = "ds-file"; dsInput.setAttribute("aria-hidden", "true"); dsInput.tabIndex = -1;      /* out of sight, not display:none: an older iPhone won't open a hidden one */
+    dsInput.addEventListener("change", () => { const file = dsInput.files && dsInput.files[0], part = dsInput.dataset.part, row = +dsInput.dataset.row; dsInput.value = ""; if (file && part && row) dsChoose(row, part, file); });
+  }
+  return dsInput;
+}
+/** Opens the Design sheet: on Add before anything is uploaded, otherwise on the board. */
+function openDesign(row, page) {
+  const b = eventAt(row); if (!b) return;
+  ds = { row, page: page || (dsCount(b) ? "board" : "add"), err: "", fail: "" };
+  dsDraw(); focusQuietly($("#dlg-title", dlg));
+  dsCheckGone(row);
+}
+/** Another page of the sheet, focus on its heading. */
+function dsGo(page) {
+  if (!ds) return; ds.page = page; ds.err = "";
+  const said = $("#said", dlg); if (said) said.textContent = "";               /* "Saved the picture…" belongs to the page it was said on */
+  dsDraw(); focusQuietly($("#dlg-title", dlg)); dlg.scrollTop = 0;
+}
+function dsDraw() {
+  const b = ds && eventAt(ds.row); if (!b) { hide(); return; }
+  const board = ds.page === "board";
+  const said = sheetKind === "design" && $("#said", dlg) ? $("#said", dlg).textContent : "";
+  show("design", board ? dsBoardHtml(b) : dsAddHtml(b, ds.page === "edit"), "dssheet" + (board && !phone() ? " wide" : ""));
+  dlg.setAttribute("aria-label", board ? "Design, " + b.client : ds.page === "edit" ? "Edit uploads" : "Design");
+  const slot = $("#said", dlg); if (slot && said) slot.textContent = said;
+  dlg.appendChild(dsChooser());
+  if (board) dsBoardFill(b); else dsThumbsFill(b);
+}
+const dsHead = (title, sub, pill) => "<div class=\"ci-h ds-h\"><div class=\"t\"><h2 id=\"dlg-title\" tabindex=\"-1\" data-fid=\"ds-title\">" + title + "</h2><p class=\"ci-s\"><span>" + sub + "</span></p></div>" + (pill || "") + "</div>";
+const dsWho = b => esc(b.client) + (txt(b.invoice) ? ", <b>" + esc(b.invoice) + "</b>" : "");
+/** The Add page (edit = the Edit uploads page). */
+function dsAddHtml(b, edit) {
+  const n = dsCount(b);
+  return dsHead(edit ? "Edit uploads" : "Design", dsWho(b), edit ? "<button class=\"ci-pill\" type=\"button\" data-do=\"ds-board\" data-fid=\"ds-done\">Done</button>" : "") +
+    "<p class=\"ds-lede\">" + (edit ? "Choose a new picture to swap one out." : "Add the three pictures. The board then shows them in 3D.") + "</p>" +
+    "<div class=\"ds-slots\">" + DS_PARTS.map(p => dsSlot(b, p)).join("") + "</div>" +
+    "<p class=\"err\" id=\"err\" role=\"alert\">" + esc(ds.err) + "</p>" +
+    "<p class=\"ds-note\">" + (edit ? "The old picture goes to the Drive bin, where it stays for 30 days." : "Saved to Drive, in this client’s folder in 07 Client Designs.") + "</p>" +
+    "<p class=\"said\" id=\"said\" role=\"status\"></p>" +
+    "<button class=\"btn big ds-go\" type=\"button\" data-do=\"ds-board\" data-fid=\"ds-show\"" + (n ? "" : " disabled") + ">Show on the board</button>";
+}
+/** One of the three rows: the whole row is one button that opens the phone's picture chooser. */
+function dsSlot(b, p) {
+  const part = p[0], id = dsLive(b)[part], gone = dsGoneParts(b).includes(part), pend = dsPend.get(b.row + ":" + part), info = id ? dsInfo.get(id) : null;
+  const has = !!(id || pend), url = pend ? pend.url : info ? info.url : "";
+  const hint = pend ? "Saving…" : id ? (info && info.added ? "Added " + day_(info.added) : p[2]) : gone ? DS_GONE_LINE : p[2];
+  const pill = has ? "Replace" : gone ? "Add again" : "Choose";
+  return "<button type=\"button\" class=\"ds-slot wm-card" + (gone && !pend ? " gone" : "") + "\" data-do=\"ds-pick\" data-part=\"" + part + "\" data-fid=\"ds-pick-" + part + "\"" + (pend ? " aria-disabled=\"true\"" : "") +
+    " aria-label=\"" + esc(p[1] + ". " + hint + ". " + pill) + "\">" +
+    "<span class=\"ds-th" + (has ? (part === "screen" ? "" : " light") + (url ? "" : " wait") : " none") + "\" aria-hidden=\"true\">" + (url ? "<img alt=\"\" src=\"" + url + "\">" : has ? "" : cardIcon(CARD_ICONS.add, 22)) + "</span>" +
+    "<span class=\"ds-tx\" aria-hidden=\"true\"><b>" + p[1] + "</b><span>" + esc(hint) + "</span></span><span class=\"ds-pill\" aria-hidden=\"true\">" + pill + "</span></button>";
+}
+/** The rows' little pictures: from this device, or fetched from Drive for the ones it hasn't got (another phone's uploads). */
+async function dsThumbsFill(b) {
+  const row = b.row, live = dsLive(b), want = DS_KEYS.filter(k => live[k] && !(dsInfo.get(live[k]) || {}).url); if (!want.length) return;
+  const fetch = [];
+  for (const k of want) if (!(await dsFileHere(live[k]))) fetch.push(k);
+  if (fetch.length) { try { await dsFetchFiles(row, b.id, fetch); } catch (x) { /* the rows keep their words; the board says if it can't load */ } }
+  /* drawn again only if a picture came in, so this never goes round in a circle */
+  if (sheetKind === "design" && ds && ds.row === row && ds.page !== "board" && want.some(k => (dsInfo.get(live[k]) || {}).url)) keepFocus(dsDraw);
+}
+/** The board page. On a laptop Front and Angle sit side by side, with no switch. */
+function dsBoardHtml(b) {
+  const live = dsLive(b), gone = dsGoneParts(b), off = DS_PARTS.filter(p => !live[p[0]] && !gone.includes(p[0])).map(p => p[1]);
+  const lose = DS_PARTS.filter(p => gone.includes(p[0])).map(p => p[1]), sayAll = names => listAnd(names.map((n, i) => i ? n.toLowerCase() : n));
+  const missing = (off.length ? sayAll(off) + " not added yet." : "") + (lose.length ? (off.length ? " " : "") + sayAll(lose) + (lose.length > 1 ? " are" : " is") + " no longer in Drive." : "");
+  const what = [esc(txt(b.type)), txt(b.invoice) ? "<b>" + esc(b.invoice) + "</b>" : ""].filter(Boolean).join(", ");
+  const views = phone() ? [dsView] : DS_VIEWS, ready = views.every(v => dsBoardUrl(b, v)), failed = !ready && ds.fail === dsMark(b);
+  return dsHead(esc(b.client), what, "<button class=\"ci-pill\" type=\"button\" data-do=\"ds-edit\" data-fid=\"ds-edit\">" + ciIcon(CI_ICON.edit, 15) + "Edit uploads</button>") +
+    (phone() ? "<div class=\"ds-seg wm-track\" role=\"group\" aria-label=\"View of the board\">" + DS_VIEWS.map(v => "<button type=\"button\" class=\"wm-seg\" data-do=\"ds-view\" data-view=\"" + v + "\" data-fid=\"ds-view-" + v + "\" aria-pressed=\"" + (v === dsView) + "\">" + (v === "front" ? "Front" : "Angle") + "</button>").join("") + "</div>" : "") +
+    "<div class=\"ds-boards\">" + views.map(v => { const url = dsBoardUrl(b, v);
+      return "<figure class=\"ds-fig\"><img class=\"ds-board\" id=\"ds-board-" + v + "\" src=\"" + (url || "assets/board-" + v + ".jpg") + "\" alt=\"" + esc(url ? b.client + "’s board, " + v + " view, with the design on it" : "The board, " + v + " view, before the design is on it") + "\">" +
+        (phone() ? "" : "<figcaption>" + (v === "front" ? "Front" : "Angle") + "</figcaption>") + "</figure>"; }).join("") + "</div>" +
+    (!dsCount(b) ? "<p class=\"ds-wait\" id=\"ds-wait\" role=\"status\"></p>" : failed ? "<p class=\"ds-wait ds-fail\" id=\"ds-wait\">Couldn’t load the design. Check the internet and try again.</p><button class=\"btn line ds-retry\" type=\"button\" data-do=\"ds-retry\" data-fid=\"ds-retry\">Try again</button>"
+      : "<p class=\"ds-wait\" id=\"ds-wait\" role=\"status\">" + (ready ? "" : "Putting the design on…") + "</p>") +
+    (missing ? "<button type=\"button\" class=\"ds-miss\" data-do=\"ds-edit\" data-fid=\"ds-miss\">" + esc(missing) + "</button>" : "") +
+    "<p class=\"err\" id=\"err\" role=\"alert\"></p><p class=\"said\" id=\"said\" role=\"status\"></p>" +
+    "<button class=\"btn big ds-dl\" type=\"button\" data-do=\"ds-download\" data-fid=\"ds-download\"" + (ready ? "" : " disabled") + ">" + (views.length > 1 ? "Download pictures" : "Download picture") + "</button>";
+}
+/** The board page wants a picture this device hasn't got yet: it is made or fetched, then the page is drawn again. */
+function dsBoardFill(b) {
+  const views = phone() ? [dsView] : DS_VIEWS; if (!dsCount(b) || views.every(v => dsBoardUrl(b, v)) || ds.fail === dsMark(b)) return;
+  const row = b.row, mark = dsMark(b);
+  /* drawn again once it is there. If nothing changed (the same design, still not there), it says it couldn't load
+     instead of trying again and again; a design that changed meanwhile (a picture found gone) is tried afresh */
+  const after = () => {
+    dsArrived(row, false);
+    if (!(sheetKind === "design" && ds && ds.row === row)) return;
+    const now = eventAt(row); if (now && dsMark(now) === mark && !views.every(v => dsBoardUrl(now, v))) ds.fail = mark;
+    if (ds.page === "board") keepFocus(dsDraw);
+  };
+  dsLoad(row).then(after, after);
+}
+
+/* ---------- choosing a picture ---------- */
+/** The picture to send: the file itself when it is small enough, or a smaller copy (see DS_MOST). Throws if it isn't a picture. */
+async function dsPrepare(part, file) {
+  const type = String(file.type || "").toLowerCase();
+  if (type && !/^image\/(png|jpeg|webp)$/.test(type)) throw new Error(DS_NOT_A_PICTURE);
+  let img; try { img = await dsImage(file); } catch (x) { throw new Error(DS_NOT_A_PICTURE); }
+  const w = img.naturalWidth, h = img.naturalHeight; if (!w || !h) throw new Error(DS_NOT_A_PICTURE);
+  if ((type === "image/png" || type === "image/jpeg") && file.size <= DS_MOST && (part !== "screen" || w <= DS_SCREEN_W)) return { blob: file, mime: type };
+  if (part === "screen") {
+    const k = Math.min(1, DS_SCREEN_W / w), c = dsCanvas(img, w * k, h * k);
+    try { const blob = await dsBlob(c, "image/jpeg", 0.9); if (blob.size <= DS_MOST) return { blob, mime: "image/jpeg" }; } finally { freeCanvas(c); }
+  } else {
+    for (const most of DS_STICKER_W) {
+      const k = Math.min(1, most / w), c = dsCanvas(img, w * k, h * k);
+      try { const blob = await dsBlob(c, "image/png"); if (blob.size <= DS_MOST) return { blob, mime: "image/png" }; } finally { freeCanvas(c); }
+    }
+  }
+  throw new Error("That picture is too big. Try a smaller one.");
+}
+/**
+ * A picture chosen for a part: it shows in its row at once with "Saving…", then saves by itself (nothing is held for a
+ * Confirm). If it fails, the row goes back to what it was and the reason shows under the rows (a toast if the sheet has
+ * closed). Once saved, this device keeps it, the board is drawn again and its two pictures are saved for the other phones.
+ */
+async function dsChoose(row, part, file) {
+  const b = eventAt(row); if (!b) return;
+  const key = row + ":" + part, name = DS_PART_NAME[part];
+  if (dsPend.has(key)) return;
+  let pic;
+  try { pic = await dsPrepare(part, file); }
+  catch (x) { dsSay(row, x.message || DS_NOT_A_PICTURE); return; }
+  const pend = { url: URL.createObjectURL(pic.blob) }; dsPend.set(key, pend);
+  if (ds && ds.row === row) ds.err = "";
+  dsRedraw(row);
+  saving++;
+  try {
+    const res = await server("saveDesignFile", { row, id: b.id, part, mime: pic.mime, data: (await asDataUrl(pic.blob)).split(",")[1] });
+    await dsKeepFile(res.id, pic.blob, res.added);
+    const now = eventAt(row);
+    if (now) { const was = txt(dsFilesOf(now)[part]); designOf(now).files = Object.assign({ screen: "", top: "", bottom: "" }, dsFilesOf(now), { [part]: res.id }); if (was && was !== res.id) { dsStore.del("file:" + was); dsInfo.delete(was); } }
+    if (newest || answers) mixed = true;                                     /* an answer read before this landed would undo it */
+    dsPend.delete(key); URL.revokeObjectURL(pend.url);
+    refresh();
+    dsBoardsAgain(row);
+  } catch (x) {
+    dsPend.delete(key); URL.revokeObjectURL(pend.url); dsRedraw(row);
+    dsSay(row, "The " + name.toLowerCase() + " didn’t save. " + why(x), b.client);
+  } finally { saving--; settle(); }
+}
+/** A reason under the rows while the sheet is open on that client; otherwise a toast that names the client. */
+function dsSay(row, words, client) {
+  if (sheetKind === "design" && ds && ds.row === row && ds.page !== "board") { ds.err = words; const slot = $("#err", dlg); if (slot) { slot.textContent = words; const ok = $("#said", dlg); if (ok) ok.textContent = ""; } return; }
+  toast(client ? client + ": " + words.charAt(0).toLowerCase() + words.slice(1) : words);
+}
+function dsRedraw(row) { if (sheetKind === "design" && ds && ds.row === row) keepFocus(dsDraw); }
+const dsAfterUpload = {};
+/** After an upload: the board drawn again from the pictures and saved for the other phones, one at a time per client (the
+    newest set wins: a draw that is overtaken by another upload goes round once more). */
+function dsBoardsAgain(row) {
+  const job = dsAfterUpload[row] || (dsAfterUpload[row] = { on: false, again: false });
+  if (job.on) { job.again = true; return; }
+  job.on = true;
+  (async () => {
+    do {
+      job.again = false;
+      if (DS_KEYS.some(k => dsPend.has(row + ":" + k))) continue;            /* another of its pictures is still saving: that one draws */
+      const b = eventAt(row); if (!b || !dsCount(b)) break;
+      try { const drawn = await dsDrawHere(row); dsArrived(row); await dsSaveBoards(row, drawn.bid, drawn.mark); }
+      catch (x) { if (sheetKind === "design" && ds && ds.row === row && ds.page === "board") { ds.fail = dsMark(eventAt(row) || b); keepFocus(dsDraw); } }
+    } while (job.again);
+    job.on = false;
+  })();
+}
+
+/* ---------- the download: the view showing (both on a laptop), 1080 × 1800, through the share sheet or the downloads ---------- */
+async function dsDownload(el) {
+  const b = ds && eventAt(ds.row); if (!b || el.disabled) return;
+  const views = phone() ? [dsView] : DS_VIEWS, stem = fileSafe([b.invoice, withoutBrackets(b.client)].filter(Boolean).join(" ")) + ", board ";
+  const files = views.map(v => ({ v, kept: dsBoards.get(b.id + ":" + v) })).filter(x => x.kept && x.kept.mark === dsMark(b)).map(x => ({ name: stem + x.v + ".jpg", blob: x.kept.blob }));
+  if (!files.length) return;
+  const how = await handOver(files);
+  if (how === "saved") toast(files.length > 1 ? "Saved the 2 pictures to your downloads." : "Saved the picture to your downloads.");
+  else if (how === "blocked") say(files.length > 1 ? "The pictures didn’t save. Try again." : "The picture didn’t save. Try again.");
+}
+
+/* ---------- taps ---------- */
+Object.assign(TAPS, {
+  "ds-open": el => {                         /* the checklist's why sheet: Open the design; closing it goes back there */
+    const row = +el.dataset.row, whyBack = sheetReturn; openDesign(row);
+    sheetReturn = () => { openWhy(row, "design", true); sheetReturn = whyBack; };
+  },
+  "ds-pick": el => {
+    if (!ds || el.getAttribute("aria-disabled") === "true") return;
+    const input = dsChooser(); input.dataset.part = el.dataset.part; input.dataset.row = String(ds.row);
+    if (!input.isConnected) dlg.appendChild(input);
+    input.click();                           /* in the tap itself, or a phone won't open its chooser */
+  },
+  "ds-board": el => { if (!el.disabled) dsGo("board"); },
+  "ds-edit": () => dsGo("edit"),
+  "ds-view": el => {
+    const v = el.dataset.view; if (v === dsView || !ds) return;
+    dsView = v; try { localStorage.setItem(DS_VIEW_KEY, v); } catch (x) { /* remembered for this session only */ }
+    keepFocus(dsDraw);
+  },
+  "ds-retry": () => { if (!ds) return; ds.fail = ""; dsTried.clear(); dsDraw(); focusQuietly($("#dlg-title", dlg)); },
+  "ds-download": el => dsDownload(el)
+});
+SHEETS.design = {
+  sync() { if (ds && eventAt(ds.row)) keepFocus(dsDraw); else hide(); },
+  /* closed (a swipe down, the dark layer, Escape, the back gesture): back on the card's Design tile if the card is out */
+  closed() { ds = null; if (fc && fc.phase === "open") focusQuietly($(".fact[data-act=design]", fc.ov)); }
+};

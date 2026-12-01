@@ -52,7 +52,7 @@ const TICKS = {
   deposit: ["", "", "", "Deposit"],
   fee: ["Fee paid in full", "eventDay", "feePaid", "Full payment"], bond: ["Bond paid", "eventDay", "bondPaid", "Bond"],
   venue: ["Venue confirmed", "eventDay", "venueConfirmed", "Venue"], start: ["Start time set", "eventDay", "startSet", "Start time"],
-  battery: ["Power sorted", "eventDay", "powerSorted", "Battery"], design: ["Board design approved", "eventDay", "designApproved", "Board"],
+  battery: ["Power sorted", "eventDay", "powerSorted", "Battery"], design: ["Board design approved", "eventDay", "designApproved", "Design"],
   sticker: ["Sticker printed", "designs", "stickerPrinted", "Sticker"]
 };
 const noPowerPoint = b => isYes(b.noPowerPoint) || /^(true|✓|✔)$/i.test(txt(b.noPowerPoint));
@@ -71,7 +71,7 @@ function autoOf(key, x) {
   if (key === "deposit") return f.received > 0 && f.received >= (f.deposit || 0);      /* the booking's own deposit, as the status keys use */
   if (key === "fee") return f.total > 0 && f.received >= f.total;                       /* removed payments are not counted */
   if (key === "bond") return f.bond === "held" || f.bond === "back" || f.bond === "none";
-  if (key === "design") return !!(txt(d.screen) && txt(d.board));
+  if (key === "design") return dsCount(x.b) === 3 || !!(txt(d.screen) && txt(d.board));      /* the three pictures in (version 32), or both old styles chosen */
   if (key === "start") return !!txt(e.startTime);
   return false;
 }
@@ -97,6 +97,7 @@ function answerOf(key, x, r) {
   if (key === "venue") return txt(b.venue) || "Venue?";
   if (key === "start") return timesWords(timesOf(b)) || "Not set";
   if (key === "battery") return "Bring the power station";
+  if (key === "design") { const n = dsCount(b); if (n === 3) return "Added"; if (n) return n + " of 3 added"; }
   if (key === "design") return [d.screen, d.board].map(styleShort).filter(Boolean).filter((n, i, a) => a.indexOf(n) === i).join(", ") || "Not chosen";
   if (key === "sticker") return r.hand ? (r.hand === "yes" ? "Printed" : "Printed " + fmt(r.hand)) : "Not yet";
   return "";
@@ -216,6 +217,9 @@ function whyFacts(key, x, r) {
     else if (f.bond === "held") { const p = last("Bond in"); out.push("Bond: " + money(f.bondHeld) + " in" + (p && p.date ? " on " + day_(p.date) : "") + "."); }
     else out.push("Bond not paid yet" + (f.bondAmount ? " (" + money(f.bondAmount) + ")" : "") + (f.balanceDue ? ". Due " + fmt(f.balanceDue) : "") + ".");
   } else if (key === "design") {
+    const n = dsCount(b), lost = dsGoneParts(b).map(k => DS_PART_NAME[k].toLowerCase());
+    out.push(n === 3 ? "All three design pictures added." : n ? n + " of the 3 design pictures added." : "No design pictures added yet.");
+    if (lost.length) out.push("The " + listAnd(lost) + (lost.length > 1 ? " are" : " is") + " no longer in Drive.");
     out.push(txt(d.screen) ? "Screen style: " + txt(d.screen) + "." : "No screen style picked yet.");
     out.push(txt(d.board) ? "Board style: " + txt(d.board) + "." : "No board style picked yet.");
   } else if (key === "start") {
@@ -232,7 +236,7 @@ function whyFacts(key, x, r) {
   return out;
 }
 /* Where each one is changed: [words, tap, more] */
-const WHY_LINK = { deposit: ["Open Money", "ev-money"], fee: ["Open Money", "ev-money"], bond: ["Open Money", "ev-money"], design: ["Open in Designs", "dz-peek-open"], start: ["Set the start time", "ev-set", " data-what=\"start\""] };      /* the money is on the Money sheet (version 22) */
+const WHY_LINK = { deposit: ["Open Money", "ev-money"], fee: ["Open Money", "ev-money"], bond: ["Open Money", "ev-money"], design: ["Open the design", "ds-open"], start: ["Set the start time", "ev-set", " data-what=\"start\""] };      /* the money is on the Money sheet (version 22) */
 function openWhy(row, key, keep, said) {
   const b = eventAt(row); if (!b) { hide(); return; }
   if (!keep || !whyFor || whyFor.row !== row || whyFor.key !== key) whyFor = { row, key, hand: null, bond: null, saving: false };
