@@ -1600,3 +1600,60 @@ dialog .mq-rows{margin-top:8px}
   .mq-two{margin:0}
   .mq-tip{margin:10px 0 0}
 }
+
+/* ---------- version 30: a booking's info sheet (Aadil's layout 1, "List"): what opens, and its Edit form ---------- */
+.ci-i{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.ci-h{display:flex;align-items:flex-start;gap:10px;margin:2px 0 0}
+.ci-h .t{flex:1;min-width:0}
+.ci-h h2{margin:2px 0 4px;overflow-wrap:anywhere}                    /* a long name wraps under itself: the pill stays on the right */
+.ci-s{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin:0;font-size:14px;font-weight:600;color:var(--mute)}
+.ci-s b{color:var(--text);font-weight:800}
+.ci-why{margin:6px 0 0;font-size:14px;font-weight:600;line-height:1.35;color:var(--mute)}
+/* the Edit and Cancel pills: 34 px to look at, 44 px to tap */
+.ci-pill{position:relative;display:inline-flex;align-items:center;gap:6px;flex-shrink:0;min-height:34px;margin-top:2px;padding:0 13px 0 10px;border:1px solid rgba(250,250,247,.3);border-radius:999px;background:linear-gradient(180deg,#34373C,#212326);color:#FAFAF7;font:800 13.5px var(--font);box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+.ci-pill::after{content:"";position:absolute;left:-1px;right:-1px;top:-6px;bottom:-6px}          /* measured inside the 1 px border: 34 + 10 = 44 */
+.ci-e .ci-pill{padding:0 13px}
+/* the small pill links (Call, Text, Email, Open, Map, Change the date): 26 px to look at, 44 px to tap */
+.ci-mini{position:relative;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;min-width:40px;min-height:26px;padding:0 10px;border:1px solid rgba(250,250,247,.3);border-radius:999px;background:linear-gradient(180deg,#34373C,#212326);color:#FAFAF7;font:800 12.5px var(--font);box-shadow:inset 0 1px 0 rgba(255,255,255,.18);text-decoration:none;white-space:nowrap}
+.ci-mini::after{content:"";position:absolute;left:-3px;right:-3px;top:-10px;bottom:-10px}      /* inside the 1 px border: 26 + 18 = 44 */
+/* contact, first and small: one sunk block, a slim line for each way to reach them */
+.ci-c{margin-top:12px;padding:1px 12px;border-radius:12px}
+.ci-c .r{display:flex;align-items:center;gap:10px;min-height:34px;border-bottom:1px solid rgba(250,250,247,.1)}
+.ci-c .r:last-child{border-bottom:0}
+.ci-c .r>.sico{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0;color:var(--mute)}
+.ci-c .v{flex:1;min-width:0;font-size:14.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ci-c .a{display:flex;gap:5px}
+.ci-none{margin:0;padding:8px 0;font-size:14.5px;font-weight:600;color:var(--mute)}
+.ci-sh{margin:0;padding:12px 0 4px;font-size:14px;font-weight:800;color:var(--mute)}
+/* when and where, and the booking: a row each, its icon on the left */
+.ci-l .r{display:flex;align-items:flex-start;gap:12px;padding:7px 0;border-bottom:1.5px solid var(--line)}
+.ci-l .r>.ci-i{margin-top:2px;color:var(--mute)}
+.ci-l .v{flex:1;min-width:0;font-size:16px;font-weight:700;line-height:1.3;word-spacing:.05em;overflow-wrap:anywhere}
+.ci-l .v small{display:block;font-size:13.5px;font-weight:600;color:var(--mute)}
+.ci-l .ci-mini{margin-top:1px}
+.ci-nil{color:var(--mute)}
+/* the notes, one a line, each with a small yellow dot */
+.ci-n{margin:0;padding:0;list-style:none}
+.ci-n li{position:relative;padding:6px 0 6px 18px;font-size:15px;line-height:1.35;font-weight:600;border-bottom:1.5px solid var(--line);overflow-wrap:anywhere}
+.ci-n li::before{content:"";position:absolute;left:3px;top:13px;width:6px;height:6px;border-radius:50%;background:var(--yellow)}
+.ci-add{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:0;border:0;background:none;color:var(--mute);font:700 14.5px var(--font);text-align:left}
+.ci-add+.cslinks{margin-top:8px}
+.ci-vfoot .err:empty{display:none}
+/* Edit: labels above the boxes, 44 px boxes in the sunk style, pairs side by side */
+.ci-e .fld{margin-top:9px}
+.ci-e .fld label,.ci-lab{display:block;margin-bottom:3px;font-size:13px;font-weight:700;color:var(--mute)}
+.ci-e .inp{min-height:44px;padding:0 12px;font-size:16px;border-radius:8px}           /* 16 px, so a phone doesn't zoom in on a box */
+.ci-e .inp.wm-card{border-radius:8px}
+.ci-e select.ci-sel{padding-right:34px;border:1px solid rgba(255,255,255,.12);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23FAFAF7' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 13px center,linear-gradient(180deg,#09090A,#1A1B1D);box-shadow:inset 0 2px 5px rgba(0,0,0,.9),0 1px 0 rgba(255,255,255,.14);text-overflow:ellipsis}
+.ci-g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.ci-src .stag{margin-top:2px}
+.ci-dt{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:9px;font-size:16px;font-weight:700}
+.ci-dt span{flex:1;min-width:0}
+.ci-hint{margin:5px 0 0;font-size:13px;font-weight:600;line-height:1.35;color:var(--mute)}
+.ci-hint:empty{display:none}
+.ci-nh{padding-top:16px}
+.ci-nt{display:flex;align-items:center;gap:8px;margin-top:8px}
+.ci-nt textarea.inp{flex:1;min-width:0;min-height:44px;padding:10px 12px;line-height:1.35;resize:none;overflow:hidden}
+.ci-x{position:relative;display:flex;align-items:center;justify-content:center;flex:0 0 30px;height:30px;padding:0;border:1.5px solid var(--strong);border-radius:50%;background:none;color:var(--mute)}
+.ci-x::after{content:"";position:absolute;inset:-8.5px}              /* 44 px to tap, measured inside its 1.5 px border */
+.ci-e .ci-add{margin-top:4px}
