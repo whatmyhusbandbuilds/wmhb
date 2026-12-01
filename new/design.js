@@ -99,7 +99,7 @@ function dsCanvas(img, w, h, crop) {
    first row 650 mm wide (that one number sets the scale for the whole page, nothing is stretched), then puts the top of that
    row 50 mm below the frame's top inside edge and the bottom of the bottom sticker's last row 50 mm above its bottom inside
    edge, the first row centred across. Worked out once per file and kept with it on the device. */
-const DS_READ_V = 1, DS_READ_W = 1200, DS_ROW_MM = 650;
+const DS_READ_V = 2, DS_READ_W = 1200, DS_ROW_MM = 650;      /* 2: lettering running along an edge, not touching it; scattered single pixels */
 const DS_NO_LETTERING = "Couldn’t find the lettering on the sticker page. Use a page with a plain white or see-through background.";
 /** A part of a picture as pixels, drawn at w × h. */
 function dsPixels(img, crop, w, h) {
@@ -152,15 +152,20 @@ async function dsReadSticker(blob) {
   const none = { v: DS_READ_V, w: W, h: H, none: true, scale: 0, top: null, bottom: null, over: [] };
   const w = Math.max(1, Math.round(W * k)), h = Math.max(1, Math.round(H * k)), d = dsPixels(img, [0, 0, W, H], w, h).data;
   const bg = dsPageBg(d, w, h); if (bg === "busy") return none;
-  const ink = dsInk(bg), cnt = new Uint32Array(h), ey = Math.max(1, Math.round(h * 0.005)), ex = Math.max(1, Math.round(w * 0.005)), edge = [0, 0, 0, 0];
-  let total = 0;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (ink(d, (y * w + x) * 4)) {
+  const ink = dsInk(bg), cnt = new Uint32Array(h), ey = Math.max(1, Math.round(h * 0.005)), ex = Math.max(1, Math.round(w * 0.005));
+  const along = [new Uint8Array(w), new Uint8Array(w), new Uint8Array(h), new Uint8Array(h)];      /* top, bottom, left, right: where along each edge's thin strip there is lettering */
+  let total = 0, alone = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; if (!ink(d, i)) continue;
     cnt[y]++; total++;
-    if (y < ey) edge[0]++; if (y >= h - ey) edge[1]++; if (x < ex) edge[2]++; if (x >= w - ex) edge[3]++;
+    if (y < ey) along[0][x] = 1; if (y >= h - ey) along[1][x] = 1; if (x < ex) along[2][y] = 1; if (x >= w - ex) along[3][y] = 1;
+    if (!(x > 0 && ink(d, i - 4)) && !(x < w - 1 && ink(d, i + 4)) && !(y > 0 && ink(d, i - 4 * w)) && !(y < h - 1 && ink(d, i + 4 * w))) alone++;      /* no lettering next to it */
   }
   /* a photo, a pattern or noise (which can average out in the reading copy, so the corners agree): the "lettering" covers more
-     than a third of the page, or it reaches all four edges with no clear margin anywhere */
-  if (total > w * h / 3 || edge.every(n => n >= 3)) return none;
+     than a third of the page, or it runs along all four edges (more than a quarter of each edge's length), or more than a third of
+     it is single pixels on their own (noise shrunk so far that only a few scattered pixels stand out; lettering's strokes always
+     join up). A page cropped right to its lettering only touches its edges here and there, so it still reads. */
+  const runs = along.map(a => { let n = 0; for (let i = 0; i < a.length; i++) n += a[i]; return n > a.length / 4; });
+  if (total > w * h / 3 || runs.every(Boolean) || alone > total / 3) return none;
   /* bands of rows with lettering (a tiny gap inside a row, such as an i's dot, is closed up) */
   const close = Math.max(1, Math.round(h * 0.004)), bands = [];
   for (let y = 0; y < h; y++) { if (!cnt[y]) continue; const last = bands[bands.length - 1]; if (last && y - last.y1 <= close) { last.y1 = y + 1; last.ink += cnt[y]; } else bands.push({ y0: y, y1: y + 1, ink: cnt[y] }); }
