@@ -156,9 +156,25 @@ function cardFace(item) {
     "<span class=\"fbm2\">" + esc(lines[1]) + "</span>" +
     "<span class=\"fbm2 floc\">" + cardIcon(PIN, 15) + "<span>" + esc(lines[2]) + "</span></span></button></div>" +
     (leaf ? leafHtml(item, leaf) : "") +
-    "<div class=\"facts\">" + CARD_ACTS.map(a => "<button type=\"button\" class=\"fact\" data-act=\"" + a[0] + "\" data-fid=\"fc-" + a[0] + "\" aria-label=\"" + a[1] + ", " + esc(b.client) + "\">" + cardIcon(QUICK_ICON[a[0]], 26) + "<span>" + a[1] + "</span></button>").join("") + "</div>" +
+    "<div class=\"facts\">" + CARD_ACTS.map(a => a[0] === "details" ? checklistBtn(b) : "<button type=\"button\" class=\"fact\" data-act=\"" + a[0] + "\" data-fid=\"fc-" + a[0] + "\" aria-label=\"" + a[1] + ", " + esc(b.client) + "\">" + cardIcon(QUICK_ICON[a[0]], 26) + "<span>" + a[1] + "</span></button>").join("") + "</div>" +
     /* along the bottom (version 26): the invoice number, and the swipe's Cancel as "Cancel or change date" */
     "<div class=\"fbot\"><span class=\"finv\">" + esc(txt(b.invoice)) + "</span><button type=\"button\" class=\"fcx\" data-act=\"cancel\" data-fid=\"fc-cancel\" aria-haspopup=\"dialog\" aria-label=\"Cancel or change date, " + esc(b.client) + "\">Cancel or change date</button></div></div>";
+}
+
+/**
+ * How many of the checklist's rows are not done (version 31): the same rows the checklist sheet shows (readyOf), so the two
+ * always agree. null after the event day (nothing to chase then, whatever is still owed) and for a cancelled booking.
+ */
+function checklistLeft(b) {
+  const f = moneyOf(b);
+  return f.cancelled || f.past ? null : readyOf({ b, f }).filter(r => !r.done).length;
+}
+/** The card's Checklist button. Rows left: the checklist's own red with "3 to do" over a small "Checklist" (white with red
+    writing on the red Waiting on deposit card, so it stands out there too); all done, past or cancelled: as before. */
+function checklistBtn(b) {
+  const left = checklistLeft(b), said = "Checklist" + (left == null ? "" : left ? ", " + left + " to do" : ", all done") + ", " + b.client;
+  return "<button type=\"button\" class=\"fact" + (left ? " flist" : "") + "\" data-act=\"details\" data-fid=\"fc-details\" aria-label=\"" + esc(said) + "\">" + cardIcon(QUICK_ICON.details, 26) +
+    (left ? "<span class=\"fl2\"><span>" + left + " to do</span><small>Checklist</small></span>" : "<span>Checklist</span>") + "</button>";
 }
 
 /* ---------- where it flies ---------- */
@@ -296,7 +312,14 @@ async function saveNotGoingAhead(item) {
   if (res) toast(item.name + ": not going ahead.");
 }
 /** The calendar was drawn again while the card was out: its day stays empty. */
-function cardRedrawn() { const t = cardTile(); if (t) t.style.visibility = "hidden"; }
+function cardRedrawn() {
+  const t = cardTile(); if (t) t.style.visibility = "hidden";
+  /* fresh data while a booking's card is out (version 31): its Checklist button follows */
+  const b = fc && fc.item && fc.item.booking && bookingAt(fc.row), old = b && $(".fact[data-act=details]", fc.ov);
+  if (!old) return;
+  const had = document.activeElement === old; old.outerHTML = checklistBtn(b);
+  if (had) focusQuietly($(".fact[data-act=details]", fc.ov));
+}
 
 /* ---------- a finger on the card: it follows down 1:1; past about 100 px, or a flick, and it flips home ---------- */
 const fcRub = v => { const a = Math.abs(v); return Math.sign(v) * (a * 300 * .55) / (300 + .55 * a); };      /* upward it resists */

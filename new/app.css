@@ -1657,3 +1657,11 @@ dialog .mq-rows{margin-top:8px}
 .ci-x{position:relative;display:flex;align-items:center;justify-content:center;flex:0 0 30px;height:30px;padding:0;border:1.5px solid var(--strong);border-radius:50%;background:none;color:var(--mute)}
 .ci-x::after{content:"";position:absolute;inset:-8.5px}              /* 44 px to tap, measured inside its 1.5 px border */
 .ci-e .ci-add{margin-top:4px}
+
+/* ---------- version 31: the card's Checklist button when the checklist isn't complete ---------- */
+/* the red of the checklist's own not-done rows, its top highlight and a soft shadow; "3 to do" over a small "Checklist" */
+.fact.flist{color:#fff;text-shadow:0 -1px 0 rgba(0,0,0,.5);background:linear-gradient(180deg,#DD6356 0%,#BE3227 44%,#A3251A 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 6px 14px rgba(0,0,0,.28)}
+.fact .fl2{display:flex;flex-direction:column;align-items:center;line-height:1.2}
+.fact .fl2 small{font-size:12.5px;font-weight:700}
+/* on the red Waiting on deposit card: white with red writing, the way Time not set yet and Late show on every card colour */
+.fbk.s-waiting .fact.flist{color:#A3251A;text-shadow:none;background:#fff;box-shadow:inset 0 -1px 0 rgba(0,0,0,.12),0 6px 14px rgba(0,0,0,.28)}
