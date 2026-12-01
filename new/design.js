@@ -152,10 +152,15 @@ async function dsReadSticker(blob) {
   const none = { v: DS_READ_V, w: W, h: H, none: true, scale: 0, top: null, bottom: null, over: [] };
   const w = Math.max(1, Math.round(W * k)), h = Math.max(1, Math.round(H * k)), d = dsPixels(img, [0, 0, W, H], w, h).data;
   const bg = dsPageBg(d, w, h); if (bg === "busy") return none;
-  const ink = dsInk(bg), cnt = new Uint32Array(h);
+  const ink = dsInk(bg), cnt = new Uint32Array(h), ey = Math.max(1, Math.round(h * 0.005)), ex = Math.max(1, Math.round(w * 0.005)), edge = [0, 0, 0, 0];
   let total = 0;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (ink(d, (y * w + x) * 4)) { cnt[y]++; total++; }
-  if (total > w * h * 0.5) return none;                                    /* most of the page is "lettering": a photo or a busy background */
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (ink(d, (y * w + x) * 4)) {
+    cnt[y]++; total++;
+    if (y < ey) edge[0]++; if (y >= h - ey) edge[1]++; if (x < ex) edge[2]++; if (x >= w - ex) edge[3]++;
+  }
+  /* a photo, a pattern or noise (which can average out in the reading copy, so the corners agree): the "lettering" covers more
+     than a third of the page, or it reaches all four edges with no clear margin anywhere */
+  if (total > w * h / 3 || edge.every(n => n >= 3)) return none;
   /* bands of rows with lettering (a tiny gap inside a row, such as an i's dot, is closed up) */
   const close = Math.max(1, Math.round(h * 0.004)), bands = [];
   for (let y = 0; y < h; y++) { if (!cnt[y]) continue; const last = bands[bands.length - 1]; if (last && y - last.y1 <= close) { last.y1 = y + 1; last.ink += cnt[y]; } else bands.push({ y0: y, y1: y + 1, ink: cnt[y] }); }
