@@ -1611,11 +1611,11 @@ dialog .mq-rows{margin-top:8px}
 .ci-why{margin:6px 0 0;font-size:14px;font-weight:600;line-height:1.35;color:var(--mute)}
 /* the Edit and Cancel pills: 34 px to look at, 44 px to tap */
 .ci-pill{position:relative;display:inline-flex;align-items:center;gap:6px;flex-shrink:0;min-height:34px;margin-top:2px;padding:0 13px 0 10px;border:1px solid rgba(250,250,247,.3);border-radius:999px;background:linear-gradient(180deg,#34373C,#212326);color:#FAFAF7;font:800 13.5px var(--font);box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
-.ci-pill::after{content:"";position:absolute;left:0;right:0;top:-5px;bottom:-5px}
+.ci-pill::after{content:"";position:absolute;left:-1px;right:-1px;top:-6px;bottom:-6px}          /* measured inside the 1 px border: 34 + 10 = 44 */
 .ci-e .ci-pill{padding:0 13px}
 /* the small pill links (Call, Text, Email, Open, Map, Change the date): 26 px to look at, 44 px to tap */
 .ci-mini{position:relative;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;min-width:40px;min-height:26px;padding:0 10px;border:1px solid rgba(250,250,247,.3);border-radius:999px;background:linear-gradient(180deg,#34373C,#212326);color:#FAFAF7;font:800 12.5px var(--font);box-shadow:inset 0 1px 0 rgba(255,255,255,.18);text-decoration:none;white-space:nowrap}
-.ci-mini::after{content:"";position:absolute;left:-2px;right:-2px;top:-9px;bottom:-9px}
+.ci-mini::after{content:"";position:absolute;left:-3px;right:-3px;top:-10px;bottom:-10px}      /* inside the 1 px border: 26 + 18 = 44 */
 /* contact, first and small: one sunk block, a slim line for each way to reach them */
 .ci-c{margin-top:12px;padding:1px 12px;border-radius:12px}
 .ci-c .r{display:flex;align-items:center;gap:10px;min-height:34px;border-bottom:1px solid rgba(250,250,247,.1)}
@@ -1655,5 +1655,5 @@ dialog .mq-rows{margin-top:8px}
 .ci-nt{display:flex;align-items:center;gap:8px;margin-top:8px}
 .ci-nt textarea.inp{flex:1;min-width:0;min-height:44px;padding:10px 12px;line-height:1.35;resize:none;overflow:hidden}
 .ci-x{position:relative;display:flex;align-items:center;justify-content:center;flex:0 0 30px;height:30px;padding:0;border:1.5px solid var(--strong);border-radius:50%;background:none;color:var(--mute)}
-.ci-x::after{content:"";position:absolute;inset:-7px}                /* 44 px to tap */
+.ci-x::after{content:"";position:absolute;inset:-8.5px}              /* 44 px to tap, measured inside its 1.5 px border */
 .ci-e .ci-add{margin-top:4px}
