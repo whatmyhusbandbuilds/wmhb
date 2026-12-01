@@ -61,6 +61,8 @@ const dsBoards = new Map(), dsInfo = new Map();
 const dsGone = new Set();
 const dsGoneReady = dsStore.get("gone").then(list => { (Array.isArray(list) ? list : []).forEach(id => dsGone.add(id)); if (dsGone.size && S.data) refresh(); }).catch(() => {});
 const dsFilesOf = b => (b && b.designs && b.designs.files) || {};
+/** A booking by its row; null while there is no data (a job that outlives a reload of the data never throws). */
+const dsAt = row => S.data ? eventAt(row) : null;
 /** The booking's three file ids, "" for none and for one that is gone. */
 const dsLive = b => { const f = dsFilesOf(b), out = {}; DS_KEYS.forEach(k => { const id = txt(f[k]); out[k] = id && !dsGone.has(id) ? id : ""; }); return out; };
 const dsGoneParts = b => { const f = dsFilesOf(b); return DS_KEYS.filter(k => txt(f[k]) && dsGone.has(txt(f[k]))); };
@@ -158,9 +160,9 @@ async function dsPartsHere(b) {
 }
 /** Draws both views from the pictures (fetching any this device hasn't got) and keeps them. Gives back the mark drawn. */
 async function dsDrawHere(row) {
-  let b = eventAt(row); if (!b) throw new Error("");
+  let b = dsAt(row); if (!b) throw new Error("");
   let parts = await dsPartsHere(b);
-  if (parts.missing.length) { await dsFetchFiles(row, b.id, parts.missing); b = eventAt(row); if (!b) throw new Error(""); parts = await dsPartsHere(b); if (parts.missing.length) throw new Error(""); }
+  if (parts.missing.length) { await dsFetchFiles(row, b.id, parts.missing); b = dsAt(row); if (!b) throw new Error(""); parts = await dsPartsHere(b); if (parts.missing.length) throw new Error(""); }
   const mark = dsMark(b), bid = b.id;
   for (const v of DS_VIEWS) await dsKeepBoard(bid, v, mark, await dsDrawBoard(v, parts.blobs));
   return { bid, mark };
@@ -179,12 +181,12 @@ const dsJobs = new Map();
  * fresh board pictures saved for the other phones. One job per design at a time.
  */
 function dsLoad(row) {
-  const b = eventAt(row); if (!b || !dsCount(b)) return Promise.resolve(false);
+  const b = dsAt(row); if (!b || !dsCount(b)) return Promise.resolve(false);
   if (dsReady(b)) return Promise.resolve(true);
   const key = b.id + "|" + dsMark(b); if (dsJobs.has(key)) return dsJobs.get(key);
   const job = (async () => {
     await dsGoneReady;
-    let now = eventAt(row); if (!now) return false;
+    let now = dsAt(row); if (!now) return false;
     const bid = now.id, mark = dsMark(now);
     const kept = await Promise.all(DS_VIEWS.map(v => dsStore.get("board:" + bid + ":" + v)));
     if (kept.every(x => x && x.mark === mark && x.blob)) { for (let i = 0; i < DS_VIEWS.length; i++) await dsKeepBoard(bid, DS_VIEWS[i], mark, kept[i].blob); return true; }
@@ -193,7 +195,7 @@ function dsLoad(row) {
     const res = await server("getDesignBoard", { row, id: bid, views: DS_VIEWS });
     const f = dsFilesOf(now), gone = (res.gone || []).map(k => txt(f[k])).filter(Boolean), back = DS_KEYS.filter(k => txt(f[k]) && !(res.gone || []).includes(k)).map(k => txt(f[k]));
     await dsKeepGone(gone, back);
-    now = eventAt(row); if (!now || !dsCount(now)) return false;
+    now = dsAt(row); if (!now || !dsCount(now)) return false;
     const want = dsMark(now), got = DS_VIEWS.map(v => res.boards && res.boards[v]);
     if (got.every(x => x && x.mark === want)) { for (let i = 0; i < DS_VIEWS.length; i++) await dsKeepBoard(bid, DS_VIEWS[i], want, photoOf(got[i].data, "image/jpeg")); return true; }
     const drawn = await dsDrawHere(row);
@@ -206,9 +208,9 @@ function dsLoad(row) {
 }
 /** Asks Drive which of the booking's pictures are gone (no pictures are sent). Quiet if it can't. */
 async function dsCheckGone(row) {
-  const b = eventAt(row); if (!b || !DS_KEYS.some(k => txt(dsFilesOf(b)[k]))) return;
+  const b = dsAt(row); if (!b || !DS_KEYS.some(k => txt(dsFilesOf(b)[k]))) return;
   try {
-    const res = await server("getDesignBoard", { row, id: b.id, views: [] }), now = eventAt(row); if (!now) return;
+    const res = await server("getDesignBoard", { row, id: b.id, views: [] }), now = dsAt(row); if (!now) return;
     const f = dsFilesOf(now), parts = res.gone || [];
     await dsKeepGone(parts.map(k => txt(f[k])).filter(Boolean), DS_KEYS.filter(k => txt(f[k]) && !parts.includes(k)).map(k => txt(f[k])));
   } catch (x) { /* offline: what this device knows stands */ }
@@ -240,7 +242,7 @@ function dsBackground() {
     .sort((a, b) => (moneyOf(a).date < moneyOf(b).date ? -1 : 1));
   while (dsRunning < 2 && queue.length) {
     const b = queue.shift(), row = b.row; dsTried.add(b.id + "|" + dsMark(b)); dsRunning++;
-    dsLoad(row).then(ok => { if (ok) dsArrived(row); }, () => {}).then(() => { dsRunning--; setTimeout(dsBackground, 300); });
+    dsLoad(row).then(ok => { if (ok) dsArrived(row); }).catch(() => {}).then(() => { dsRunning--; setTimeout(dsBackground, 300); });
   }
   if (!dsRunning && !queue.length) dsTidy();
 }
@@ -259,7 +261,7 @@ async function dsTidy() {
 }
 /** A board arrived on this device: the open card's tile follows, and the open sheet (unless sheet = false). */
 function dsArrived(row, sheet) {
-  const b = eventAt(row); if (!b) return;
+  const b = dsAt(row); if (!b) return;
   if (fc && fc.row === row && fc.item && fc.item.booking) dsTileIn(b);
   if (sheet !== false && sheetKind === "design" && ds && ds.row === row) keepFocus(dsDraw);
 }
@@ -275,7 +277,7 @@ function designTile(b) {
 /** The card opened: if this device hasn't got the board yet, it is fetched, and fades in when it arrives. The card never waits. */
 function dsCardOpened(b) {
   if (!dsCount(b) || dsBoardUrl(b, "angle")) return;
-  const row = b.row; dsLoad(row).then(ok => { if (ok) dsArrived(row); }, () => {});
+  const row = b.row; dsLoad(row).then(ok => { if (ok) dsArrived(row); }).catch(() => {});
 }
 /** The tile, brought up to date where it is (the picture fades in over 200 ms; no fade with reduced motion). */
 function dsTileIn(b) {
@@ -306,7 +308,7 @@ function dsChooser() {
 }
 /** Opens the Design sheet: on Add before anything is uploaded, otherwise on the board. */
 function openDesign(row, page) {
-  const b = eventAt(row); if (!b) return;
+  const b = dsAt(row); if (!b) return;
   ds = { row, page: page || (dsCount(b) ? "board" : "add"), err: "", fail: "" };
   dsDraw(); focusQuietly($("#dlg-title", dlg));
   dsCheckGone(row);
@@ -318,7 +320,7 @@ function dsGo(page) {
   dsDraw(); focusQuietly($("#dlg-title", dlg)); dlg.scrollTop = 0;
 }
 function dsDraw() {
-  const b = ds && eventAt(ds.row); if (!b) { hide(); return; }
+  const b = ds && dsAt(ds.row); if (!b) { hide(); return; }
   const board = ds.page === "board";
   const said = sheetKind === "design" && $("#said", dlg) ? $("#said", dlg).textContent : "";
   show("design", board ? dsBoardHtml(b) : dsAddHtml(b, ds.page === "edit"), "dssheet" + (board && !phone() ? " wide" : ""));
@@ -387,7 +389,7 @@ function dsBoardFill(b) {
   const after = () => {
     dsArrived(row, false);
     if (!(sheetKind === "design" && ds && ds.row === row)) return;
-    const now = eventAt(row); if (now && dsMark(now) === mark && !views.every(v => dsBoardUrl(now, v))) ds.fail = mark;
+    const now = dsAt(row); if (now && dsMark(now) === mark && !views.every(v => dsBoardUrl(now, v))) ds.fail = mark;
     if (ds.page === "board") keepFocus(dsDraw);
   };
   dsLoad(row).then(after, after);
@@ -418,7 +420,7 @@ async function dsPrepare(part, file) {
  * closed). Once saved, this device keeps it, the board is drawn again and its two pictures are saved for the other phones.
  */
 async function dsChoose(row, part, file) {
-  const b = eventAt(row); if (!b) return;
+  const b = dsAt(row); if (!b) return;
   const key = row + ":" + part, name = DS_PART_NAME[part];
   if (dsPend.has(key)) return;
   let pic;
@@ -431,7 +433,7 @@ async function dsChoose(row, part, file) {
   try {
     const res = await server("saveDesignFile", { row, id: b.id, part, mime: pic.mime, data: (await asDataUrl(pic.blob)).split(",")[1] });
     await dsKeepFile(res.id, pic.blob, res.added);
-    const now = eventAt(row);
+    const now = dsAt(row);
     if (now) { const was = txt(dsFilesOf(now)[part]); designOf(now).files = Object.assign({ screen: "", top: "", bottom: "" }, dsFilesOf(now), { [part]: res.id }); if (was && was !== res.id) { dsStore.del("file:" + was); dsInfo.delete(was); } }
     if (newest || answers) mixed = true;                                     /* an answer read before this landed would undo it */
     dsPend.delete(key); URL.revokeObjectURL(pend.url);
@@ -459,9 +461,9 @@ function dsBoardsAgain(row) {
     do {
       job.again = false;
       if (DS_KEYS.some(k => dsPend.has(row + ":" + k))) continue;            /* another of its pictures is still saving: that one draws */
-      const b = eventAt(row); if (!b || !dsCount(b)) break;
+      const b = dsAt(row); if (!b || !dsCount(b)) break;
       try { const drawn = await dsDrawHere(row); dsArrived(row); await dsSaveBoards(row, drawn.bid, drawn.mark); }
-      catch (x) { if (sheetKind === "design" && ds && ds.row === row && ds.page === "board") { ds.fail = dsMark(eventAt(row) || b); keepFocus(dsDraw); } }
+      catch (x) { if (sheetKind === "design" && ds && ds.row === row && ds.page === "board") { ds.fail = dsMark(dsAt(row) || b); keepFocus(dsDraw); } }
     } while (job.again);
     job.on = false;
   })();
@@ -469,7 +471,7 @@ function dsBoardsAgain(row) {
 
 /* ---------- the download: the view showing (both on a laptop), 1080 × 1800, through the share sheet or the downloads ---------- */
 async function dsDownload(el) {
-  const b = ds && eventAt(ds.row); if (!b || el.disabled) return;
+  const b = ds && dsAt(ds.row); if (!b || el.disabled) return;
   const views = phone() ? [dsView] : DS_VIEWS, stem = fileSafe([b.invoice, withoutBrackets(b.client)].filter(Boolean).join(" ")) + ", board ";
   const files = views.map(v => ({ v, kept: dsBoards.get(b.id + ":" + v) })).filter(x => x.kept && x.kept.mark === dsMark(b)).map(x => ({ name: stem + x.v + ".jpg", blob: x.kept.blob }));
   if (!files.length) return;
@@ -501,7 +503,7 @@ Object.assign(TAPS, {
   "ds-download": el => dsDownload(el)
 });
 SHEETS.design = {
-  sync() { if (ds && eventAt(ds.row)) keepFocus(dsDraw); else hide(); },
+  sync() { if (ds && dsAt(ds.row)) keepFocus(dsDraw); else hide(); },
   /* closed (a swipe down, the dark layer, Escape, the back gesture): back on the card's Design tile if the card is out */
   closed() { ds = null; if (fc && fc.phase === "open") focusQuietly($(".fact[data-act=design]", fc.ov)); }
 };
