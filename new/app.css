@@ -1703,7 +1703,7 @@ dialog .mq-rows{margin-top:8px}
 /* the board, 3 by 5, as tall as the sheet allows (about 450 px at 390 by 844) */
 .ds-boards{display:flex;justify-content:center;gap:16px}
 .ds-fig{margin:0}
-.ds-board{display:block;width:auto;height:min(452px,calc(100svh - 392px));min-height:240px;aspect-ratio:3/5;margin:12px auto 0;border-radius:14px;background:#0B0B0C;box-shadow:0 10px 24px rgba(0,0,0,.6);object-fit:cover}
+.ds-board{display:block;width:auto;height:min(452px,calc(100svh - 398px));min-height:240px;aspect-ratio:3/5;margin:12px auto 0;border-radius:14px;background:#0B0B0C;box-shadow:0 10px 24px rgba(0,0,0,.6);object-fit:cover}
 .ds-wait{min-height:20px;margin:8px 0 0;text-align:center;font-size:13.5px;font-weight:700;line-height:1.4;color:var(--mute)}
 .ds-fail{color:var(--text)}
 .ds-retry{margin-top:8px}

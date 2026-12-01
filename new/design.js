@@ -214,7 +214,22 @@ async function dsCheckGone(row) {
 /* ---------- the background: the coming events' boards, a few at a time, soonest first ---------- */
 let dsSoonTimer = 0, dsRunning = 0;
 const dsTried = new Set();                 /* designs (id|mark) already tried this session, so a failure isn't tried over and over */
-function dsSoon() { clearTimeout(dsSoonTimer); dsSoonTimer = setTimeout(dsBackground, 2500); }
+function dsSoon() { if (!dsWarmed) dsWarm(); clearTimeout(dsSoonTimer); dsSoonTimer = setTimeout(dsBackground, 2500); }
+let dsWarmed = false;
+/** Once, as soon as there is data: the boards this device keeps, read from its own store (no internet), so the card and the
+    sheet show them at once after the app restarts. */
+async function dsWarm() {
+  if (dsWarmed || !S.data) return; dsWarmed = true;
+  await dsGoneReady;
+  for (const b of (S.data && S.data.bookings) || []) {
+    if (!dsCount(b) || dsReady(b)) continue;
+    const mark = dsMark(b);
+    for (const v of DS_VIEWS) {
+      const kept = await dsStore.get("board:" + b.id + ":" + v);
+      if (kept && kept.mark === mark && kept.blob && !dsBoards.has(b.id + ":" + v)) dsBoards.set(b.id + ":" + v, { mark, url: URL.createObjectURL(kept.blob), blob: kept.blob });
+    }
+  }
+}
 function dsBackground() {
   if (!S.data || document.visibilityState === "hidden") return;
   if (saving) { dsSoon(); return; }                                         /* never alongside a save */
@@ -305,7 +320,7 @@ function dsDraw() {
   dlg.appendChild(dsChooser());
   if (board) dsBoardFill(b); else dsThumbsFill(b);
 }
-const dsHead = (title, sub, pill) => "<div class=\"ci-h ds-h\"><div class=\"t\"><h2 id=\"dlg-title\" tabindex=\"-1\">" + title + "</h2><p class=\"ci-s\"><span>" + sub + "</span></p></div>" + (pill || "") + "</div>";
+const dsHead = (title, sub, pill) => "<div class=\"ci-h ds-h\"><div class=\"t\"><h2 id=\"dlg-title\" tabindex=\"-1\" data-fid=\"ds-title\">" + title + "</h2><p class=\"ci-s\"><span>" + sub + "</span></p></div>" + (pill || "") + "</div>";
 const dsWho = b => esc(b.client) + (txt(b.invoice) ? ", <b>" + esc(b.invoice) + "</b>" : "");
 /** The Add page (edit = the Edit uploads page). */
 function dsAddHtml(b, edit) {
