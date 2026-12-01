@@ -136,16 +136,19 @@ async function dsFileHere(id) {
   return dsInfo.get(id);
 }
 const photoOf = (data, mime) => photoBlob(data, mime || "image/png");
-/** Fetches the pictures this device hasn't got (for the parts given), and notes any that are gone. */
+/** Fetches the pictures this device hasn't got (for the parts given), one part per call so no answer carries more than one
+    picture of up to 10 MB, and notes any that are gone. The ones that came are kept even if another fails; then it throws. */
 async function dsFetchFiles(row, bid, parts) {
-  const res = await server("getDesignFiles", { row, id: bid, parts });
-  const files = res.files || {}, gone = [], back = [];
+  const gone = [], back = []; let failed = null;
   for (const k of parts) {
-    const f = files[k]; if (!f) continue;
-    if (f.gone) { gone.push(f.id); continue; }
-    back.push(f.id); await dsKeepFile(f.id, photoOf(f.data, f.mime), f.added);
+    try {
+      const f = ((await server("getDesignFiles", { row, id: bid, parts: [k] })).files || {})[k]; if (!f) continue;
+      if (f.gone) { gone.push(f.id); continue; }
+      back.push(f.id); await dsKeepFile(f.id, photoOf(f.data, f.mime), f.added);
+    } catch (x) { failed = failed || x; }
   }
   await dsKeepGone(gone, back);
+  if (failed) throw failed;
 }
 /** The live pictures of a booking on this device: {blobs, missing (parts this device hasn't got)}. */
 async function dsPartsHere(b) {
@@ -309,7 +312,11 @@ function openDesign(row, page) {
   dsCheckGone(row);
 }
 /** Another page of the sheet, focus on its heading. */
-function dsGo(page) { if (!ds) return; ds.page = page; ds.err = ""; dsDraw(); focusQuietly($("#dlg-title", dlg)); dlg.scrollTop = 0; }
+function dsGo(page) {
+  if (!ds) return; ds.page = page; ds.err = "";
+  const said = $("#said", dlg); if (said) said.textContent = "";               /* "Saved the picture…" belongs to the page it was said on */
+  dsDraw(); focusQuietly($("#dlg-title", dlg)); dlg.scrollTop = 0;
+}
 function dsDraw() {
   const b = ds && eventAt(ds.row); if (!b) { hide(); return; }
   const board = ds.page === "board";

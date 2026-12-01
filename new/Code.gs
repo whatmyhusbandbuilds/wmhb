@@ -12,7 +12,7 @@
  *     version 28), and the Status, What happened, Booking ID, Got in touch by and Handle or number cells.
  *   - Google Drive: a brief photo, into the client's own folder inside the designs folder
  *     ("07 Client Designs", script property DESIGNS_FOLDER). The client's folder is named like the
- *     invoice folders, "005, Pearl", and is made the first time a photo is added.
+ *     invoice folders, "005, Ruby", and is made the first time a photo is added.
  *
  * What it never does
  *   - write to a cell that holds a formula (the grey "auto" columns),
@@ -1348,7 +1348,7 @@ function inDesigns_(folder, designs) {
 
 /**
  * arg = {row, id, name, mime, data}. data is the picture as base64 text.
- * Saves it in the client's own folder inside the designs folder, named like the invoice folders: "005, Pearl"
+ * Saves it in the client's own folder inside the designs folder, named like the invoice folders: "005, Ruby"
  * (the last three digits of the invoice number, a comma, the client's name). The folder is made the first time,
  * and its link is kept in Designs > Photos link. A link there to a folder anywhere else is never written to.
  */
@@ -1365,7 +1365,7 @@ function addBriefPhoto_(arg) {
 }
 
 /**
- * The client's own folder inside the designs folder, named like the invoice folders: "005, Pearl". The one Designs > Photos
+ * The client's own folder inside the designs folder, named like the invoice folders: "005, Ruby". The one Designs > Photos
  * link points to if it sits directly inside the designs folder; otherwise one of that name there, or a new one. A folder
  * anywhere else is never written to. Gives back {folder, keepLink()}: keepLink() points Photos link at it, after a save.
  * Call before writing anything else: it checks the Photos link cell first.
