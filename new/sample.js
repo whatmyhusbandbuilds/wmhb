@@ -23,13 +23,16 @@ function demoServer(fn, arg) {
       bookings: [
         bk(5, 1, "City Expo", at(-25), "Expo / show", "Showgrounds", "Market hire", 250),
         bk(6, 2, "Olivia", at(-10), "Birthday", "Golf Resort", "Celebration hire", 910),
-        on(bk(7, 3, "Charlotte", at(17), "Birthday", "City Hotel", "Celebration hire", 1150, { email: "charlotte@example.com", gotInTouch: "Email" }), { venueConfirmed: "Yes" }, { names: "Charlotte's 30th" }),
+        on(bk(7, 3, "Charlotte", at(17), "Birthday", "City Hotel", "Celebration hire", 1150, { email: "charlotte@example.com", gotInTouch: "Email", notes: "Surprise for her partner: keep it off Instagram until the night\nGuests from 7pm, speeches at 8" }), { venueConfirmed: "Yes" }, { names: "Charlotte's 30th" }),
         on(bk(8, 4, "Tane Rewi", at(11), "Birthday", "Community Hall", "Celebration hire", 910, { phone: "021 555 0101", suburb: "Henderson", gotInTouch: "Text or call", handle: "021 555 0101" }), { hours: "4", setupTime: "2:00 PM", runningIt: "Sara", venueConfirmed: "Yes", feePaid: "Yes", bondPaid: "Yes", designApproved: "Yes" }, { screen: "Style 4: Arch", board: "Style 1: Classic" }),
-        on(bk(9, 5, "Ruby Carter", at(24), "Wedding", "Valley Estate", "Forever", 1270, { hostHours: 2, insta: "@sample.ruby", gotInTouch: "Instagram", handle: "@sample.ruby" }), { hours: "6", setupTime: "2:30 PM", startTime: "4:00 PM", runningIt: "Aadil and Sara", venueConfirmed: "Yes", powerSorted: "Yes", feePaid: "Yes", startSet: "Yes" },
+        on(bk(9, 5, "Ruby Carter", at(24), "Wedding", "Valley Estate", "Forever", 1270, { hostHours: 2, insta: "@sample.ruby", gotInTouch: "Instagram", handle: "@sample.ruby", source: "Instagram",
+          notes: "Sara is doing the board design on Instagram: sage and cream\nWants the board near the arch, not by the bar\nCheck power with the venue (10 m cord)" }), { hours: "6", setupTime: "2:30 PM", startTime: "4:00 PM", runningIt: "Aadil and Sara", venueConfirmed: "Yes", powerSorted: "Yes", feePaid: "Yes", startSet: "Yes" },
           { names: "Ruby & James", line2: long(at(24)), defaultWording: "Leave us a video message", thanksWording: "Thank you for your message", colours: "Sage, Cream, Gold", notes: "Garden wedding, soft and elegant. Loves the arch at the venue. No pink.", photos: "sample", madeOn: at(-2) }),
-        on(bk(10, 6, "Hannah Reid", at(108), "Wedding", "Waikato", "Forever", 1305, { region: "Hamilton", phone: "021 555 0123", gotInTouch: "Text or call", handle: "021 555 0123" }), { hours: "6" }),
+        on(bk(10, 6, "Hannah Reid", at(108), "Wedding", "Waikato", "Forever", 1305, { region: "Hamilton", phone: "021 555 0123", gotInTouch: "Text or call", handle: "021 555 0123",
+          notes: "From the enquiry. Venue: Waikato. About 120 guests, a long evening, and asked whether the host can stay for the speeches as well as the first dance." }), { hours: "6" }),
         on(bk(11, 7, "Mele", at(150), "Engagement party", "", "Celebration hire", 990, { noPowerPoint: "Yes", email: "mele@example.com", gotInTouch: "TikTok", handle: "@sample.mele" })),
-        on(bk(12, 8, "Glow Studio (Mia)", at(9), "Brand / corporate", "To confirm, likely their studio", "Corporate hire", 910, { phone: "09 555 0100", gotInTouch: "Messenger", handle: "sample.glowstudio" }), { runningIt: "Aadil" }),
+        on(bk(12, 8, "Glow Studio (Mia)", at(9), "Brand / corporate", "To confirm, likely their studio", "Corporate hire", 910, { phone: "09 555 0100", gotInTouch: "Messenger", handle: "sample.glowstudio",
+          notes: "Brand colours on the board: black and gold\nInvoice the studio, not Mia" }), { runningIt: "Aadil" }),
         bk(13, 9, "Kiri", at(20), "Birthday", "", "Celebration hire", 450, { cancelled: "Yes", cancelReason: "Changed plans", refund: 0 }),
         bk(14, 10, "Aroha", at(30), "Birthday", "Beach Club", "Celebration hire", 910, { phone: "021 555 0166", gotInTouch: "Instagram", handle: "@sample.aroha" })
       ],
@@ -80,6 +83,8 @@ function demoServer(fn, arg) {
   const PACKING = ["Top board", "Bottom board", "Base", "Laptop and charger", "Camera", "Monitor", "Light", "Vintage phone", "Speaker", "Cable box", "10 m extension cord", "Table message cards"];
   const db = demoDb, of = (rows, inv, what) => rows.filter(p => !p.removed && p.invoice === inv && (!what || p.what === what)).reduce((s, p) => s + p.amount, 0);
   const next = list => Math.max(0, ...list) + 1;
+  /* Notes, one a line (version 30), as noteLines_ in Code.gs: each line tidied, empty lines dropped */
+  const noteLines = v => (Array.isArray(v) ? v.map(String) : String(v == null ? "" : v).split(/\r?\n/)).map(l => l.replace(/[\u0000-\u001f]+/g, " ").replace(/^[=+@\s-]+/, "").trim().slice(0, 1000)).filter(Boolean).join("\n").slice(0, 5000).trim();
   /* the tracker's Deposit formula (version 20): up to INV-0008 the first $150; otherwise the package's Deposit words, or for
      Custom the deposit of the packages for the same kind of event; a share of the total is rounded to the nearest $50 */
   const price = b => num(b.customPrice) || num((db.packs.find(p => p[0] === b.pkg) || [])[2]);
@@ -121,7 +126,7 @@ function demoServer(fn, arg) {
     if (q && (q.what === "Moved to bookings" || q.bookingId)) throw told("This enquiry is already booking " + (q.bookingId || "on the Clients tab") + ".");
     if (f["Custom price"] && !/^custom$/i.test(f["Package"] || "")) throw told("A custom price is only for the Custom package.");
     const from = q ? enquirySource(q) : { source: "", handle: "" };
-    book({ client: f["Client name"], date: f["Event date"], phone: f["Phone"] || "", email: f["Email"] || "", insta: f["Instagram"] || "", source: f["How they found us"] || "", type: f["Event type"] || "", venue: f["Venue"] || "", suburb: f["Suburb"] || "", region: f["Region"] || "", pkg: f["Package"], customPrice: num(f["Custom price"]), notes: f["Notes"] || "",
+    book({ client: f["Client name"], date: f["Event date"], phone: f["Phone"] || "", email: f["Email"] || "", insta: f["Instagram"] || "", source: f["How they found us"] || "", type: f["Event type"] || "", venue: f["Venue"] || "", suburb: f["Suburb"] || "", region: f["Region"] || "", pkg: f["Package"], customPrice: num(f["Custom price"]), notes: noteLines(f["Notes"]),
       gotInTouch: f["Got in touch by"] || from.source, handle: f["Handle or number"] || from.handle });
     if (q) { q.status = "Waiting on deposit"; q.what = "Moved to bookings"; q.bookingId = id; }
   } else if (fn === "addEnquiry") {
@@ -178,7 +183,24 @@ function demoServer(fn, arg) {
       (arg.payments || []).forEach(p => { if (!(num(p.amount) > 0)) throw told("A payment needs an amount above zero."); });
       if ("date" in arg && !/^\d{4}-\d{2}-\d{2}$/.test(arg.date || "")) throw told("Pick the new event date.");
       if (arg.cancel && !String(arg.cancel.reason || "").trim()) throw told("Say why the booking is cancelled.");
-      if (!removing.length && !(arg.payments || []).length && !arg.source && !("date" in arg) && !arg.cancel && !("refundSent" in arg)) throw told("There is nothing to save.");
+      /* the info sheet's Edit (version 30), checked as saveClient_ does */
+      const DETAILS = { "Client name": "client", "Phone": "phone", "Email": "email", "Instagram": "insta", "Event type": "type", "Venue": "venue", "Suburb": "suburb", "Region": "region", "How they found us": "source", "Referred by": "referredBy" };
+      const LISTED = { "Event type": "Event type", "Region": "Region", "How they found us": "How they found us" };
+      const details = {};
+      Object.keys(arg.details || {}).forEach(k => {
+        if (!(k in DETAILS)) throw told("\"" + k + "\" is not a detail this app may change.");
+        const v = String(arg.details[k] == null ? "" : arg.details[k]).replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, k === "Client name" ? 80 : 120);
+        if (k === "Client name" && !v) throw told("A booking needs a client name.");
+        if (k === "Email" && v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) throw told("That email doesn’t look right.");
+        if (v.charAt(0) === "=") throw told(k + " cannot start with an equals sign.");
+        if (v && LISTED[k] && !(db.lists[LISTED[k]] || []).includes(v)) throw told("\"" + v + "\" is not an option for " + k + " on the Settings tab.");
+        details[k] = v;
+      });
+      Object.keys(arg.times || {}).forEach(k => {
+        if (k !== "Setup time" && k !== "Start time") throw told("\"" + k + "\" is not a time this app may change.");
+        if (arg.times[k] !== "" && !/^([01]\d|2[0-3]):[0-5]\d$/.test(arg.times[k])) throw told(k + " needs a time.");
+      });
+      if (!removing.length && !(arg.payments || []).length && !arg.source && !("date" in arg) && !arg.cancel && !("refundSent" in arg) && !Object.keys(details).length && !("notes" in arg) && !Object.keys(arg.times || {}).length) throw told("There is nothing to save.");
       removing.forEach(x => { x.removed = t; });
       (arg.payments || []).forEach(p => db.payments.push({ date: t, invoice: b.invoice, amount: num(p.amount), what: p.what, note: "", removed: "" }));
       more = { rows: (arg.payments || []).map((p, i) => 5 + db.payments.length - arg.payments.length + i) };
@@ -186,6 +208,11 @@ function demoServer(fn, arg) {
       if ("date" in arg) b.date = arg.date;
       if (arg.cancel) { b.cancelled = "Yes"; b.cancelReason = String(arg.cancel.reason).trim(); b.refund = num(arg.cancel.refund); b.refundSent = ""; }
       if ("refundSent" in arg) b.refundSent = arg.refundSent ? t : "";
+      Object.keys(details).forEach(k => { b[DETAILS[k]] = details[k]; });
+      if ("notes" in arg) b.notes = noteLines(arg.notes || []);
+      const shownTime = v => { if (!v) return ""; const p = v.split(":").map(Number); return (p[0] % 12 || 12) + ":" + String(p[1]).padStart(2, "0") + (p[0] < 12 ? " AM" : " PM"); };      /* as a sheet shows a time */
+      if (arg.times && "Start time" in arg.times) b.eventDay.startTime = shownTime(arg.times["Start time"]);
+      if (arg.times && "Setup time" in arg.times) b.eventDay.setupTime = shownTime(arg.times["Setup time"]);
     }
   } else if (fn === "setContact") {
     if (arg.source && !SOURCES.includes(arg.source)) throw told("\"" + arg.source + "\" is not an option for Got in touch by on the Settings tab.");

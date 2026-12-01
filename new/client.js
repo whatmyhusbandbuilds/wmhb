@@ -1,8 +1,8 @@
 "use strict";
 /* wmhb app: the client sheets (Aadil's workflow of 27 Nov 2026; split in two in version 22).
-   - The client sheet is about the client, the event and the package: contact, client, event, package, and the status in its
-     colour (it follows the money, so it isn't changed here). It opens from a Calendar list row, Event day and anywhere else
-     a client is opened to look at.
+   - The client sheet is about the client, the event and the package. Since version 30 it is the info sheet (info.js): what
+     opens is for looking, and its Edit form changes the details, the times and the notes. It opens from the day card's details,
+     the list, search, Event day and anywhere else a client is opened to look at.
    - The Money sheet holds the money: bar B, the amount box, the bond tick and History, and for a cancelled booking its
      refund. It opens from the swipe's Money button, the calendar's Money option, a Money card, the bonds list, a row under
      "Refunds to send" and Event day's Deposit and Full payment.
@@ -24,7 +24,7 @@ const dayMon = iso => iso ? dParts(iso).d + " " + dParts(iso).mo : "";
  * source = {source, handle} picked (null: not touched). remove = History rows to remove ("Payments12"). status = an enquiry's
  * new status. eventDate = the date asked for when an enquiry becomes a booking. refundSent = the tick (null: not touched).
  */
-const freshHeld = id => ({ id, pay: "", prefill: "", bond: null, source: null, remove: [], status: "", eventDate: undefined, refundSent: null, saving: false });
+const freshHeld = id => ({ id, pay: "", prefill: "", bond: null, source: null, remove: [], status: "", eventDate: undefined, refundSent: null, saving: false, edit: null });      /* edit: the info sheet's Edit form, as typed (version 30); null while it shows what opens */
 /** What is held, as it counts now: nothing while it is being saved (the screen already shows it). */
 const holding = () => held && held.id === sheetFor && !held.saving ? held : freshHeld(sheetFor);
 
@@ -56,13 +56,16 @@ function openSheet(id, keep, said, part) {
   const slotSaid = again && $("#said", dlg) ? $("#said", dlg).textContent : "", slotErr = again && $("#err", dlg) ? $("#err", dlg).textContent : "";
   sheetFor = id;
   const booking = id[0] === "b", f = booking ? moneyOf(x) : null;
-  const money = booking && sheetPart === "money";
+  const money = booking && sheetPart === "money", info = booking && !money, editing = info && !!held.edit;
   const body = !booking ? enquiryHeadOf(x) + statusPart(x) + contactPart(x, true) + keenPart(x)
     : money ? bookingHead(x) + (f.cancelled ? cancelledPart(x) : payPart(x) + bondPart(x)) + historyPart(x)
-    : bookingHead(x) + shownStatus(x) + contactPart(x, false) + clientPart(x) + eventPart(x) + packagePart(x) + (f.cancelled ? "" : linksPart(x));
-  show("client", body + sheetFoot("<button class=\"btn big confirm\" type=\"button\" data-do=\"cs-confirm\" data-fid=\"cs-confirm\"" + (held.saving ? " disabled" : "") + ">" + (held.saving ? "Saving…" : "Confirm") + "</button>", said || slotSaid, said ? "" : slotErr));
-  dlg.setAttribute("aria-label", !booking ? "Enquiry" : money ? "Money" : "Client");
+    : editing ? infoEdit(x) : infoView(x);
+  /* the info sheet's view has nothing to confirm (version 30): only what was saved, when there is something to say */
+  show("client", body + (info && !editing ? infoFoot(said || slotSaid, said ? "" : slotErr)
+    : sheetFoot("<button class=\"btn big confirm\" type=\"button\" data-do=\"cs-confirm\" data-fid=\"cs-confirm\"" + (held.saving ? " disabled" : "") + ">" + (held.saving ? "Saving…" : "Confirm") + "</button>", said || slotSaid, said ? "" : slotErr)));
+  dlg.setAttribute("aria-label", !booking ? "Enquiry" : money ? "Money" : editing ? "Edit details" : "Client");
   if (money && !f.cancelled) growBar(id, f);
+  if (info) { sheetReturn = editing ? infoBack : null; if (editing) growNotes(); }        /* Edit's Cancel, Escape, the dark layer and a swipe down go back to the view */
 }
 SHEETS.client = {
   sync() { if (!whoOf(sheetFor)) { hide(); return; } keepFocus(() => openSheet(sheetFor, true)); },
@@ -88,27 +91,6 @@ function enquiryHeadOf(q) {
     (others.length ? (kind === "clash" ? "<div class=\"warn\">Clash: " + esc(listAnd(others.map(said))) + " on " + fmt(date) + ". With one board we can’t take " + (others.length > 1 ? "them all" : "both") + ".</div>"
       : "<div class=\"warn soft\">Also on " + fmt(date) + ": " + esc(listAnd(others.map(plain))) + ". Check the times.</div>") : "");      /* an enquiry has no time: the softer note (version 28) */
 }
-/**
- * A booking's status on the client sheet: the one it is at, in its colour, not a button. It follows the hire money (never
- * the bond), so it changes on the Money sheet (version 22). A cancelled booking shows Cancelled and why.
- */
-function shownStatus(b) {
-  const f = moneyOf(b);
-  if (f.cancelled) return "<h3 class=\"sh\">Status</h3><p class=\"csdone\"><span class=\"skey st-done\">Cancelled</span>" + (txt(b.cancelReason) ? "<span>" + esc(b.cancelReason) + "</span>" : "") + "</p>";
-  const k = BOOKING_KEYS.find(k => k[0] === f.stage) || BOOKING_KEYS[0];
-  const why = f.stage === "done" ? "Paid in full, and the event is over." : !f.date ? "No event date yet, so the tracker says “Date needed”." : "It follows the money.";
-  return "<h3 class=\"sh\">Status</h3><p class=\"csdone csstat\"><span class=\"skey on st-" + k[0] + "\">" + esc(k[1]) + "</span><span>" + why + "</span></p>";
-}
-/* the client sheet's rows: a label and what it says; a dash when the tracker has nothing there yet */
-const kvRow = (k, v, html) => { const has = html != null ? !!html : !!txt(v); return "<div class=\"kv\"><span class=\"k\">" + esc(k) + "</span><span class=\"v" + (has ? "" : " nil") + "\">" + (html != null ? html || "—" : has ? esc(txt(v)) : "—") + "</span></div>"; };
-function clientPart(b) {
-  return "<h3 class=\"sh\">Client</h3><div class=\"kvs\">" + kvRow("Name", b.client) + kvRow("Referred by", b.referredBy) + kvRow("How they found us", b.source) + kvRow("Notes", b.notes) + "</div>";
-}
-function eventPart(b) {
-  const f = moneyOf(b);
-  return "<h3 class=\"sh\">Event</h3><div class=\"kvs\">" + kvRow("Event type", b.type) + kvRow("Date", f.date ? dayOf(f.date) : "") + kvRow("Time", timesWords(timesOf(b))) +
-    kvRow("Venue", b.venue) + kvRow("Suburb", b.suburb) + kvRow("Region", b.region) + "</div>";
-}
 /* an add-on is on when the tracker says Yes (or ticks it), or gives it an amount */
 const addOnOn = v => isYes(v) || /^(true|✓|✔)$/i.test(txt(v)) || num(v) > 0;
 /** The add-ons on a booking, in words, from the Money tab: custom board, highlight reel, extra hours, host, no power point, travel, discount. */
@@ -122,10 +104,6 @@ function addOnsOf(b) {
   if (n(b.travelFee) > 0) out.push("Travel " + money(n(b.travelFee)));
   if (n(b.discount) > 0) out.push("Discount " + money(n(b.discount)));
   return out;
-}
-function packagePart(b) {
-  const a = addOnsOf(b);
-  return "<h3 class=\"sh\">Package</h3><div class=\"kvs\">" + kvRow("Package", b.pkg) + kvRow("Add-ons", "", a.map(esc).join("<br>")) + "</div>";
 }
 /** An enquiry's four status keys: they pick its status, held until Confirm. */
 function statusPart(x) {
@@ -223,7 +201,7 @@ function cancelledPart(b) {
     (refund == null ? "" : refund > 0 ? "<h3 class=\"sh\">Refund</h3><div class=\"refundbox\"><p class=\"rv\">" + (sentOn ? "Refund " + money(refund) + " sent" + (/^\d{4}-/.test(sentOn) ? " " + dayMon(sentOn) : "") : "Refund " + money(refund) + " to send") + "</p>" +
       "<button class=\"tickf\" type=\"button\" data-do=\"cs-refund\" data-fid=\"cs-refund\" aria-pressed=\"" + sentNow + "\"><span class=\"box\" aria-hidden=\"true\">" + CHECK + "</span>Refund sent</button></div>" : "<p class=\"none\">No refund to send.</p>");
 }
-/** Every way to reach them. On a booking's client sheet, how they got in touch (its tag and app icon) heads it, and a tap changes it. */
+/** Every way to reach an enquiry. (A booking's are on its info sheet, version 30; how they got in touch changes in its Edit.) */
 function contactPart(x, enquiry) {
   const rows = contactRows(x, enquiry), tag = enquiry ? "" : "<div class=\"cstag\">" + sourceTag(holding().source || sourceOf(x, false), "b" + x.row) + "</div>";
   return "<h3 class=\"sh\">Contact</h3>" + tag + (rows.length ? "<div class=\"crows\">" + contactHtml(rows) + "</div>" : "<p class=\"none\">No contact details yet.</p>");
@@ -245,7 +223,7 @@ function keenPart(q) {
 function changesOf(x) {
   const out = { any: false, problem: "", arg: {}, words: [], change: null };
   if (!x || !held || held.id !== sheetFor) return out;
-  const h = held, booking = sheetFor[0] === "b", arg = out.arg, edits = [], was = sourceOf(x, !booking);
+  const h = held, booking = sheetFor[0] === "b", arg = out.arg, edits = [], was = sourceOf(x, !booking);      /* edits(m, data): the same changes on the app's copy */
   if (h.source && (h.source.source !== was.source || h.source.handle !== was.handle)) {
     arg.source = h.source; out.words.push("how they got in touch");
     edits.push(m => { m.gotInTouch = h.source.source; m.handle = h.source.handle; });
@@ -258,6 +236,7 @@ function changesOf(x) {
       if (arg.status) { q.status = arg.status; q.what = arg.status === "Waiting on deposit" ? "Moved to bookings" : arg.status === "Cancelled" ? "Cancelled" : ""; } };
     return out;
   }
+  infoChanges(x, out, edits);                                       /* the info sheet's Edit: details, notes and times (version 30) */
   const f = moneyOf(x), pay = typedAmount(h.pay), payments = [], remove = [];
   if (txt(h.pay) !== "" && !(pay > 0)) out.problem = "Type the amount that came in, or clear the box.";
   else if (pay > f.owing) out.problem = "That’s more than the " + money(f.owing) + " still to pay.";
@@ -270,10 +249,10 @@ function changesOf(x) {
   if (h.refundSent != null && h.refundSent !== !!txt(x.refundSent)) { arg.refundSent = h.refundSent; out.words.push(h.refundSent ? "refund sent" : "refund not sent yet"); }
   if (payments.length) arg.payments = payments;
   if (remove.length) arg.remove = remove;
-  out.any = !!(arg.source || arg.payments || arg.remove || "refundSent" in arg || (txt(h.pay) !== "" && out.problem));
+  out.any = !!(arg.source || arg.payments || arg.remove || "refundSent" in arg || arg.details || arg.notes || arg.times || (txt(h.pay) !== "" && out.problem));
   out.change = data => {
     const m = data.bookings.find(r => r.row === x.row); if (!m) return;
-    edits.forEach(e => e(m));
+    edits.forEach(e => e(m, data));
     (arg.payments || []).forEach((p, i) => data.payments.push({ row: -(Date.now() + i), date: todayIso(), invoice: x.invoice, client: x.client, amount: p.amount, what: p.what, note: "", removed: "" }));
     (arg.remove || []).forEach(e => { const r = data.payments.find(y => y.row === e.row); if (r) r.removed = todayIso(); });
     if ("refundSent" in arg) m.refundSent = arg.refundSent ? todayIso() : "";
@@ -285,7 +264,7 @@ async function confirmClient() {
   const x = whoOf(sheetFor); if (!x || !held || held.saving) return;
   const id = sheetFor, booking = id[0] === "b", ch = changesOf(x);
   if (ch.problem) { say(ch.problem); return; }
-  if (!ch.any) { hide(); return; }                  /* nothing changed: Confirm just closes */
+  if (!ch.any) { if (held.edit) infoBack(); else hide(); return; }       /* nothing changed: Confirm just closes (Edit: back to the view) */
   const arg = Object.assign(booking ? { kind: "booking", row: x.row, id: x.id, invoice: x.invoice } : { kind: "enquiry", row: x.row, name: x.name }, ch.arg);
   const converting = !booking && arg.status === "Waiting on deposit";
   if (converting) {
@@ -300,9 +279,12 @@ async function confirmClient() {
   if (!held || held.id !== id) return;
   held.saving = false;
   if (!res) { if (sheetKind === "client" && sheetFor === id) SHEETS.client.sync(); return; }       /* it didn't save: the sheet stays, with what it held and why */
-  held = freshHeld(id);
+  const edited = !!held.edit; held = freshHeld(id);
   if (converting) { hide(); toast(x.name + " is now a booking" + (res.invoice ? ", " + res.invoice : "") + ", waiting on deposit."); return; }
-  if (sheetKind === "client" && sheetFor === id && whoOf(id)) openSheet(id, true, "Saved: " + listAnd(ch.words) + ".");
+  if (sheetKind === "client" && sheetFor === id && whoOf(id)) {
+    openSheet(id, true, "Saved: " + listAnd(ch.words) + ".");
+    if (edited) { dlg.scrollTop = 0; focusQuietly($("[data-fid=ci-edit]", dlg)); }        /* Edit saved: the view, with the new details */
+  }
 }
 
 /* ---------- how they got in touch: picked on its own small sheet, then held on the client sheet until Confirm ---------- */
@@ -356,7 +338,8 @@ function keen(q) {
   if (src.source === "Instagram") values["Instagram"] = src.handle;
   if (src.source) values["Got in touch by"] = src.source;          /* not boxes on the form: they go with it, so the source carries over */
   if (src.handle) values["Handle or number"] = src.handle;
-  values["Notes"] = ["From the enquiry" + (q.received ? " of " + dayOf(q.received) : "") + ".", !date && txt(q.date) ? "Wants: " + txt(q.date) + "." : "", message].filter(Boolean).join(" ");
+  const got = /^\d{4}-\d{2}-\d{2}/.test(txt(q.received)) ? dParts(txt(q.received).slice(0, 10)) : null;      /* one note per line (version 30): "From the enquiry of 21 Nov 2026", what they want, the message */
+  values["Notes"] = ["From the enquiry" + (got ? " of " + got.d + " " + got.mo + " " + got.y : ""), !date && txt(q.date) ? "Wants: " + txt(q.date) : "", message].filter(Boolean).join("\n");
   openNew(values, "", { row: q.row, name: q.name });
 }
 

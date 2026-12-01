@@ -40,6 +40,8 @@ const ENQUIRY_LIMIT_PER_HOUR = 15;
 const LOCK_WAIT_MS = 20000;
 const PHOTO_MAX_CHARS = 4000000;              // about 3 MB once decoded
 const PHOTOS_SHOWN = 12;
+const NOTE_LINE_MAX = 1000;                   // Notes, one note a line (version 30): the app's boxes stop at 300, but a longer note
+const NOTES_MAX = 5000;                       // already in the tracker (an enquiry's message can be 600) is kept whole
 
 const ENQUIRY_STATUSES = ['New', 'Waiting on response', 'Waiting on deposit', 'Cancelled'];
 /* How a client got in touch. The Settings tab may hold its own list, called "Got in touch by". */
@@ -79,9 +81,13 @@ const REPORTS = { income: 'Income', expenses: 'Expenses', profit: 'Profit', expe
 const CLIENT_FIELDS = {
   'Client name': 'text', 'Event date': 'date', 'Phone': 'text', 'Email': 'text', 'Instagram': 'text',
   'How they found us': 'list:How they found us', 'Referred by': 'text', 'Event type': 'list:Event type',
-  'Venue': 'text', 'Suburb': 'text', 'Region': 'list:Region', 'Package': 'package', 'Notes': 'text',
+  'Venue': 'text', 'Suburb': 'text', 'Region': 'list:Region', 'Package': 'package', 'Notes': 'lines',
   'Got in touch by': 'list:Got in touch by', 'Handle or number': 'text'
 };
+/* The details the client sheet's Edit may change (version 30). The package, the status and cancelling are not among them. */
+const DETAIL_FIELDS = ['Client name', 'Phone', 'Email', 'Instagram', 'Event type', 'Venue', 'Suburb', 'Region', 'How they found us', 'Referred by'];
+/* The two Event day times Edit may change, written as setEventDay writes them. */
+const TIME_FIELDS = ['Setup time', 'Start time'];
 /* Columns added on 27 Nov 2026. A booking still saves on a tracker that doesn't have them yet; it just leaves them out. */
 const NEWER_CLIENT_FIELDS = ['Got in touch by', 'Handle or number'];
 /* Cancelling a booking from the app (version 20): the Cancelled tick, why, the refund the app worked out, and the day it was sent. */
@@ -651,6 +657,15 @@ function tidy_(value, maxLength) {
   return String(value == null ? '' : value).replace(/[\u0000-\u001f]+/g, ' ').replace(/^[=+@\s-]+/, '').trim().slice(0, maxLength);
 }
 
+/**
+ * Notes as the tracker keeps them since version 30: one note a line. value = the lines (an array), or text with line breaks.
+ * Each line is tidied, empty lines are dropped, and they are joined with a line break.
+ */
+function noteLines_(value) {
+  const lines = Array.isArray(value) ? value.map(String) : String(value == null ? '' : value).split(/\r?\n/);
+  return lines.map(line => tidy_(line, NOTE_LINE_MAX)).filter(Boolean).join('\n').slice(0, NOTES_MAX).trim();
+}
+
 /** Emails the business inbox about a new enquiry. If the email fails, the enquiry is still saved. */
 function emailAlert_(enquiry) {
   try {
@@ -808,12 +823,12 @@ function bookingFromEnquiry_(cell, askedDate, lists) {
   if (from.source) fields['Got in touch by'] = from.source;
   if (from.handle) fields['Handle or number'] = from.handle;
 
-  const received = cell('Received');
-  const note = ['From the enquiry' + (isDate_(received) ? ' of ' + Utilities.formatDate(received, timeZone, 'd MMM yyyy') : '') + '.'];
-  if (!fields['Event type'] && type) note.push('Event type: ' + type + '.');
-  if (!date && String(wanted).trim()) note.push('Wants: ' + String(wanted).trim() + '.');
+  const received = cell('Received');                          // one note a line (version 30)
+  const note = ['From the enquiry' + (isDate_(received) ? ' of ' + Utilities.formatDate(received, timeZone, 'd MMM yyyy') : '')];
+  if (!fields['Event type'] && type) note.push('Event type: ' + type);
+  if (!date && String(wanted).trim()) note.push('Wants: ' + String(wanted).trim());
   if (message) note.push(message);
-  fields['Notes'] = note.join(' ');
+  fields['Notes'] = note.join('\n');
   return fields;
 }
 
@@ -856,6 +871,7 @@ function newBooking_(fields, lists) {
   Object.keys(fields).forEach(heading => {
     if (!has_(CLIENT_FIELDS, heading) && !has_(MONEY_FIELDS, heading)) throw new Error('"' + heading + '" is not a column this app may change.');
   });
+  if (has_(fields, 'Notes')) fields['Notes'] = noteLines_(fields['Notes']);     // one note a line, kept (version 30)
 
   const clients = bookingTab_(TAB.clients), money = bookingTab_(TAB.money);
   if (clients.headRow !== money.headRow) throw new Error('The Clients and Money tabs no longer line up. Nothing was changed.');
@@ -944,8 +960,8 @@ function writeValue_(write) {
       cell.setValue((parts[0] * 60 + parts[1]) / 1440);      // a sheet keeps a time as a part of a day
       if (/^(general|0\.?#*)$/i.test(format)) cell.setNumberFormat('h:mm am/pm');
     }
-  } else if (write.type === 'text') {
-    cell.setNumberFormat('@').setValue(text);     // plain text, so a phone number keeps its leading 0
+  } else if (write.type === 'text' || write.type === 'lines') {
+    cell.setNumberFormat('@').setValue(text);     // plain text, so a phone number keeps its leading 0 (and notes their lines)
   } else {
     cell.setValue(text);
   }
@@ -1123,7 +1139,11 @@ function enquiryRow_(arg) {
  *   source: {source, handle}     how they got in touch, as setContact
  *   date: 'yyyy-mm-dd'           a new event date (Change the date); the due dates follow it in the tracker
  *   cancel: {reason, refund}     ticks Cancelled, and keeps the reason and the refund to send
- *   refundSent: true or false    the day the refund was sent, or empty}
+ *   refundSent: true or false    the day the refund was sent, or empty
+ *   details: {heading: value}    from the info sheet's Edit (version 30): any of DETAIL_FIELDS, only the ones that changed; an
+ *                                empty value clears the cell, but the name can't be emptied
+ *   notes: ['a note', ...]       the notes, one a line (all of them: the cell is replaced; none clears it)
+ *   times: {'Setup time': '14:30', 'Start time': '16:00'}   on the Event day tab, as setEventDay writes them; '' clears one}
  * An enquiry: arg = {kind: 'enquiry', row, name, and any of source, status, eventDate}. Waiting on deposit makes the booking,
  *   as setEnquiryStatus does, with the new source if one is given.
  */
@@ -1149,7 +1169,24 @@ function saveClient_(arg) {
       { heading: 'Refund', type: 'num', text: String(Math.round(refund * 100) / 100) }, { heading: 'Refund sent', type: 'tick', text: '' });
   }
   if (has_(arg, 'refundSent')) onClients.push({ heading: 'Refund sent', type: 'tick', text: arg.refundSent ? today_() : '' });
+  if (arg.details) {
+    Object.keys(arg.details).forEach(heading => {
+      if (!DETAIL_FIELDS.includes(heading)) throw new Error('"' + heading + '" is not a detail this app may change.');
+      const text = String(arg.details[heading] == null ? '' : arg.details[heading]).replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, heading === 'Client name' ? 80 : 120);
+      if (heading === 'Client name' && !text) throw new Error('A booking needs a client name.');
+      if (heading === 'Email' && text && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text)) throw new Error('That email doesn’t look right.');
+      onClients.push({ heading: heading, type: CLIENT_FIELDS[heading], text: text });
+    });
+  }
+  if (has_(arg, 'notes')) onClients.push({ heading: 'Notes', type: 'lines', text: noteLines_(arg.notes || []) });
   let writes = onClients.length ? checked_(clients, row, onClients, lists) : [];
+  if (arg.times) {
+    const items = Object.keys(arg.times).map(heading => {
+      if (!TIME_FIELDS.includes(heading)) throw new Error('"' + heading + '" is not a time this app may change.');
+      return { heading: heading, type: EVENT_FIELDS[heading], text: String(arg.times[heading] == null ? '' : arg.times[heading]).trim() };
+    });
+    if (items.length) writes = writes.concat(checked_(sideTab_(TAB.eventDay), row, items, lists));
+  }
 
   const removing = Array.isArray(arg.remove) ? arg.remove : [];
   removing.forEach(entry => {
