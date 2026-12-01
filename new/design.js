@@ -1,24 +1,26 @@
 "use strict";
-/* wmhb app: a client's design (version 32, Aadil's brief). One Design tile on the booking's card opens one sheet with three
-   pages:
-   - Add: the three pictures (the screen, the top sticker, the bottom sticker). Each saves by itself to the client's folder in
-     07 Client Designs (saveDesignFile); nothing is held for a Confirm.
+/* wmhb app: a client's design (version 32, Aadil's brief; version 33: one sticker page). One Design tile on the booking's card
+   opens one sheet with three pages:
+   - Add: the two pictures, the screen and the sticker (one page with the top and bottom sticker on it, read by the app: see
+     "reading the sticker page"). Each saves by itself to the client's folder in 07 Client Designs (saveDesignFile); nothing
+     is held for a Confirm.
    - The board: the pictures on the board's two photos, Front and Angle, drawn here with the drawing kit in art.js.
    - Edit uploads: the Add page again, to swap a picture out. There is no remove.
    Where the pictures come from (Aadil's 4.3):
    - This device keeps every picture it uploads or fetches, and the two board pictures it draws, in IndexedDB ("the device
      store"), so the board opens at once every time after the first.
-   - The phone that uploads also saves the two finished board pictures to the client's folder, marked with the three file ids
+   - The phone that uploads also saves the two finished board pictures to the client's folder, marked with the file ids
      they were drawn from (saveDesignBoard). Another phone fetches those (getDesignBoard); if their mark doesn't match the
-     booking's ids, it fetches the three pictures (getDesignFiles), draws the board itself and saves fresh ones.
+     booking's ids, it fetches the pictures (getDesignFiles), draws the board itself and saves fresh ones.
    - In the background, after the app opens, the boards of the coming events are fetched a few at a time, soonest first,
      and never while something is saving.
    - A picture deleted in Drive, sitting in the Drive bin or no longer shared is "gone" (the back end says so when it is
      asked): this device remembers it, its row says to add it again, it doesn't count, and the board is drawn without it. */
 
-const DS_PARTS = [["screen", "Screen", "1920 × 1080"], ["top", "Top sticker", "Up to 650 × 200 mm"], ["bottom", "Bottom sticker", "Up to 650 × 430 mm"]];
+/* version 33: the screen and the sticker page. Version 32's top and bottom sticker files are left alone (and not counted) */
+const DS_PARTS = [["screen", "Screen", "1920 × 1080"], ["sticker", "Sticker", "One page with the top and bottom sticker"]];
 const DS_KEYS = DS_PARTS.map(p => p[0]), DS_VIEWS = ["front", "angle"];
-const DS_PART_NAME = { screen: "Screen", top: "Top sticker", bottom: "Bottom sticker" };
+const DS_PART_NAME = { screen: "Screen", sticker: "Sticker" };
 /* A file is kept as it was chosen when it is a PNG or a JPG of 10 MB or less (and, for the screen, no wider than 1920);
    otherwise it is shrunk first: the screen to 1920 wide as a JPG, a sticker to 2400 wide as a PNG so its see-through parts
    stay. 10 MB is about 14,000,000 characters once encoded, the most Code.gs takes. */
@@ -61,12 +63,14 @@ const dsBoards = new Map(), dsInfo = new Map();
 const dsGone = new Set();
 const dsGoneReady = dsStore.get("gone").then(list => { (Array.isArray(list) ? list : []).forEach(id => dsGone.add(id)); if (dsGone.size && S.data) refresh(); }).catch(() => {});
 const dsFilesOf = b => (b && b.designs && b.designs.files) || {};
-/** The booking's three file ids, "" for none and for one that is gone. */
+/** A booking by its row; null while there is no data (a job that outlives a reload of the data never throws). */
+const dsAt = row => S.data ? eventAt(row) : null;
+/** The booking's file ids (the screen and the sticker page), "" for none and for one that is gone. */
 const dsLive = b => { const f = dsFilesOf(b), out = {}; DS_KEYS.forEach(k => { const id = txt(f[k]); out[k] = id && !dsGone.has(id) ? id : ""; }); return out; };
 const dsGoneParts = b => { const f = dsFilesOf(b); return DS_KEYS.filter(k => txt(f[k]) && dsGone.has(txt(f[k]))); };
-/** How many of the three pictures are in (0 to 3). Version 31's data has none. */
+/** How many of the pictures are in (0 to 2). Version 31's data has none; version 32's top and bottom stickers don't count. */
 const dsCount = b => { const l = dsLive(b); return DS_KEYS.filter(k => l[k]).length; };
-/** The mark of the design: the three ids it is drawn from, joined ("" for each one not in). */
+/** The mark of the design: the ids it is drawn from, joined ("" for each one not in). */
 const dsMark = b => { const l = dsLive(b); return DS_KEYS.map(k => l[k]).join(","); };
 const dsBoardUrl = (b, view) => { const kept = b && dsBoards.get(b.id + ":" + view); return kept && kept.mark === dsMark(b) ? kept.url : ""; };
 const dsReady = b => DS_VIEWS.every(v => dsBoardUrl(b, v));
@@ -89,14 +93,166 @@ function dsCanvas(img, w, h, crop) {
   x.imageSmoothingQuality = "high"; x.drawImage(img, r[0], r[1], r[2], r[3], 0, 0, c.width, c.height);
   return c;
 }
+/* ---------- reading the sticker page (version 33) ----------
+   One page shaped like the board (Aadil, 2 Dec 2026): the top sticker at the top, the bottom sticker at the bottom, the gap for
+   the screen and the phone between. The app finds the lettering, splits the page at the widest gap, makes the top sticker's
+   first row 650 mm wide (that one number sets the scale for the whole page, nothing is stretched), then puts the top of that
+   row 50 mm below the frame's top inside edge and the bottom of the bottom sticker's last row 50 mm above its bottom inside
+   edge, the first row centred across. Worked out once per file and kept with it on the device. */
+const DS_READ_V = 2, DS_READ_W = 1200, DS_ROW_MM = 650;      /* 2: lettering running along an edge, not touching it; scattered single pixels */
+const DS_NO_LETTERING = "Couldn’t find the lettering on the sticker page. Use a page with a plain white or see-through background.";
+/** A part of a picture as pixels, drawn at w × h. */
+function dsPixels(img, crop, w, h) {
+  const c = canvasOf(w, h), x = c.getContext("2d", { willReadFrequently: true });
+  x.imageSmoothingQuality = "high"; x.drawImage(img, crop[0], crop[1], crop[2], crop[3], 0, 0, w, h);
+  try { return x.getImageData(0, 0, w, h); } finally { freeCanvas(c); }
+}
+/** The page's background from its four corners: null when see-through, its colour when plain, "busy" when the corners
+    disagree (a photo or a pattern). */
+function dsPageBg(d, w, h) {
+  const p = Math.max(2, Math.round(Math.min(w, h) * 0.02)), patches = [[0, 0], [w - p, 0], [0, h - p], [w - p, h - p]], means = [];
+  let clear = 0, all = 0;
+  for (const [x0, y0] of patches) {
+    const m = [0, 0, 0]; let n = 0;
+    for (let y = y0; y < y0 + p; y++) for (let x = x0; x < x0 + p; x++) { const i = (y * w + x) * 4; all++; if (d[i + 3] < 32) { clear++; continue; } m[0] += d[i]; m[1] += d[i + 1]; m[2] += d[i + 2]; n++; }
+    if (n) means.push(m.map(v => v / n));
+  }
+  if (clear > all * 0.6) return null;
+  if (!means.length) return null;
+  const bg = [0, 1, 2].map(c => means.map(m => m[c]).sort((a, b) => a - b)[Math.floor(means.length / 2)]);
+  return means.some(m => Math.max(...m.map((v, c) => Math.abs(v - bg[c]))) > 40) ? "busy" : bg.map(Math.round);
+}
+/** Is the pixel at i lettering? Not see-through, and clearly not the background (a JPG's noise allowed for). */
+const dsInk = bg => bg ? (d, i) => d[i + 3] >= 64 && Math.max(Math.abs(d[i] - bg[0]), Math.abs(d[i + 1] - bg[1]), Math.abs(d[i + 2] - bg[2])) > 48 : (d, i) => d[i + 3] >= 64;
+/**
+ * The lettering's box at full size inside rows y0 to y1 of the page (whole width): {l, r, t, b} in page pixels (r and b just
+ * past the last lettering pixel), or null. A speck off to one side (a little lettering far from the rest) is left out.
+ */
+function dsBox(img, bg, y0, y1) {
+  const W = img.naturalWidth; y0 = Math.max(0, y0); y1 = Math.min(img.naturalHeight, y1); if (y1 <= y0) return null;
+  const px = dsPixels(img, [0, y0, W, y1 - y0], W, y1 - y0), d = px.data, ink = dsInk(bg), h = y1 - y0, cols = new Uint32Array(W);
+  let t = -1, b = -1, total = 0;
+  for (let y = 0; y < h; y++) { let any = false; for (let x = 0; x < W; x++) if (ink(d, (y * W + x) * 4)) { cols[x]++; any = true; total++; } if (any) { if (t < 0) t = y; b = y; } }
+  if (!total) return null;
+  /* runs of columns with lettering, far gaps between them; a run that is only a speck doesn't count */
+  const gap = Math.max(2, Math.round(W * 0.02)), runs = [];
+  for (let x = 0; x < W; x++) { if (!cols[x]) continue; const last = runs[runs.length - 1]; if (last && x - last.r <= gap) { last.r = x + 1; last.ink += cols[x]; } else runs.push({ l: x, r: x + 1, ink: cols[x] }); }
+  const kept = runs.filter(r => r.ink >= total * 0.005 || r.r - r.l >= W * 0.01);
+  if (!kept.length) return null;
+  return { l: kept[0].l, r: kept[kept.length - 1].r, t: y0 + t, b: y0 + b + 1 };
+}
+/**
+ * Reads a sticker page. Gives back what was measured, kept with the file:
+ * {v, w, h (the page in px), scale (mm per page px), cx and rowTop (the first row's middle and top), base ("top", or "bottom"
+ * when the page has no top sticker), top and bottom ({x0, y0, x1, y1} in page px, w and h in mm; null when not there),
+ * over (lines saying what won't fit), bg (the background colour, null when see-through), none (true: no lettering found)}.
+ */
+async function dsReadSticker(blob) {
+  const img = await dsImage(blob), W = img.naturalWidth, H = img.naturalHeight, k = Math.min(1, DS_READ_W / W);
+  const none = { v: DS_READ_V, w: W, h: H, none: true, scale: 0, top: null, bottom: null, over: [] };
+  const w = Math.max(1, Math.round(W * k)), h = Math.max(1, Math.round(H * k)), d = dsPixels(img, [0, 0, W, H], w, h).data;
+  const bg = dsPageBg(d, w, h); if (bg === "busy") return none;
+  const ink = dsInk(bg), cnt = new Uint32Array(h), ey = Math.max(1, Math.round(h * 0.005)), ex = Math.max(1, Math.round(w * 0.005));
+  const along = [new Uint8Array(w), new Uint8Array(w), new Uint8Array(h), new Uint8Array(h)];      /* top, bottom, left, right: where along each edge's thin strip there is lettering */
+  let total = 0, alone = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; if (!ink(d, i)) continue;
+    cnt[y]++; total++;
+    if (y < ey) along[0][x] = 1; if (y >= h - ey) along[1][x] = 1; if (x < ex) along[2][y] = 1; if (x >= w - ex) along[3][y] = 1;
+    if (!(x > 0 && ink(d, i - 4)) && !(x < w - 1 && ink(d, i + 4)) && !(y > 0 && ink(d, i - 4 * w)) && !(y < h - 1 && ink(d, i + 4 * w))) alone++;      /* no lettering next to it */
+  }
+  /* a photo, a pattern or noise (which can average out in the reading copy, so the corners agree): the "lettering" covers more
+     than a third of the page, or it runs along all four edges (more than a quarter of each edge's length), or more than a third of
+     it is single pixels on their own (noise shrunk so far that only a few scattered pixels stand out; lettering's strokes always
+     join up). A page cropped right to its lettering only touches its edges here and there, so it still reads. */
+  const runs = along.map(a => { let n = 0; for (let i = 0; i < a.length; i++) n += a[i]; return n > a.length / 4; });
+  if (total > w * h / 3 || runs.every(Boolean) || alone > total / 3) return none;
+  /* bands of rows with lettering (a tiny gap inside a row, such as an i's dot, is closed up) */
+  const close = Math.max(1, Math.round(h * 0.004)), bands = [];
+  for (let y = 0; y < h; y++) { if (!cnt[y]) continue; const last = bands[bands.length - 1]; if (last && y - last.y1 <= close) { last.y1 = y + 1; last.ink += cnt[y]; } else bands.push({ y0: y, y1: y + 1, ink: cnt[y] }); }
+  const real = bands.filter(b => b.ink >= Math.max(4, w * h * 0.00002));     /* specks aren't lettering */
+  if (!real.length) return none;
+  /* the widest gap splits the page, when it is wide enough to be the screen and the phone's; one block alone goes by where it sits */
+  let at = -1, widest = 0;
+  for (let i = 1; i < real.length; i++) { const g = real[i].y0 - real[i - 1].y1; if (g > widest) { widest = g; at = i; } }
+  let tops = real, bots = [];
+  if (at < 0 || widest < h * 0.12) { if ((real[0].y0 + real[real.length - 1].y1) / 2 >= h / 2) { bots = real; tops = []; } }
+  else { tops = real.slice(0, at); bots = real.slice(at); }
+  const full = (b0, b1) => dsBox(img, bg, Math.floor(b0.y0 / k) - 1, Math.ceil(b1.y1 / k) + 1);
+  /* the first row: the first band of words (a speck or hairline under 1% of the page's height is skipped) */
+  const firstRow = group => group.find(b => b.y1 - b.y0 >= h * 0.01) || group[0];
+  const base = tops.length ? "top" : "bottom", row = full(firstRow(tops.length ? tops : bots), firstRow(tops.length ? tops : bots));
+  if (!row || row.r - row.l < 2) return none;
+  const scale = DS_ROW_MM / (row.r - row.l), mm = v => Math.round(v * scale * 10) / 10;
+  const part = group => { if (!group.length) return null; const box = full(group[0], group[group.length - 1]); return box && { x0: box.l, y0: box.t, x1: box.r, y1: box.b, w: mm(box.r - box.l), h: mm(box.b - box.t) }; };
+  const info = { v: DS_READ_V, w: W, h: H, none: false, scale, cx: (row.l + row.r) / 2, rowTop: row.t, base, top: part(tops), bottom: part(bots), bg, over: [] };
+  info.over = dsOver(info);
+  return info;
+}
+/** What won't fit at this scale, worst first: a sticker wider or taller than its limit (650 × 200 mm, 650 × 430 mm), or
+    running past the frame's inside edge. To the nearest 5 mm. */
+function dsOver(info) {
+  const out = [], r5 = v => Math.round(v / 5) * 5, s = info.scale * MM, X = px => STICKER_X + (px - info.cx) * s;
+  for (const which of ["top", "bottom"]) {
+    const p = info[which], lim = STICKERS[which]; if (!p) continue;
+    if (p.w > lim.w + 1) out.push([p.w - lim.w, "At this size the " + which + " sticker is " + r5(p.w) + " mm wide. The most it can be is " + lim.w + " mm."]);
+    if (p.h > lim.h + 1) out.push([p.h - lim.h, "At this size the " + which + " sticker is " + r5(p.h) + " mm tall. The most it can be is " + lim.h + " mm."]);
+    if (p.w <= lim.w + 1) {
+      const left = (FRAME.x - X(p.x0)) / MM, right = (X(p.x1) - FRAME.x - FRAME.w) / MM;
+      if (left > 1) out.push([left, "At this size the " + which + " sticker runs " + r5(left) + " mm past the frame’s left edge."]);
+      if (right > 1) out.push([right, "At this size the " + which + " sticker runs " + r5(right) + " mm past the frame’s right edge."]);
+    }
+  }
+  return out.sort((a, b) => b[0] - a[0]).slice(0, 2).map(x => x[1]);
+}
+/** The lines that tell him about the sticker page, under the board and in the Sticker row: none, or what won't fit. */
+const dsStickerLines = info => !info ? [] : info.none ? [DS_NO_LETTERING] : (info.base === "bottom" ? ["No top sticker on this page, so the bottom sticker’s first row is set to 650 mm."] : []).concat(info.over);
+/** "Top 650 × 140 mm, bottom 520 × 300 mm". */
+const dsStickerSizes = info => { if (!info || info.none) return ""; const r5 = v => Math.round(v / 5) * 5, one = (name, p) => p ? name + " " + r5(p.w) + " × " + r5(p.h) + " mm" : "";
+  return [one("Top", info.top), one(info.top ? "bottom" : "Bottom", info.bottom)].filter(Boolean).join(", "); };
+/** Lifts a plain background off a sticker picture, so only its lettering goes on the board (a pale page doesn't tint it). */
+function dsClear(canvas, bg) {
+  if (!bg) return;
+  const x = canvas.getContext("2d"), p = x.getImageData(0, 0, canvas.width, canvas.height), d = p.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const diff = Math.max(Math.abs(d[i] - bg[0]), Math.abs(d[i + 1] - bg[1]), Math.abs(d[i + 2] - bg[2]));
+    if (diff < 64) d[i + 3] = Math.round(d[i + 3] * Math.max(0, (diff - 24) / 40));
+  }
+  x.putImageData(p, 0, 0);
+}
+/** The two stickers on the ink layer of one view: each part of the page to its place, in board-plane units. */
+async function dsDrawSticker(ictx, view, blob, info, k) {
+  if (!blob || !info || info.none) return;
+  const img = await dsImage(blob), s = info.scale * MM, X = px => STICKER_X + (px - info.cx) * s;
+  for (const which of ["top", "bottom"]) {
+    const p = info[which]; if (!p) continue;
+    const Y = which === "top" ? py => FRAME.y + STICKERS.top.start * MM + (py - info.rowTop) * s : py => FRAME.y + FRAME.h - STICKERS.bottom.start * MM + (py - p.y1) * s;
+    const x0 = Math.max(0, p.x0 - 2), y0 = Math.max(0, p.y0 - 2), cw = Math.min(info.w, p.x1 + 2) - x0, ch = Math.min(info.h, p.y1 + 2) - y0;
+    const flat = dsCanvas(img, Math.min(cw, Math.ceil(cw * s * k * 1.6)), Math.min(ch, Math.ceil(ch * s * k * 1.6)), [x0, y0, cw, ch]);
+    dsClear(flat, info.bg);
+    warp(ictx, flat, cw, ch, (x, y) => { const px = X(x0 + x), py = Y(y0 + y); return (view === "angle" ? through(M_ANGLE, px, py) : [px, py]).map(v => v * k); });
+    freeCanvas(flat);
+  }
+}
+/** What was measured on a sticker file this device has (worked out once, then kept with the file). */
+async function dsStickerInfo(id) {
+  const f = await dsFileHere(id); if (!f) return null;
+  if (f.sticker && f.sticker.v === DS_READ_V) return f.sticker;
+  let info; try { info = await dsReadSticker(f.blob); } catch (x) { info = { v: DS_READ_V, none: true, over: [] }; }
+  f.sticker = info;
+  const kept = await dsStore.get("file:" + id); if (kept) await dsStore.put("file:" + id, Object.assign({}, kept, { sticker: info }));
+  return info;
+}
+/** What was measured on the booking's sticker, if this device has worked it out (no waiting). */
+const dsStickerKnown = b => { const id = dsLive(b).sticker, f = id && dsInfo.get(id); return f && f.sticker && f.sticker.v === DS_READ_V ? f.sticker : null; };
+
 /**
  * One view of the board, BOARD_PX (1080 × 1800): the photo; the screen picture on its screen (a picture that isn't 16 by 9
- * covers it from its centre); each sticker fitted inside its zone, keeping its shape, centred across, the top one hanging
- * from the top of its zone and the bottom one sitting on the bottom of its zone. The stickers are drawn onto the photo with
- * multiply, as the opened board is (print), so a white background disappears into the board and the lettering takes its
- * shading. A part not in is left off (the photo's own screen shows). blobs = {screen, top, bottom}.
+ * covers it from its centre); the sticker page's two stickers, each at its starting point at the scale its first row sets
+ * (sticker = what was measured on the page). The stickers are drawn onto the photo with multiply, as the opened board is
+ * (print), so the lettering takes the board's shading. A part not in is left off (the photo's own screen shows).
+ * blobs = {screen, sticker}.
  */
-async function dsDrawBoard(view, blobs) {
+async function dsDrawBoard(view, blobs, sticker) {
   const W = BOARD_PX[0], H = BOARD_PX[1], k = W / PLANE[0], canvas = canvasOf(W, H), ctx = canvas.getContext("2d");
   ctx.drawImage(await boardPhoto(view), 0, 0, W, H);
   if (blobs.screen) {
@@ -106,13 +262,7 @@ async function dsDrawBoard(view, blobs) {
     warp(ctx, flat, 640, 360, (x, y) => through(M_SCREEN[view], x, y).map(v => v * k)); freeCanvas(flat);
   }
   const ink = canvasOf(W, H), ictx = ink.getContext("2d");
-  for (const which of ["top", "bottom"]) {
-    if (!blobs[which]) continue;
-    const img = await dsImage(blobs[which]), z = zoneBox(which), a = img.naturalWidth / img.naturalHeight;
-    const dw = Math.min(z.w, z.h * a), dh = dw / a, ox = (z.w - dw) / 2, oy = which === "top" ? 0 : z.h - dh, place = onPlane(view, which, k);
-    const flat = dsCanvas(img, Math.min(img.naturalWidth, Math.ceil(dw * k * 1.6)), Math.min(img.naturalHeight, Math.ceil(dh * k * 1.6)));
-    warp(ictx, flat, dw, dh, (x, y) => place(ox + x, oy + y)); freeCanvas(flat);
-  }
+  await dsDrawSticker(ictx, view, blobs.sticker, sticker, k);
   ctx.globalCompositeOperation = "multiply"; ctx.drawImage(ink, 0, 0); ctx.globalCompositeOperation = "source-over"; freeCanvas(ink);
   try { return await dsBlob(canvas, "image/jpeg", 0.88); } finally { freeCanvas(canvas); }
 }
@@ -123,16 +273,16 @@ async function dsKeepBoard(bid, view, mark, blob) {
   const was = dsBoards.get(bid + ":" + view); if (was) URL.revokeObjectURL(was.url);
   dsBoards.set(bid + ":" + view, { mark, url: URL.createObjectURL(blob), blob });
 }
-async function dsKeepFile(id, blob, added) {
-  await dsStore.put("file:" + id, { blob, added: added || "" });
+async function dsKeepFile(id, blob, added, sticker) {
+  await dsStore.put("file:" + id, { blob, added: added || "", sticker: sticker || null });
   const was = dsInfo.get(id); if (was && was.url) URL.revokeObjectURL(was.url);
-  dsInfo.set(id, { url: URL.createObjectURL(blob), added: added || "", blob });
+  dsInfo.set(id, { url: URL.createObjectURL(blob), added: added || "", blob, sticker: sticker || null });
 }
 /** A picture this device has: from this session, or from the device store. null if it hasn't. */
 async function dsFileHere(id) {
   const now = dsInfo.get(id); if (now && now.blob) return now;
   const kept = await dsStore.get("file:" + id); if (!kept || !kept.blob) return null;
-  dsInfo.set(id, { url: URL.createObjectURL(kept.blob), added: kept.added || "", blob: kept.blob });
+  dsInfo.set(id, { url: URL.createObjectURL(kept.blob), added: kept.added || "", blob: kept.blob, sticker: kept.sticker || null });
   return dsInfo.get(id);
 }
 const photoOf = (data, mime) => photoBlob(data, mime || "image/png");
@@ -158,11 +308,11 @@ async function dsPartsHere(b) {
 }
 /** Draws both views from the pictures (fetching any this device hasn't got) and keeps them. Gives back the mark drawn. */
 async function dsDrawHere(row) {
-  let b = eventAt(row); if (!b) throw new Error("");
+  let b = dsAt(row); if (!b) throw new Error("");
   let parts = await dsPartsHere(b);
-  if (parts.missing.length) { await dsFetchFiles(row, b.id, parts.missing); b = eventAt(row); if (!b) throw new Error(""); parts = await dsPartsHere(b); if (parts.missing.length) throw new Error(""); }
-  const mark = dsMark(b), bid = b.id;
-  for (const v of DS_VIEWS) await dsKeepBoard(bid, v, mark, await dsDrawBoard(v, parts.blobs));
+  if (parts.missing.length) { await dsFetchFiles(row, b.id, parts.missing); b = dsAt(row); if (!b) throw new Error(""); parts = await dsPartsHere(b); if (parts.missing.length) throw new Error(""); }
+  const mark = dsMark(b), bid = b.id, sticker = parts.blobs.sticker ? await dsStickerInfo(dsLive(b).sticker) : null;
+  for (const v of DS_VIEWS) await dsKeepBoard(bid, v, mark, await dsDrawBoard(v, parts.blobs, sticker));
   return { bid, mark };
 }
 /** Saves the two board pictures this device drew to the client's folder, for other phones. Quiet if it can't. */
@@ -175,16 +325,16 @@ async function dsSaveBoards(row, bid, mark) {
 const dsJobs = new Map();
 /**
  * Makes sure this device has both board pictures of the booking's design (Aadil's 4.3): from this session, the device store,
- * the board pictures in Drive (if their mark matches and no part is gone), or else drawn here from the three pictures, with
+ * the board pictures in Drive (if their mark matches and no part is gone), or else drawn here from the pictures, with
  * fresh board pictures saved for the other phones. One job per design at a time.
  */
 function dsLoad(row) {
-  const b = eventAt(row); if (!b || !dsCount(b)) return Promise.resolve(false);
+  const b = dsAt(row); if (!b || !dsCount(b)) return Promise.resolve(false);
   if (dsReady(b)) return Promise.resolve(true);
   const key = b.id + "|" + dsMark(b); if (dsJobs.has(key)) return dsJobs.get(key);
   const job = (async () => {
     await dsGoneReady;
-    let now = eventAt(row); if (!now) return false;
+    let now = dsAt(row); if (!now) return false;
     const bid = now.id, mark = dsMark(now);
     const kept = await Promise.all(DS_VIEWS.map(v => dsStore.get("board:" + bid + ":" + v)));
     if (kept.every(x => x && x.mark === mark && x.blob)) { for (let i = 0; i < DS_VIEWS.length; i++) await dsKeepBoard(bid, DS_VIEWS[i], mark, kept[i].blob); return true; }
@@ -193,7 +343,7 @@ function dsLoad(row) {
     const res = await server("getDesignBoard", { row, id: bid, views: DS_VIEWS });
     const f = dsFilesOf(now), gone = (res.gone || []).map(k => txt(f[k])).filter(Boolean), back = DS_KEYS.filter(k => txt(f[k]) && !(res.gone || []).includes(k)).map(k => txt(f[k]));
     await dsKeepGone(gone, back);
-    now = eventAt(row); if (!now || !dsCount(now)) return false;
+    now = dsAt(row); if (!now || !dsCount(now)) return false;
     const want = dsMark(now), got = DS_VIEWS.map(v => res.boards && res.boards[v]);
     if (got.every(x => x && x.mark === want)) { for (let i = 0; i < DS_VIEWS.length; i++) await dsKeepBoard(bid, DS_VIEWS[i], want, photoOf(got[i].data, "image/jpeg")); return true; }
     const drawn = await dsDrawHere(row);
@@ -206,9 +356,9 @@ function dsLoad(row) {
 }
 /** Asks Drive which of the booking's pictures are gone (no pictures are sent). Quiet if it can't. */
 async function dsCheckGone(row) {
-  const b = eventAt(row); if (!b || !DS_KEYS.some(k => txt(dsFilesOf(b)[k]))) return;
+  const b = dsAt(row); if (!b || !DS_KEYS.some(k => txt(dsFilesOf(b)[k]))) return;
   try {
-    const res = await server("getDesignBoard", { row, id: b.id, views: [] }), now = eventAt(row); if (!now) return;
+    const res = await server("getDesignBoard", { row, id: b.id, views: [] }), now = dsAt(row); if (!now) return;
     const f = dsFilesOf(now), parts = res.gone || [];
     await dsKeepGone(parts.map(k => txt(f[k])).filter(Boolean), DS_KEYS.filter(k => txt(f[k]) && !parts.includes(k)).map(k => txt(f[k])));
   } catch (x) { /* offline: what this device knows stands */ }
@@ -240,7 +390,7 @@ function dsBackground() {
     .sort((a, b) => (moneyOf(a).date < moneyOf(b).date ? -1 : 1));
   while (dsRunning < 2 && queue.length) {
     const b = queue.shift(), row = b.row; dsTried.add(b.id + "|" + dsMark(b)); dsRunning++;
-    dsLoad(row).then(ok => { if (ok) dsArrived(row); }, () => {}).then(() => { dsRunning--; setTimeout(dsBackground, 300); });
+    dsLoad(row).then(ok => { if (ok) dsArrived(row); }).catch(() => {}).then(() => { dsRunning--; setTimeout(dsBackground, 300); });
   }
   if (!dsRunning && !queue.length) dsTidy();
 }
@@ -259,23 +409,23 @@ async function dsTidy() {
 }
 /** A board arrived on this device: the open card's tile follows, and the open sheet (unless sheet = false). */
 function dsArrived(row, sheet) {
-  const b = eventAt(row); if (!b) return;
+  const b = dsAt(row); if (!b) return;
   if (fc && fc.row === row && fc.item && fc.item.booking) dsTileIn(b);
   if (sheet !== false && sheetKind === "design" && ds && ds.row === row) keepFocus(dsDraw);
 }
 
 /* ---------- the card's Design tile (layout C) ---------- */
 /** The tile: the board (angle) with "Design" along a dark fade; on the glass a palette while this device hasn't got the
-    picture yet, or a plus and "Add the design" before anything is uploaded. "Design, 2 of 3" while one is missing. */
+    picture yet, or a plus and "Add the design" before anything is uploaded. "Design, 1 of 2" while one is missing. */
 function designTile(b) {
-  const n = dsCount(b), url = n ? dsBoardUrl(b, "angle") : "", words = !n ? "Add the design" : n < 3 ? "Design, " + n + " of 3" : "Design";
+  const n = dsCount(b), all = DS_KEYS.length, url = n ? dsBoardUrl(b, "angle") : "", words = !n ? "Add the design" : n < all ? "Design, " + n + " of " + all : "Design";
   return "<button type=\"button\" class=\"fact fdes" + (url ? " pic" : "") + "\" data-act=\"design\" data-fid=\"fc-design\" data-st=\"" + n + (url ? "p" : "") + "\" aria-label=\"" + esc(words + ", " + b.client) + "\">" +
     (url ? "<img alt=\"\" src=\"" + url + "\"><span class=\"fdw\">" + words + "</span>" : cardIcon(n ? DS_PALETTE : CARD_ICONS.add, 26) + "<span class=\"fdg\">" + words + "</span>") + "</button>";
 }
 /** The card opened: if this device hasn't got the board yet, it is fetched, and fades in when it arrives. The card never waits. */
 function dsCardOpened(b) {
   if (!dsCount(b) || dsBoardUrl(b, "angle")) return;
-  const row = b.row; dsLoad(row).then(ok => { if (ok) dsArrived(row); }, () => {});
+  const row = b.row; dsLoad(row).then(ok => { if (ok) dsArrived(row); }).catch(() => {});
 }
 /** The tile, brought up to date where it is (the picture fades in over 200 ms; no fade with reduced motion). */
 function dsTileIn(b) {
@@ -306,7 +456,7 @@ function dsChooser() {
 }
 /** Opens the Design sheet: on Add before anything is uploaded, otherwise on the board. */
 function openDesign(row, page) {
-  const b = eventAt(row); if (!b) return;
+  const b = dsAt(row); if (!b) return;
   ds = { row, page: page || (dsCount(b) ? "board" : "add"), err: "", fail: "" };
   dsDraw(); focusQuietly($("#dlg-title", dlg));
   dsCheckGone(row);
@@ -318,7 +468,7 @@ function dsGo(page) {
   dsDraw(); focusQuietly($("#dlg-title", dlg)); dlg.scrollTop = 0;
 }
 function dsDraw() {
-  const b = ds && eventAt(ds.row); if (!b) { hide(); return; }
+  const b = ds && dsAt(ds.row); if (!b) { hide(); return; }
   const board = ds.page === "board";
   const said = sheetKind === "design" && $("#said", dlg) ? $("#said", dlg).textContent : "";
   show("design", board ? dsBoardHtml(b) : dsAddHtml(b, ds.page === "edit"), "dssheet" + (board && !phone() ? " wide" : ""));
@@ -333,32 +483,39 @@ const dsWho = b => esc(b.client) + (txt(b.invoice) ? ", <b>" + esc(b.invoice) + 
 function dsAddHtml(b, edit) {
   const n = dsCount(b);
   return dsHead(edit ? "Edit uploads" : "Design", dsWho(b), edit ? "<button class=\"ci-pill\" type=\"button\" data-do=\"ds-board\" data-fid=\"ds-done\">Done</button>" : "") +
-    "<p class=\"ds-lede\">" + (edit ? "Choose a new picture to swap one out." : "Add the three pictures. The board then shows them in 3D.") + "</p>" +
+    "<p class=\"ds-lede\">" + (edit ? "Choose a new picture to swap one out." : "Add the two pictures. The board then shows them in 3D.") + "</p>" +
     "<div class=\"ds-slots\">" + DS_PARTS.map(p => dsSlot(b, p)).join("") + "</div>" +
     "<p class=\"err\" id=\"err\" role=\"alert\">" + esc(ds.err) + "</p>" +
+    "<p class=\"ds-note ds-tip\">Sticker: download the Canva page as a PNG.</p>" +
     "<p class=\"ds-note\">" + (edit ? "The old picture goes to the Drive bin, where it stays for 30 days." : "Saved to Drive, in this client’s folder in 07 Client Designs.") + "</p>" +
     "<p class=\"said\" id=\"said\" role=\"status\"></p>" +
     "<button class=\"btn big ds-go\" type=\"button\" data-do=\"ds-board\" data-fid=\"ds-show\"" + (n ? "" : " disabled") + ">Show on the board</button>";
 }
-/** One of the three rows: the whole row is one button that opens the phone's picture chooser. */
+/** One of the two rows: the whole row is one button that opens the phone's picture chooser. The Sticker row also says, once
+    its page is read, the two stickers' sizes and anything that won't fit. */
 function dsSlot(b, p) {
   const part = p[0], id = dsLive(b)[part], gone = dsGoneParts(b).includes(part), pend = dsPend.get(b.row + ":" + part), info = id ? dsInfo.get(id) : null;
   const has = !!(id || pend), url = pend ? pend.url : info ? info.url : "";
   const hint = pend ? "Saving…" : id ? (info && info.added ? "Added " + day_(info.added) : p[2]) : gone ? DS_GONE_LINE : p[2];
   const pill = has ? "Replace" : gone ? "Add again" : "Choose";
+  const read = part === "sticker" && id && !pend ? dsStickerKnown(b) : null, sizes = dsStickerSizes(read), lines = dsStickerLines(read);
   return "<button type=\"button\" class=\"ds-slot wm-card" + (gone && !pend ? " gone" : "") + "\" data-do=\"ds-pick\" data-part=\"" + part + "\" data-fid=\"ds-pick-" + part + "\"" + (pend ? " aria-disabled=\"true\"" : "") +
-    " aria-label=\"" + esc(p[1] + ". " + hint + ". " + pill) + "\">" +
+    " aria-label=\"" + esc([p[1], sizes, hint].filter(Boolean).concat(lines, [pill]).join(". ").replace(/\.\./g, ".")) + "\">" +
     "<span class=\"ds-th" + (has ? (part === "screen" ? "" : " light") + (url ? "" : " wait") : " none") + "\" aria-hidden=\"true\">" + (url ? "<img alt=\"\" src=\"" + url + "\">" : has ? "" : cardIcon(CARD_ICONS.add, 22)) + "</span>" +
-    "<span class=\"ds-tx\" aria-hidden=\"true\"><b>" + p[1] + "</b><span>" + esc(hint) + "</span></span><span class=\"ds-pill\" aria-hidden=\"true\">" + pill + "</span></button>";
+    "<span class=\"ds-tx\" aria-hidden=\"true\"><b>" + p[1] + "</b>" + (sizes ? "<span class=\"ds-size\">" + esc(sizes) + "</span>" : "") + "<span>" + esc(hint) + "</span>" + lines.map(l => "<span class=\"ds-warn\">" + esc(l) + "</span>").join("") + "</span><span class=\"ds-pill\" aria-hidden=\"true\">" + pill + "</span></button>";
 }
-/** The rows' little pictures: from this device, or fetched from Drive for the ones it hasn't got (another phone's uploads). */
+/** The rows' little pictures: from this device, or fetched from Drive for the ones it hasn't got (another phone's uploads);
+    and what was measured on the sticker page, worked out once. */
 async function dsThumbsFill(b) {
-  const row = b.row, live = dsLive(b), want = DS_KEYS.filter(k => live[k] && !(dsInfo.get(live[k]) || {}).url); if (!want.length) return;
+  const row = b.row, live = dsLive(b), want = DS_KEYS.filter(k => live[k] && !(dsInfo.get(live[k]) || {}).url), read = live.sticker && !dsStickerKnown(b);
+  if (!want.length && !read) return;
   const fetch = [];
   for (const k of want) if (!(await dsFileHere(live[k]))) fetch.push(k);
   if (fetch.length) { try { await dsFetchFiles(row, b.id, fetch); } catch (x) { /* the rows keep their words; the board says if it can't load */ } }
-  /* drawn again only if a picture came in, so this never goes round in a circle */
-  if (sheetKind === "design" && ds && ds.row === row && ds.page !== "board" && want.some(k => (dsInfo.get(live[k]) || {}).url)) keepFocus(dsDraw);
+  if (read && (await dsFileHere(live.sticker))) await dsStickerInfo(live.sticker);
+  /* drawn again only if something came in, so this never goes round in a circle */
+  const now = dsAt(row);
+  if (sheetKind === "design" && ds && ds.row === row && ds.page !== "board" && (want.some(k => (dsInfo.get(live[k]) || {}).url) || (read && now && dsStickerKnown(now)))) keepFocus(dsDraw);
 }
 /** The board page. On a laptop Front and Angle sit side by side, with no switch. */
 function dsBoardHtml(b) {
@@ -374,12 +531,14 @@ function dsBoardHtml(b) {
         (phone() ? "" : "<figcaption>" + (v === "front" ? "Front" : "Angle") + "</figcaption>") + "</figure>"; }).join("") + "</div>" +
     (!dsCount(b) ? "<p class=\"ds-wait\" id=\"ds-wait\" role=\"status\"></p>" : failed ? "<p class=\"ds-wait ds-fail\" id=\"ds-wait\">Couldn’t load the design. Check the internet and try again.</p><button class=\"btn line ds-retry\" type=\"button\" data-do=\"ds-retry\" data-fid=\"ds-retry\">Try again</button>"
       : "<p class=\"ds-wait\" id=\"ds-wait\" role=\"status\">" + (ready ? "" : "Putting the design on…") + "</p>") +
+    dsStickerLines(dsStickerKnown(b)).map(l => "<p class=\"ds-warn\">" + esc(l) + "</p>").join("") +
     (missing ? "<button type=\"button\" class=\"ds-miss\" data-do=\"ds-edit\" data-fid=\"ds-miss\">" + esc(missing) + "</button>" : "") +
     "<p class=\"err\" id=\"err\" role=\"alert\"></p><p class=\"said\" id=\"said\" role=\"status\"></p>" +
     "<button class=\"btn big ds-dl\" type=\"button\" data-do=\"ds-download\" data-fid=\"ds-download\"" + (ready ? "" : " disabled") + ">" + (views.length > 1 ? "Download pictures" : "Download picture") + "</button>";
 }
 /** The board page wants a picture this device hasn't got yet: it is made or fetched, then the page is drawn again. */
 function dsBoardFill(b) {
+  dsStickerFill(b);
   const views = phone() ? [dsView] : DS_VIEWS; if (!dsCount(b) || views.every(v => dsBoardUrl(b, v)) || ds.fail === dsMark(b)) return;
   const row = b.row, mark = dsMark(b);
   /* drawn again once it is there. If nothing changed (the same design, still not there), it says it couldn't load
@@ -387,10 +546,20 @@ function dsBoardFill(b) {
   const after = () => {
     dsArrived(row, false);
     if (!(sheetKind === "design" && ds && ds.row === row)) return;
-    const now = eventAt(row); if (now && dsMark(now) === mark && !views.every(v => dsBoardUrl(now, v))) ds.fail = mark;
+    const now = dsAt(row); if (now && dsMark(now) === mark && !views.every(v => dsBoardUrl(now, v))) ds.fail = mark;
     if (ds.page === "board") keepFocus(dsDraw);
   };
   dsLoad(row).then(after, after);
+}
+
+/** The board page says what was measured on the sticker page. A phone that has the board pictures from Drive but not the page
+    fetches the page once, quietly, and reads it. */
+const dsStickerTried = new Set();
+async function dsStickerFill(b) {
+  const id = dsLive(b).sticker, row = b.row; if (!id || dsStickerKnown(b) || dsStickerTried.has(id)) return;
+  dsStickerTried.add(id);
+  try { if (!(await dsFileHere(id))) await dsFetchFiles(row, b.id, ["sticker"]); if (await dsFileHere(id)) await dsStickerInfo(id); } catch (x) { dsStickerTried.delete(id); return; }
+  const now = dsAt(row); if (now && dsStickerKnown(now) && sheetKind === "design" && ds && ds.row === row && ds.page === "board") keepFocus(dsDraw);
 }
 
 /* ---------- choosing a picture ---------- */
@@ -418,7 +587,7 @@ async function dsPrepare(part, file) {
  * closed). Once saved, this device keeps it, the board is drawn again and its two pictures are saved for the other phones.
  */
 async function dsChoose(row, part, file) {
-  const b = eventAt(row); if (!b) return;
+  const b = dsAt(row); if (!b) return;
   const key = row + ":" + part, name = DS_PART_NAME[part];
   if (dsPend.has(key)) return;
   let pic;
@@ -429,10 +598,12 @@ async function dsChoose(row, part, file) {
   dsRedraw(row);
   saving++;
   try {
+    let read = null;                                                         /* a sticker page is read once, here, and kept with the file */
+    if (part === "sticker") { try { read = await dsReadSticker(pic.blob); } catch (x) { read = { v: DS_READ_V, none: true, over: [] }; } }
     const res = await server("saveDesignFile", { row, id: b.id, part, mime: pic.mime, data: (await asDataUrl(pic.blob)).split(",")[1] });
-    await dsKeepFile(res.id, pic.blob, res.added);
-    const now = eventAt(row);
-    if (now) { const was = txt(dsFilesOf(now)[part]); designOf(now).files = Object.assign({ screen: "", top: "", bottom: "" }, dsFilesOf(now), { [part]: res.id }); if (was && was !== res.id) { dsStore.del("file:" + was); dsInfo.delete(was); } }
+    await dsKeepFile(res.id, pic.blob, res.added, read);
+    const now = dsAt(row);
+    if (now) { const was = txt(dsFilesOf(now)[part]); designOf(now).files = Object.assign({ screen: "", sticker: "" }, dsFilesOf(now), { [part]: res.id }); if (was && was !== res.id) { dsStore.del("file:" + was); dsInfo.delete(was); } }
     if (newest || answers) mixed = true;                                     /* an answer read before this landed would undo it */
     dsPend.delete(key); URL.revokeObjectURL(pend.url);
     refresh();
@@ -459,9 +630,9 @@ function dsBoardsAgain(row) {
     do {
       job.again = false;
       if (DS_KEYS.some(k => dsPend.has(row + ":" + k))) continue;            /* another of its pictures is still saving: that one draws */
-      const b = eventAt(row); if (!b || !dsCount(b)) break;
+      const b = dsAt(row); if (!b || !dsCount(b)) break;
       try { const drawn = await dsDrawHere(row); dsArrived(row); await dsSaveBoards(row, drawn.bid, drawn.mark); }
-      catch (x) { if (sheetKind === "design" && ds && ds.row === row && ds.page === "board") { ds.fail = dsMark(eventAt(row) || b); keepFocus(dsDraw); } }
+      catch (x) { if (sheetKind === "design" && ds && ds.row === row && ds.page === "board") { ds.fail = dsMark(dsAt(row) || b); keepFocus(dsDraw); } }
     } while (job.again);
     job.on = false;
   })();
@@ -469,7 +640,7 @@ function dsBoardsAgain(row) {
 
 /* ---------- the download: the view showing (both on a laptop), 1080 × 1800, through the share sheet or the downloads ---------- */
 async function dsDownload(el) {
-  const b = ds && eventAt(ds.row); if (!b || el.disabled) return;
+  const b = ds && dsAt(ds.row); if (!b || el.disabled) return;
   const views = phone() ? [dsView] : DS_VIEWS, stem = fileSafe([b.invoice, withoutBrackets(b.client)].filter(Boolean).join(" ")) + ", board ";
   const files = views.map(v => ({ v, kept: dsBoards.get(b.id + ":" + v) })).filter(x => x.kept && x.kept.mark === dsMark(b)).map(x => ({ name: stem + x.v + ".jpg", blob: x.kept.blob }));
   if (!files.length) return;
@@ -501,7 +672,7 @@ Object.assign(TAPS, {
   "ds-download": el => dsDownload(el)
 });
 SHEETS.design = {
-  sync() { if (ds && eventAt(ds.row)) keepFocus(dsDraw); else hide(); },
+  sync() { if (ds && dsAt(ds.row)) keepFocus(dsDraw); else hide(); },
   /* closed (a swipe down, the dark layer, Escape, the back gesture): back on the card's Design tile if the card is out */
   closed() { ds = null; if (fc && fc.phase === "open") focusQuietly($(".fact[data-act=design]", fc.ov)); }
 };

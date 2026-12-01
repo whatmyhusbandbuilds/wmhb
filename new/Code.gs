@@ -42,13 +42,15 @@ const PHOTO_MAX_CHARS = 4000000;              // about 3 MB once decoded
 const PHOTOS_SHOWN = 12;
 const NOTE_LINE_MAX = 1000;                   // Notes, one note a line (version 30): the app's boxes stop at 300, but a longer note
 const NOTES_MAX = 5000;                       // already in the tracker (an enquiry's message can be 600) is kept whole
-/* A client's design (version 32): three pictures, each in the client's own folder in 07 Client Designs, with the Drive link of
-   the current one in its own column on the Designs tab. The columns are read only if they are there (no uploads otherwise);
-   saving needs them. */
+/* A client's design: its pictures, each in the client's own folder in 07 Client Designs, with the Drive link of the current one
+   in its own column on the Designs tab. The columns are read only if they are there (no uploads otherwise); saving needs them.
+   Version 33 uses two: the screen and the sticker (one page with the top and bottom sticker on it). Version 32's top and
+   bottom stickers (old: true) keep working for a phone still on version 32, but the tracker isn't checked for their headings. */
 const DESIGN_PARTS = {
   screen: { heading: 'Screen file', name: 'Screen' },
-  top: { heading: 'Top sticker file', name: 'Top sticker' },
-  bottom: { heading: 'Bottom sticker file', name: 'Bottom sticker' }
+  sticker: { heading: 'Sticker file', name: 'Sticker' },
+  top: { heading: 'Top sticker file', name: 'Top sticker', old: true },
+  bottom: { heading: 'Bottom sticker file', name: 'Bottom sticker', old: true }
 };
 const DESIGN_VIEWS = { front: 'Board front', angle: 'Board angle' };     // the finished board, saved by the app for other phones
 const DESIGN_MAX_CHARS = 14000000;            // a design picture: about 10 MB once decoded (the app shrinks anything bigger first)
@@ -168,9 +170,9 @@ function newKey() {
 function checkTracker() {
   const found = [];
   try { read_(null, found); } catch (err) { found.push(String((err && err.message) || err)); }
-  try {                                       // the design's three columns (version 32): the app reads without them, but can't save a design
+  try {                                       // the design's columns (version 33: Screen file and Sticker file): the app reads without them, but can't save a design
     const designs = bookingTab_(TAB.designs);
-    Object.keys(DESIGN_PARTS).forEach(key => { if (!designs.col[DESIGN_PARTS[key].heading]) found.push('The Designs tab is missing its "' + DESIGN_PARTS[key].heading + '" heading.'); });
+    Object.keys(DESIGN_PARTS).filter(key => !DESIGN_PARTS[key].old).forEach(key => { if (!designs.col[DESIGN_PARTS[key].heading]) found.push('The Designs tab is missing its "' + DESIGN_PARTS[key].heading + '" heading.'); });
   } catch (err) { /* the Designs tab itself is reported above */ }
   if (!found.length) console.log('The tracker has every tab and heading the app needs.');
   found.forEach(line => console.log('Check: ' + line));
@@ -423,7 +425,7 @@ function readBookings_(day, problems) {
   const money = side(TAB.money, false), eventDay = side(TAB.eventDay, true), videos = side(TAB.videos, true), designs = side(TAB.designs, false);
   const folders = links_(videos.tab, 'Drive folder link', first, count);
   const photos = links_(designs.tab, 'Photos link', first, count);
-  const designFiles = {};                     // the design's current files (version 32), as Drive file ids: '' for none, or no column yet
+  const designFiles = {};                     // the design's current files (versions 32 and 33), as Drive file ids: '' for none, or no column
   Object.keys(DESIGN_PARTS).forEach(key => { designFiles[key] = links_(designs.tab, DESIGN_PARTS[key].heading, first, count).map(fileId_); });
   const canva = links_(designs.tab, 'Canva link', first, count);
 
@@ -522,7 +524,7 @@ function readBookings_(day, problems) {
         notes: text(designs.cell(i, 'Brief notes')),
         photos: photos[i] || '',
         madeOn: isDate_(made) ? day(made) : text(made),
-        files: { screen: designFiles.screen[i] || '', top: designFiles.top[i] || '', bottom: designFiles.bottom[i] || '' }
+        files: Object.keys(DESIGN_PARTS).reduce((out, key) => { out[key] = designFiles[key][i] || ''; return out; }, {})      // screen, sticker, and version 32's top and bottom
       }
     });
   });
@@ -642,7 +644,7 @@ function enquire_(arg) {
   if (arg.website) return 'ok';               // spam trap: people never see this field
   const enquiry = {
     'Name': tidy_(arg.name, 80), 'Instagram or phone': tidy_(arg.contact, 80), 'Event type': tidy_(arg.type, 40),
-    'Event date': tidy_(arg.date, 60), 'Message': tidy_(arg.message, 600)
+    'Event date': tidy_(arg.date, 60), 'Message': messageLines_(arg.message)
   };
   if (!enquiry['Name'] || !enquiry['Instagram or phone']) throw new Error('Please add your name and a way to reach you.');
 
@@ -670,8 +672,15 @@ function enquire_(arg) {
     sheet.getRange(row, firstCol, 1, width).setNumberFormats([formats]).setValues([values]);
   });
 
-  emailAlert_(enquiry);
+  if (String(arg.copy) !== 'true') emailAlert_(enquiry);     // copy: true = the page's second send, a copy of an enquiry the current back end has already saved and alerted (version 33)
   return 'ok';
+}
+
+/** An enquiry's message as the tracker keeps it (version 33): its lines kept, as Notes keeps them ("Venue: Rooftop Bar" on
+    the first line, the person's note on the next, so the app reads the venue up to the end of its line). Each line tidied,
+    empty lines dropped, joined with a line break, 600 characters at most. */
+function messageLines_(value) {
+  return String(value == null ? '' : value).split(/\r?\n/).map(line => tidy_(line, 600)).filter(Boolean).join('\n').slice(0, 600).trim();
 }
 
 /** Trims what someone typed: no control characters, nothing a sheet could read as a formula. */
@@ -1415,7 +1424,7 @@ function getBriefPhotos_(arg) {
   };
 }
 
-/* ---------- the design: three pictures and the board they make (version 32) ---------- */
+/* ---------- the design: its pictures and the board they make (versions 32 and 33) ---------- */
 
 /** A Drive file id from its link ("…/file/d/ID/view", "…?id=ID", or a bare id); '' if there is none. */
 function fileId_(link) {
@@ -1434,7 +1443,7 @@ function inFolder_(file, folder) {
 const designDay_ = file => Utilities.formatDate(file.getDateCreated(), book_().getSpreadsheetTimeZone(), 'yyyy-MM-dd');
 
 /**
- * arg = {row, id, part: 'screen' | 'top' | 'bottom', mime, data}. data is the picture as base64 text.
+ * arg = {row, id, part: 'screen' | 'sticker' (or version 32's 'top' | 'bottom'), mime, data}. data is the picture as base64 text.
  * Saves it in the client's folder as "Screen.png" (its own ending), points the part's column at it, then puts the picture it
  * replaces in the Drive bin, but only if it is the file that column pointed to and it sits in that client's folder. Nothing
  * is ever deleted for good. Gives back the new file's id and the day it was added.
@@ -1497,7 +1506,7 @@ function getDesignFiles_(arg) {
 
 /**
  * arg = {row, id, view: 'front' | 'angle', data, mark}. The finished board as the app drew it (a JPEG, base64), saved in the
- * client's folder as "Board front.jpg" or "Board angle.jpg", marked with the three file ids it was made from (mark, in its
+ * client's folder as "Board front.jpg" or "Board angle.jpg", marked with the file ids it was made from (mark, in its
  * description). Older copies of that picture the app saved there go to the Drive bin.
  */
 function saveDesignBoard_(arg) {
