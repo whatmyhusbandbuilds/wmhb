@@ -4,8 +4,9 @@
    month arrows and its Refresh button, so none of this shows there. */
 
 /* ---------- the toolbar ----------
-   Five sections, icons only: an outline when off, filled when on (the paths from Aadil's reference). Screen and Board are
-   the two sides of Designs. A screen opened from More lights none of them. */
+   Three sections since version 32 (Calendar, Money, Prices), icons only: an outline when off, filled when on (the paths
+   from Aadil's reference). Screen and Board, the two sides of the old Designs, moved into More. A screen opened from More
+   lights none of them. */
 const TB_ICONS = {
   clients: ["<rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4\"/>",
     "<path d=\"M3.5 9.1V7a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v2.1zM3.5 10.9h17V18a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z\"/><path d=\"M8 3v3.2M16 3v3.2\" fill=\"none\" stroke-width=\"1.9\"/>"],
@@ -17,9 +18,9 @@ const TB_ICONS = {
   prices: ["<path d=\"M3.5 12.2V4.5h7.7l9.3 9.3-7.7 7.7z\"/><circle cx=\"8\" cy=\"9\" r=\"1.4\"/>",
     "<path d=\"M3.5 12.2V4.5h7.7l9.3 9.3-7.7 7.7zM8 7.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3z\"/>"]
 };
-const SECTIONS = [["clients", "Calendar"], ["money", "Money"], ["screen", "Screen"], ["board", "Board"], ["prices", "Prices"]];
-/** The section that is on: Screen or Board on Designs (by its side), none on a screen from More. */
-const sectionNow = () => S.tab === "designs" ? (S.dz.side === "board" ? "board" : "screen") : SECTIONS.some(s => s[0] === S.tab) ? S.tab : "";
+const SECTIONS = [["clients", "Calendar"], ["money", "Money"], ["prices", "Prices"]];
+/** The section that is on; none on a screen from More (Screen and Board too, since version 32). */
+const sectionNow = () => SECTIONS.some(s => s[0] === S.tab) ? S.tab : "";
 let lensAt = -1;                          /* the section the lens is under (its place), or -1 while it is faded out */
 /** Brings the toolbar up to date: which section is on, the counts, and the lens, which slides to the section that is on. */
 function drawBar() {
@@ -84,12 +85,15 @@ const brightSoon = () => { clearTimeout(brightTimer); brightTimer = setTimeout(b
 addEventListener("resize", brightSoon);
 
 /* ---------- More (three lines, top right): the screens that aren't in the toolbar ---------- */
-const MORE_ROWS = [["eventday", "Event day", "The checklist for each coming event"], ["videos", "Videos", "Each client’s folder in Drive"], ["partners", "Partners", "Not built yet"], ["settings", "Settings", "Logins, signature, version"]];
+/* Screen and Board (version 32): the two sides of the old Designs section, as they were in the toolbar. Inside a client's
+   pages the Screen | Board switch goes between the two, as before. */
+const MORE_ROWS = [["eventday", "Event day", "The checklist for each coming event"], ["videos", "Videos", "Each client’s folder in Drive"], ["screen", "Screen", "The old screen styles"], ["board", "Board", "The old board styles"], ["partners", "Partners", "Not built yet"], ["settings", "Settings", "Logins, signature, version"]];
+const moreOn = tab => tab === "screen" || tab === "board" ? S.tab === "designs" && (S.dz.side === "board" ? "board" : "screen") === tab : S.tab === tab;
 let moreChosen = false;
 function openMore() {
   moreChosen = false;
-  show("more", "<h2 id=\"dlg-title\" class=\"sr\">More</h2><div class=\"morelist\">" + MORE_ROWS.map(r => "<button type=\"button\" class=\"morerow\" data-do=\"more-go\" data-tab=\"" + r[0] + "\" data-fid=\"more-" + r[0] + "\"" + (S.tab === r[0] ? " aria-current=\"page\"" : "") + ">" +
-    "<svg aria-hidden=\"true\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\">" + ICON[r[0]] + "</svg><span>" + r[1] + "<small>" + r[2] + "</small></span></button>").join("") + "</div>", "moresheet");
+  show("more", "<h2 id=\"dlg-title\" class=\"sr\">More</h2><div class=\"morelist\">" + MORE_ROWS.map(r => "<button type=\"button\" class=\"morerow\" data-do=\"more-go\" data-tab=\"" + r[0] + "\" data-fid=\"more-" + r[0] + "\"" + (moreOn(r[0]) ? " aria-current=\"page\"" : "") + ">" +
+    "<svg aria-hidden=\"true\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\">" + (ICON[r[0]] || TB_ICONS[r[0]][0]) + "</svg><span>" + r[1] + "<small>" + r[2] + "</small></span></button>").join("") + "</div>", "moresheet");
 }
 SHEETS.more = { closed() { if (!moreChosen) focusQuietly($(".bar.ph [data-do=more-open]")); moreChosen = false; } };      /* closed without choosing: focus back on More */
 
@@ -222,7 +226,10 @@ document.addEventListener("touchcancel", () => { if (!PULL.down) return; PULL.do
 Object.assign(TAPS, {
   "section": el => goSection(el.dataset.sec),
   "more-open": () => openMore(),
-  "more-go": el => { moreChosen = true; hide(); const tab = el.dataset.tab, screen = SCREENS[tab]; if (screen && screen.reset) screen.reset(); S.backTo = null; go(tab); const h = $("#view h1"); if (h && keyed) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); } },      /* a keyboard starts at the new screen's title */
+  "more-go": el => { moreChosen = true; hide(); const side = el.dataset.tab === "screen" || el.dataset.tab === "board" ? el.dataset.tab : "", tab = side ? "designs" : el.dataset.tab, screen = SCREENS[tab];
+    if (screen && screen.reset) screen.reset(); S.backTo = null;
+    if (side) { if (typeof dzWheelOff === "function") dzWheelOff(); S.dz.side = side; }        /* Screen or Board: the old Designs section on that side, as from the toolbar before version 32 */
+    go(tab); const h = $("#view h1"); if (h && keyed) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); } },      /* a keyboard starts at the new screen's title */
   "find-open": () => openFind(),
   "find-close": () => closeFind(),
   "find-pick": el => findPick(el.dataset.id)

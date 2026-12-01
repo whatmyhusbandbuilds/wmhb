@@ -3,6 +3,37 @@
    (or when the page address ends in ?demo). Every name, number and amount here is invented. Nothing is saved.
    It answers the same calls as the real back end, in the same shape, so the screens can be built and checked against it. */
 let demoDb = null;
+/**
+ * The sample designs' pictures (version 32), drawn here when the app first asks for them: made up, no real design is kept in
+ * the repo. Ruby's three: a 16 by 9 screen, a top sticker on a see-through background, a bottom sticker on white (white
+ * disappears into the board). Charlotte's two: a screen that isn't 16 by 9 and a top sticker that isn't its zone's shape.
+ * Gives back {mime, data} (data as base64).
+ */
+function sampleDesign(kind, dateLine) {
+  const size = { "ruby-screen": [1920, 1080], "ruby-top": [1950, 600], "ruby-bottom": [1950, 1290], "charlotte-screen": [1600, 1200], "charlotte-top": [1600, 800] }[kind];
+  const c = document.createElement("canvas"); c.width = size[0]; c.height = size[1];
+  const x = c.getContext("2d"), W = size[0], H = size[1], sage = "#4F5D44", gold = "#B8975A";
+  const say = (words, font, px, y, colour, most) => { let n = px; do { x.font = font.replace("@", n + "px"); n -= 4; } while (x.measureText(words).width > (most || W * 0.9) && n > 10); x.fillStyle = colour; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(words, W / 2, y); };
+  if (kind === "ruby-screen") {
+    const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#859676"); g.addColorStop(1, "#5E6F51"); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    x.fillStyle = "rgba(255,253,248,.12)"; x.beginPath(); x.moveTo(560, H); x.lineTo(560, 420); x.arc(960, 420, 400, Math.PI, 0); x.lineTo(1360, H); x.fill();
+    say("Ruby & James", "italic 600 @ Georgia, serif", 150, 450, "#FFFDF8"); say("Leave us a video message", "500 @ Georgia, serif", 56, 600, "#FFFDF8"); say(dateLine, "500 @ Georgia, serif", 40, 690, "rgba(255,253,248,.85)");
+  } else if (kind === "ruby-top") {
+    say("Leave us a video message", "italic 600 @ Georgia, serif", 170, 270, sage, 1820);
+    x.fillStyle = gold; x.fillRect(W / 2 - 300, 430, 600, 8);
+  } else if (kind === "ruby-bottom") {
+    x.fillStyle = "#FFFFFF"; x.fillRect(0, 0, W, H);
+    say("Ruby & James", "italic 600 @ Georgia, serif", 300, 520, sage, 1820); x.fillStyle = gold; x.fillRect(W / 2 - 360, 760, 720, 10); say(dateLine, "500 @ Georgia, serif", 110, 920, sage);
+  } else if (kind === "charlotte-screen") {
+    const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, "#1F2A44"); g.addColorStop(1, "#33426B"); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    [[220, 260], [1380, 220], [300, 940], [1290, 980], [800, 160], [760, 1060]].forEach(([cx, cy], n) => { x.fillStyle = n % 2 ? gold : "rgba(255,253,248,.7)"; x.beginPath(); x.arc(cx, cy, 22, 0, 7); x.fill(); });
+    say("Charlotte’s 30th", "800 @ Georgia, serif", 190, 560, gold); say("Leave a message for her", "500 @ Georgia, serif", 64, 720, "#FFFDF8");
+  } else {
+    say("Let’s celebrate", "800 @ Georgia, serif", 230, 400, gold, 1500);
+  }
+  const mime = /screen/.test(kind) ? "image/jpeg" : "image/png";
+  return { mime, data: c.toDataURL(mime, 0.9).split(",")[1] };
+}
 function demoServer(fn, arg) {
   const t = todayIso(), at = n => addDays(t, n), long = iso => { const p = dParts(iso); return p.d + " " + MONTHS[p.m] + " " + p.y; };
   const ref = (letters, n) => letters + "-" + String(n).padStart(4, "0");
@@ -13,7 +44,7 @@ function demoServer(fn, arg) {
     const design = { customBoard: "", board: "", screen: "", canva: "", stickerPrinted: "", names: "", line2: "", defaultWording: "", thanksWording: "", colours: "", notes: "", photos: "", madeOn: "" };
     const bk = (row, inv, client, date, type, venue, pkg, price, more) => Object.assign({
       row, id: ref("B", row - 4), invoice: ref("INV", inv), client, date, type, venue, suburb: "", region: "Auckland", pkg, customPrice: price, cancelled: "", notes: "", gotInTouch: "", handle: "", cancelReason: "", refund: "", refundSent: "",
-      phone: "", email: "", insta: "", source: "", referredBy: "", hostHours: 0, noPowerPoint: "", eventDay: Object.assign({}, day), videos: {}, designs: Object.assign({}, design)
+      phone: "", email: "", insta: "", source: "", referredBy: "", hostHours: 0, noPowerPoint: "", eventDay: Object.assign({}, day), videos: {}, designs: Object.assign({}, design, { files: { screen: "", top: "", bottom: "" } })      /* each its own: the design's three file ids (version 32) */
     }, more || {});
     const on = (b, eventDay, designs) => { Object.assign(b.eventDay, eventDay || {}); Object.assign(b.designs, designs || {}); return b; };
     const eq = (row, name, contact, type, date, message, status, what, bookingId, gotInTouch, handle) => ({ row, received: at(-row), name, contact, type, date, message, status, what: what || "", bookingId: bookingId || "", gotInTouch: gotInTouch || "", handle: handle || "" });
@@ -23,11 +54,12 @@ function demoServer(fn, arg) {
       bookings: [
         bk(5, 1, "City Expo", at(-25), "Expo / show", "Showgrounds", "Market hire", 250),
         bk(6, 2, "Olivia", at(-10), "Birthday", "Golf Resort", "Celebration hire", 910),
-        on(bk(7, 3, "Charlotte", at(17), "Birthday", "City Hotel", "Celebration hire", 1150, { email: "charlotte@example.com", gotInTouch: "Email", notes: "Surprise for her partner: keep it off Instagram until the night\nGuests from 7pm, speeches at 8" }), { venueConfirmed: "Yes" }, { names: "Charlotte's 30th" }),
+        on(bk(7, 3, "Charlotte", at(17), "Birthday", "City Hotel", "Celebration hire", 1150, { email: "charlotte@example.com", gotInTouch: "Email", notes: "Surprise for her partner: keep it off Instagram until the night\nGuests from 7pm, speeches at 8" }), { venueConfirmed: "Yes" }, { names: "Charlotte's 30th", files: { screen: "sampledesignfile000101", top: "sampledesignfile000102", bottom: "" } }),
         on(bk(8, 4, "Tane Rewi", at(11), "Birthday", "Community Hall", "Celebration hire", 910, { phone: "021 555 0101", suburb: "Henderson", gotInTouch: "Text or call", handle: "021 555 0101" }), { hours: "4", setupTime: "2:00 PM", runningIt: "Sara", venueConfirmed: "Yes", feePaid: "Yes", bondPaid: "Yes", designApproved: "Yes" }, { screen: "Style 4: Arch", board: "Style 1: Classic" }),
         on(bk(9, 5, "Ruby Carter", at(24), "Wedding", "Valley Estate", "Forever", 1270, { hostHours: 2, insta: "@sample.ruby", gotInTouch: "Instagram", handle: "@sample.ruby", source: "Instagram",
           notes: "Sara is doing the board design on Instagram: sage and cream\nWants the board near the arch, not by the bar\nCheck power with the venue (10 m cord)" }), { hours: "6", setupTime: "2:30 PM", startTime: "4:00 PM", runningIt: "Aadil and Sara", venueConfirmed: "Yes", powerSorted: "Yes", feePaid: "Yes", startSet: "Yes" },
-          { names: "Ruby & James", line2: long(at(24)), defaultWording: "Leave us a video message", thanksWording: "Thank you for your message", colours: "Sage, Cream, Gold", notes: "Garden wedding, soft and elegant. Loves the arch at the venue. No pink.", photos: "sample", madeOn: at(-2) }),
+          { names: "Ruby & James", line2: long(at(24)), defaultWording: "Leave us a video message", thanksWording: "Thank you for your message", colours: "Sage, Cream, Gold", notes: "Garden wedding, soft and elegant. Loves the arch at the venue. No pink.", photos: "sample", madeOn: at(-2),
+            files: { screen: "sampledesignfile000001", top: "sampledesignfile000002", bottom: "sampledesignfile000003" } }),
         on(bk(10, 6, "Hannah Reid", at(108), "Wedding", "Waikato", "Forever", 1305, { region: "Hamilton", phone: "021 555 0123", gotInTouch: "Text or call", handle: "021 555 0123",
           notes: "From the enquiry. Venue: Waikato. About 120 guests, a long evening, and asked whether the host can stay for the speeches as well as the first dance." }), { hours: "6" }),
         on(bk(11, 7, "Mele", at(150), "Engagement party", "", "Celebration hire", 990, { noPowerPoint: "Yes", email: "mele@example.com", gotInTouch: "TikTok", handle: "@sample.mele" })),
@@ -66,7 +98,11 @@ function demoServer(fn, arg) {
         ["Celebration hire", "Birthdays & celebrations", 450, 3, "Yes", 14, "$200"], ["Corporate hire", "Corporate (30% deposit)", 900, 4, "Yes", 28, "30% of the total"],
         ["Market hire", "Markets & fairs", 250, 4, "No", 14, "$150"], ["Custom", "Anything", "", "", "Yes", 14, ""]],
       terms: [["Booking terms", ""], ["Smallest deposit that marks Booked", "$150"], ["Refundable bond", "$250"], ["Old 7-day terms up to invoice no.", "5"]],
-      photos: {}, photoCount: 0
+      photos: {}, photoCount: 0,
+      /* the sample designs (version 32): Ruby has all three, Charlotte two of three, the rest none. Pictures are drawn when asked for */
+      designFiles: { sampledesignfile000001: { draw: "ruby-screen", added: at(-3) }, sampledesignfile000002: { draw: "ruby-top", added: at(-3) }, sampledesignfile000003: { draw: "ruby-bottom", added: at(-2) },
+        sampledesignfile000101: { draw: "charlotte-screen", added: at(-1) }, sampledesignfile000102: { draw: "charlotte-top", added: at(-1) } },
+      designBoards: {}, designCount: 200
     };
     /* made-up folder addresses for the Videos tab (no real Drive link is kept in the repo). Glow Studio has none of its own yet, so it opens the main folder. */
     demoDb.bookings.forEach(b => { if (b.row !== 12) b.videos.folder = "https://example.com/sample-videos/" + b.invoice; });
@@ -232,6 +268,42 @@ function demoServer(fn, arg) {
     const photos = db.photos[b.row] || (db.photos[b.row] = []);
     if (fn === "addBriefPhoto") { photos.unshift({ id: "sample-photo-" + (++db.photoCount), name: arg.name, mime: arg.mime, data: arg.data }); b.designs.photos = "sample"; return later({ photo: { id: photos[0].id, name: photos[0].name }, folder: "sample" }, 600); }
     return later({ photos: photos.slice(0, 12) }, 500);
+  } else if (fn === "saveDesignFile" || fn === "getDesignFiles" || fn === "saveDesignBoard" || fn === "getDesignBoard") {
+    /* the design (version 32), checked as Code.gs checks it; the pictures stay in memory */
+    const b = db.bookings.find(x => x.row === arg.row && x.id === arg.id); if (!b) throw told("The bookings have moved. Press Refresh and try again.");
+    const later = (value, ms) => new Promise(done => setTimeout(() => done(value), ms || 400));
+    const PARTS = ["screen", "top", "bottom"], VIEWS = ["front", "angle"], files = db.designFiles, mine = b.designs.files;
+    const gone = id => !files[id] || files[id].gone;
+    if (fn === "saveDesignFile") {
+      if (!PARTS.includes(arg.part)) throw told("\"" + arg.part + "\" is not a part of the design.");
+      if (!/^image\/(jpeg|png|webp)$/.test(arg.mime || "")) throw told("That file is not a picture the app can use. Try a PNG or a JPG.");
+      if (!arg.data) throw told("The picture arrived empty. Try again.");
+      if (arg.data.length > 14000000) throw told("That picture is too big. Try a smaller one.");
+      const id = "sampledesignfile" + String(++db.designCount).padStart(6, "0");
+      files[id] = { mime: arg.mime, data: arg.data, added: t };
+      b.designs.files = Object.assign({}, mine, { [arg.part]: id });
+      return later({ id, added: t }, 700);
+    }
+    if (fn === "getDesignFiles") {
+      const out = {};
+      (arg.parts && arg.parts.length ? arg.parts : PARTS).forEach(k => {
+        if (!PARTS.includes(k)) throw told("\"" + k + "\" is not a part of the design.");
+        const id = mine[k]; if (!id) { out[k] = null; return; }
+        if (gone(id)) { out[k] = { id, gone: true }; return; }
+        const f = files[id]; if (!f.data) Object.assign(f, sampleDesign(f.draw, long(b.date)));
+        out[k] = { id, added: f.added, mime: f.mime, data: f.data };
+      });
+      return later({ files: out }, 600);
+    }
+    const boards = db.designBoards[b.row] || (db.designBoards[b.row] = {});
+    if (fn === "saveDesignBoard") {
+      if (!VIEWS.includes(arg.view)) throw told("\"" + arg.view + "\" is not a view of the board.");
+      if (!/^[-\w,]{0,200}$/.test(arg.mark || "")) throw told("The board’s mark can only hold file ids.");
+      boards[arg.view] = { mark: arg.mark, data: arg.data };
+      return later({ id: "sampleboard" + b.row + arg.view }, 500);
+    }
+    const out = {}; (Array.isArray(arg.views) ? arg.views : VIEWS).forEach(v => { out[v] = boards[v] || null; });
+    return later({ boards: out, gone: PARTS.filter(k => mine[k] && gone(mine[k])) }, 500);
   } else if (fn === "setEventDay" || fn === "setPacking") {
     const b = db.bookings.find(x => x.row === arg.row && x.id === arg.id); if (!b) throw told("The bookings have moved. Press Refresh and try again.");
     /* a sheet shows a saved time its own way, in capitals */

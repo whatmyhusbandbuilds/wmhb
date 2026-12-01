@@ -353,6 +353,7 @@ function refresh() {
   else keepFocus(() => go(S.tab));
   stamp();
   if (dlg.open && SHEETS[sheetKind] && SHEETS[sheetKind].sync) SHEETS[sheetKind].sync();
+  if (S.data && typeof dsSoon === "function") dsSoon();                  /* the coming events' boards, quietly in the background (version 32) */
 }
 function keepFocus(fn) {
   const a = document.activeElement, id = a && a.dataset && a.dataset.fid; fn();

@@ -45,8 +45,9 @@ function fcTween(steps, done) {
 
 /* ---------- the card's face ---------- */
 const CARD_CHIP = { booked: "Booked", deposit: "Deposit in", waiting: "Waiting on deposit", done: "Done" };
-/* a booking's four: Details reads Checklist on its card (version 24), since it opens the checklist; an enquiry's keeps Details */
-const CARD_ACTS = [["board", "Board"], ["screen", "Screen"], ["money", "Money"], ["details", "Checklist"]];
+/* a booking's three (version 32, Aadil's layout C): the Design tile, tall on the left over both rows, then Money and
+   Checklist on the right. Details reads Checklist on its card (version 24), since it opens the checklist; an enquiry's keeps Details */
+const CARD_ACTS = [["design", "Design"], ["money", "Money"], ["details", "Checklist"]];
 const PIN = '<path d="M12 21s-6.5-6.1-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 14.9 12 21 12 21z"/><circle cx="12" cy="9.8" r="2.3"/>';
 const CARD_ICONS = {
   contact: '<path d="M4 5.5h16v10H9l-4 3.5v-3.5H4z"/><path d="M8 9.5h8M8 12.5h5"/>',
@@ -156,7 +157,7 @@ function cardFace(item) {
     "<span class=\"fbm2\">" + esc(lines[1]) + "</span>" +
     "<span class=\"fbm2 floc\">" + cardIcon(PIN, 15) + "<span>" + esc(lines[2]) + "</span></span></button></div>" +
     (leaf ? leafHtml(item, leaf) : "") +
-    "<div class=\"facts\">" + CARD_ACTS.map(a => a[0] === "details" ? checklistBtn(b) : "<button type=\"button\" class=\"fact\" data-act=\"" + a[0] + "\" data-fid=\"fc-" + a[0] + "\" aria-label=\"" + a[1] + ", " + esc(b.client) + "\">" + cardIcon(QUICK_ICON[a[0]], 26) + "<span>" + a[1] + "</span></button>").join("") + "</div>" +
+    "<div class=\"facts fthree\">" + CARD_ACTS.map(a => a[0] === "details" ? checklistBtn(b) : a[0] === "design" ? designTile(b) : "<button type=\"button\" class=\"fact\" data-act=\"" + a[0] + "\" data-fid=\"fc-" + a[0] + "\" aria-label=\"" + a[1] + ", " + esc(b.client) + "\">" + cardIcon(QUICK_ICON[a[0]], 26) + "<span>" + a[1] + "</span></button>").join("") + "</div>" +
     /* along the bottom (version 26): the invoice number, and the swipe's Cancel as "Cancel or change date" */
     "<div class=\"fbot\"><span class=\"finv\">" + esc(txt(b.invoice)) + "</span><button type=\"button\" class=\"fcx\" data-act=\"cancel\" data-fid=\"fc-cancel\" aria-haspopup=\"dialog\" aria-label=\"Cancel or change date, " + esc(b.client) + "\">Cancel or change date</button></div></div>";
 }
@@ -229,6 +230,7 @@ function openDayCard(cell, item, byKey) {
   ov.addEventListener("wheel", e => e.preventDefault(), { passive: false });
   fc.scrim.addEventListener("click", () => closeDayCard());
   if (!item.empty) holdTip();                                            /* the first client's card on this version: the hold's tip (version 28) */
+  if (item.booking) dsCardOpened(item.ref);                              /* its board, fetched if this device hasn't got it yet: the card doesn't wait (version 32) */
 }
 /** Flips the card back into its day, from wherever it is now. */
 function closeDayCard() {
@@ -253,9 +255,9 @@ function fcAct(act) {
   const item = fc.item, row = fc.row;
   if (item.empty) { const iso = item.iso; fcEnd(true); if (act === "addq") openAddEnquiry({ "Event date": iso }); else openNew({ "Event date": iso }); return; }      /* Add a booking or an enquiry, that day filled in */
   if (!item.booking) { enquiryAct(act, item); return; }
+  if (act === "design") { openDesign(row); return; }                           /* the Design sheet over the card, which stays; closing it comes back to the tile (version 32) */
   fcEnd(true);
-  if (act === "board" || act === "screen") designsFor(row, act);               /* that client in the Board or Screen section, lit in the toolbar (version 27) */
-  else if (act === "money") openMoney(row);
+  if (act === "money") openMoney(row);
   else if (act === "client") openSheet("b" + row);                              /* the client's details, as a tap on them in the list (version 24) */
   else if (act === "bond") openBond(row);
   else if (act === "cancel") openCancel(row);                                    /* the same sheet as the swipe's Cancel (version 26) */
@@ -314,9 +316,10 @@ async function saveNotGoingAhead(item) {
 /** The calendar was drawn again while the card was out: its day stays empty. */
 function cardRedrawn() {
   const t = cardTile(); if (t) t.style.visibility = "hidden";
-  /* fresh data while a booking's card is out (version 31): its Checklist button follows */
+  /* fresh data while a booking's card is out (version 31): its Checklist button follows, and its Design tile (version 32) */
   const b = fc && fc.item && fc.item.booking && bookingAt(fc.row), old = b && $(".fact[data-act=details]", fc.ov);
   if (!old) return;
+  dsTileIn(b);
   const had = document.activeElement === old; old.outerHTML = checklistBtn(b);
   if (had) focusQuietly($(".fact[data-act=details]", fc.ov));
 }
@@ -356,4 +359,4 @@ function fcUp(e) {
   if (fp.y > 100 || vy > .5) closeDayCard();
   else { fc.phase = "open"; fcTween([{ to: { x: 0, y: 0, scrim: 1 }, d: 420, e: FC_SPRING }], null); }
 }
-document.addEventListener("keydown", e => { if (e.key === "Escape" && fc) { e.preventDefault(); closeDayCard(); } });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && fc && !dlg.open) { e.preventDefault(); closeDayCard(); } });      /* with the Design sheet over it, Escape closes the sheet only */
