@@ -644,7 +644,7 @@ function enquire_(arg) {
   if (arg.website) return 'ok';               // spam trap: people never see this field
   const enquiry = {
     'Name': tidy_(arg.name, 80), 'Instagram or phone': tidy_(arg.contact, 80), 'Event type': tidy_(arg.type, 40),
-    'Event date': tidy_(arg.date, 60), 'Message': tidy_(arg.message, 600)
+    'Event date': tidy_(arg.date, 60), 'Message': messageLines_(arg.message)
   };
   if (!enquiry['Name'] || !enquiry['Instagram or phone']) throw new Error('Please add your name and a way to reach you.');
 
@@ -672,8 +672,15 @@ function enquire_(arg) {
     sheet.getRange(row, firstCol, 1, width).setNumberFormats([formats]).setValues([values]);
   });
 
-  emailAlert_(enquiry);
+  if (String(arg.copy) !== 'true') emailAlert_(enquiry);     // copy: true = the page's second send, a copy of an enquiry the current back end has already saved and alerted (version 33)
   return 'ok';
+}
+
+/** An enquiry's message as the tracker keeps it (version 33): its lines kept, as Notes keeps them ("Venue: Rooftop Bar" on
+    the first line, the person's note on the next, so the app reads the venue up to the end of its line). Each line tidied,
+    empty lines dropped, joined with a line break, 600 characters at most. */
+function messageLines_(value) {
+  return String(value == null ? '' : value).split(/\r?\n/).map(line => tidy_(line, 600)).filter(Boolean).join('\n').slice(0, 600).trim();
 }
 
 /** Trims what someone typed: no control characters, nothing a sheet could read as a formula. */
