@@ -1463,16 +1463,34 @@ function saveDesignFile_(arg) {
   return { id: file.getId(), added: designDay_(file) };
 }
 
-/** arg = {row, id, parts: ['screen', …]}. The current files of those parts, as {id, added, mime, data}, or null for none. */
+/**
+ * A part's current file: {id: '', file: null} when its column is empty; {id, file: null, gone: true} when the file was
+ * deleted for good, sits in the Drive bin or is no longer shared with the script; otherwise {id, file}. Never throws for
+ * one missing picture, so the other two still come back.
+ */
+function designFileOf_(designs, row, key) {
+  const id = fileId_(links_(designs, DESIGN_PARTS[key].heading, row, 1)[0] || '');
+  if (!id) return { id: '', file: null };
+  try {
+    const file = DriveApp.getFileById(id);
+    return file.isTrashed() ? { id: id, file: null, gone: true } : { id: id, file: file };
+  } catch (err) { return { id: id, file: null, gone: true }; }
+}
+
+/**
+ * arg = {row, id, parts: ['screen', …]}. The current files of those parts, as {id, added, mime, data}; null for a part with
+ * none; {id, gone: true} for a part whose file is no longer in Drive (see designFileOf_).
+ */
 function getDesignFiles_(arg) {
   const row = bookingRow_(arg), designs = sideTab_(TAB.designs), out = {};
   const keys = Array.isArray(arg.parts) && arg.parts.length ? arg.parts.map(String) : Object.keys(DESIGN_PARTS);
   keys.forEach(key => {
     if (!has_(DESIGN_PARTS, key)) throw new Error('"' + key + '" is not a part of the design.');
-    const id = fileId_(links_(designs, DESIGN_PARTS[key].heading, row, 1)[0] || '');
-    if (!id) { out[key] = null; return; }
-    const file = DriveApp.getFileById(id), blob = file.getBlob();
-    out[key] = { id: id, added: designDay_(file), mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()) };
+    const one = designFileOf_(designs, row, key);
+    if (!one.id) { out[key] = null; return; }
+    if (one.gone) { out[key] = { id: one.id, gone: true }; return; }
+    const blob = one.file.getBlob();
+    out[key] = { id: one.id, added: designDay_(one.file), mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()) };
   });
   return { files: out };
 }
@@ -1498,20 +1516,24 @@ function saveDesignBoard_(arg) {
   return { id: file.getId() };
 }
 
-/** arg = {row, id, views: ['front', 'angle']}. The finished board pictures the app saved, as {data, mark}, or null for none. */
+/**
+ * arg = {row, id, views: ['front', 'angle']}. The finished board pictures the app saved, as {data, mark}, or null for none
+ * (an empty list of views gives none: only the check below). gone = the parts whose file is no longer in Drive, so the app
+ * draws the board without them even when a picture's mark still matches.
+ */
 function getDesignBoard_(arg) {
-  const row = bookingRow_(arg), folder = linkedFolder_(row, sideTab_(TAB.designs)), out = {};
-  const keys = Array.isArray(arg.views) && arg.views.length ? arg.views.map(String) : Object.keys(DESIGN_VIEWS);
+  const row = bookingRow_(arg), designs = sideTab_(TAB.designs), folder = linkedFolder_(row, designs), out = {};
+  const keys = Array.isArray(arg.views) ? arg.views.map(String) : Object.keys(DESIGN_VIEWS);
   keys.forEach(key => {
     if (!has_(DESIGN_VIEWS, key)) throw new Error('"' + key + '" is not a view of the board.');
     out[key] = null;
     if (!folder) return;
     let best = null;
     const same = folder.getFilesByName(DESIGN_VIEWS[key] + '.jpg');
-    while (same.hasNext()) { const f = same.next(); if (designFile_(f) && (!best || f.getDateCreated() > best.getDateCreated())) best = f; }
+    while (same.hasNext()) { const f = same.next(); if (designFile_(f) && !f.isTrashed() && (!best || f.getDateCreated() > best.getDateCreated())) best = f; }
     if (best) out[key] = { mark: String(best.getDescription()).replace(DESIGN_NOTE + ' board: ', ''), data: Utilities.base64Encode(best.getBlob().getBytes()) };
   });
-  return { boards: out };
+  return { boards: out, gone: Object.keys(DESIGN_PARTS).filter(key => designFileOf_(designs, row, key).gone) };
 }
 
 /* ---------- dates ---------- */
