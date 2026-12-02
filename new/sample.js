@@ -60,7 +60,7 @@ function demoServer(fn, arg) {
         on(bk(10, 6, "Hannah Reid", at(108), "Wedding", "Waikato", "Forever", 1305, { region: "Hamilton", phone: "021 555 0123", gotInTouch: "Text or call", handle: "021 555 0123",
           notes: "From the enquiry. Venue: Waikato. About 120 guests, a long evening, and asked whether the host can stay for the speeches as well as the first dance." }), { hours: "6" }),
         on(bk(11, 7, "Mele", at(150), "Engagement party", "", "Celebration hire", 990, { noPowerPoint: "Yes", email: "mele@example.com", gotInTouch: "TikTok", handle: "@sample.mele" })),
-        on(bk(12, 8, "Glow Studio (Mia)", at(9), "Brand / corporate", "To confirm, likely their studio", "Corporate hire", 910, { phone: "09 555 0100", gotInTouch: "Messenger", handle: "sample.glowstudio",
+        on(bk(12, 8, "Glow Studio (Mia)", at(9), "Brand / corporate", "To confirm, likely their studio", "Corporate half day", 910, { phone: "09 555 0100", gotInTouch: "Messenger", handle: "sample.glowstudio",
           notes: "Brand colours on the board: black and gold\nInvoice the studio, not Mia" }), { runningIt: "Aadil" }),
         bk(13, 9, "Kiri", at(20), "Birthday", "", "Celebration hire", 450, { cancelled: "Yes", cancelReason: "Changed plans", refund: 0 }),
         bk(14, 10, "Aroha", at(30), "Birthday", "Beach Club", "Celebration hire", 910, { phone: "021 555 0166", gotInTouch: "Instagram", handle: "@sample.aroha" })
@@ -91,12 +91,21 @@ function demoServer(fn, arg) {
         "Got in touch by": ["Instagram", "Messenger", "WhatsApp", "TikTok", "Text or call", "Email", "Website form"]
       },
       /* name, who it is for, price, hours, takes a bond, days before the event the balance is due, deposit */
+      /* the Prices tab in tracker v3's shape (version 34, from the real tab's layout and wording): ten packages in rows 6 to 15,
+         a note straight after them (no empty row), the Extras table in rows 18 to 25, the booking terms from row 28.
+         [name, for, price, hours, bond, balance due (days before), deposit, extra hour price, the extras it includes (H to N)] */
       packs: [["Classic", "Weddings", 550, 3, "Yes", 28, "30% of the total", 100], ["Forever", "Weddings", 795, 6, "Yes", 28, "30% of the total", 100, ["Highlight reel", "Custom board"]],
-        ["Celebration hire", "Birthdays & celebrations", 450, 3, "Yes", 14, "$200", 100], ["Corporate hire", "Corporate (30% deposit)", 900, 4, "Yes", 28, "30% of the total", 150],
-        ["Market hire", "Markets & fairs", 250, 4, "No", 14, "$150", 80], ["Custom", "Anything", "", "", "Yes", 14, ""]],
+        ["Heirloom", "Weddings", 1250, 8, "Yes", 28, "30% of the total", 100, ["Highlight reel", "Custom board", "No power point needed", "Host"]],
+        ["Celebration hire", "Birthdays & celebrations", 450, 3, "Yes", 14, "$200", 100], ["Market hire", "Markets & fairs", 750, 4, "No", 14, "$150", 150, ["Host"]],
+        ["Corporate half day", "Corporate (30% deposit)", 1450, 4, "No", 28, "30% of the total", 180, ["Custom board", "Host"]],
+        ["Corporate full day", "Corporate (30% deposit)", 2200, 8, "No", 28, "30% of the total", 180, ["Highlight reel", "Custom board", "Host"]],
+        ["Corporate full day+", "Corporate (30% deposit)", 2800, 8, "No", 28, "30% of the total", 180, ["Highlight reel", "Custom board", "Host"]],
+        ["Custom", "Anything else: type the price on the booking", "", "", "No", 14, "", "", ["Highlight reel", "Custom board", "No power point needed", "Second event", "Host", "Extra hour", "Extra day"]],
+        ["Keepsake", "Birthdays & celebrations", 650, 3, "Yes", 14, "$200", 100, ["Highlight reel", "Custom board"]]],
       extras: [["Extra", "Price", "Per"], ["Highlight reel", "$150", "each"], ["Custom board design & screen", "$120", "each"], ["No power point needed", "$90", "each"],
-        ["Second event", "$450", "each"], ["Host", "$50", "hour"], ["Extra hour", "$100", "hour"], ["Extra day", "$300", "day"]],
-      terms: [["Booking terms", ""], ["Smallest deposit that marks Booked", "$150"], ["Refundable bond", "$250"], ["Old 7-day terms up to invoice no.", "5"]],
+        ["Second event (weddings)", "$450", "each"], ["Host", "$50", "per hour"], ["Extra hour (default)", "$100", "per hour"], ["Extra day (corporate)", "$1500", "per day"]],
+      terms: [["Booking terms", ""], ["Term", "Amount"], ["Smallest deposit (marks Booked)", "$150"], ["Refundable bond", "$250"], ["Old 7-day terms (up to invoice no.)", "5"],
+        ["The Deposit column is a reminder for invoicing. A booking shows as Booked once the smallest deposit above is in.", ""]],
       photos: {}, photoCount: 0,
       /* the sample designs (version 33): Ruby has both (the screen and a sticker page), Charlotte the screen only, the rest none.
          Pictures are drawn when asked for */
@@ -124,18 +133,20 @@ function demoServer(fn, arg) {
   /* the tracker's Deposit formula (version 20): up to INV-0008 the first $150; otherwise the package's Deposit words, or for
      Custom the deposit of the packages for the same kind of event; a share of the total is rounded to the nearest $50 */
   const price = b => b.priced ? formulaTotal(b) : num(b.customPrice) || num((db.packs.find(p => p[0] === b.pkg) || [])[2]);
-  /* the tracker's Total formula, for a booking made through the "Client is keen" form (version 34): the package's price (or the
-     custom price), each extra ticked on Money that the package doesn't include at its Extras-table price, the host by the hour,
-     extra hours at the package's own Extra hour price, extra days, a second event and the travel fee, less the discount.
-     The sample bookings before it keep their totals as they were written. */
+  /* the tracker's Total formula (Money!O Package price, P Extras, Q Total), for a booking made through the "Client is keen" form
+     (version 34): the custom price or the package's price; each extra ticked on Money whose cell in the package's row is empty, at
+     its Extras price (rows named by how they start); host hours, extra days and extra hours likewise, extra hours at the package's
+     own Extra hour price or the Extras "Extra hour" row; plus the travel fee, less the discount. The sample bookings before it
+     keep their totals as they were written. */
   function formulaTotal(b) {
     const pk = db.packs.find(p => p[0] === b.pkg) || [], inc = re => (pk[8] || []).some(h => re.test(h)), at = re => { const x = db.extras.find((x, i) => i && re.test(x[0])); return x ? num(String(x[1]).replace(/[^\d.]/g, "")) : 0; };
-    const ticked = (v, re) => v === "Yes" && !inc(re) ? at(re) : 0;
-    return (/^custom$/i.test(b.pkg) ? num(b.customPrice) : num(pk[2])) + ticked(b.highlight, /highlight reel/i) + ticked(b.customBoard, /custom board/i) + ticked(b.noPowerPoint, /no power point/i) +
-      ticked(b.secondEvent, /second event/i) + (inc(/^host/i) ? 0 : num(b.hostHours) * at(/^host/i)) + num(b.extraHours) * (pk[7] != null ? num(pk[7]) : at(/^extra hour/i)) + num(b.extraDays) * at(/^extra day/i) + num(b.travelFee) - num(b.discount);
+    const ticked = (v, re) => v === "Yes" && !inc(re) ? at(re) : 0, per = (n, re, price) => inc(re) ? 0 : num(n) * price;
+    return (b.customPrice !== "" && b.customPrice != null && num(b.customPrice) ? num(b.customPrice) : num(pk[2])) + ticked(b.highlight, /^highlight reel/i) + ticked(b.customBoard, /^custom board/i) + ticked(b.noPowerPoint, /^no power point/i) +
+      ticked(b.secondEvent, /^second event/i) + per(b.hostHours, /^host\b/i, at(/^host\b/i)) + per(b.extraDays, /^extra days?\b/i, at(/^extra days?\b/i)) +
+      per(b.extraHours, /^extra hours?\b/i, pk[7] !== "" && pk[7] != null ? num(pk[7]) : at(/^extra hours?\b/i)) + num(b.travelFee) - num(b.discount);
   }
   function formulaDeposit(b) {
-    if (+b.invoice.slice(4) <= 8) return Number(db.terms[1][1].replace(/[^\d.]/g, ""));
+    if (+b.invoice.slice(4) <= 8) return Number(db.terms.find(t => /smallest deposit/i.test(t[0]))[1].replace(/[^\d.]/g, ""));
     let words = (db.packs.find(p => p[0] === b.pkg) || [])[6];
     if (!words) { const kind = kindOfType(b.type), same = db.packs.filter(p => p[6] && kind && kindOfPackage({ for: p[1] }) === kind).map(p => p[6]).filter((w, i, a) => a.indexOf(w) === i); words = same.length === 1 ? same[0] : ""; }
     const share = /(\d+)\s*%/.exec(words || "");
@@ -350,14 +361,16 @@ function demoServer(fn, arg) {
   const income = pays.filter(p => p.what === "Hire").reduce((s, p) => s + p.amount, 0), spent = costs.reduce((s, x) => s + x.amount, 0);
   const held = pays.reduce((s, p) => s + (p.what === "Bond in" ? p.amount : p.what === "Bond back" ? -p.amount : 0), 0);
   /* the Prices tab as it reads in tracker v3: packages with headings in row 5 (columns B to P), booking terms in rows 28 to 31 */
-  const prices = Array.from({ length: 31 }, () => Array(16).fill(""));
+  const prices = Array.from({ length: 32 }, () => Array(16).fill(""));
+  prices[0][0] = "wmhb"; prices[0][1] = "Prices"; prices[1][0] = "Set once. Change only when prices change."; prices[3][1] = "Packages"; prices[3][7] = "Included in the package (✓)";
+  prices[15][1] = "Prices for bookings before 31 March 2027. If you put prices up, type the old price in Custom price on past bookings first, so their totals don't change."; prices[16][1] = "Extras";
   ["Package", "For", "Price", "Hours", "Bond?", "Extra hour price", "Highlight reel", "Custom board", "No power point needed", "Second event", "Host", "Extra hour", "Extra day", "Balance due (days before)", "Deposit"].forEach((h, i) => { prices[4][1 + i] = h; });
   db.packs.forEach((p, i) => { p.slice(0, 5).forEach((v, c) => { prices[5 + i][1 + c] = c === 2 && v !== "" ? "$" + v : String(v); }); prices[5 + i][14] = String(p[5]); prices[5 + i][15] = p[6];
     /* version 34: G Extra hour price, and the extras a package includes as ticks under their headings (H to N) */
     prices[5 + i][6] = p[7] ? "$" + p[7] : ""; (p[8] || []).forEach(h => { prices[5 + i][prices[4].indexOf(h)] = "✓"; }); });
   /* the Extras table (version 34), B18:D25 with its headings in row 18, as tracker v3 holds it. Made-up prices */
   db.extras.forEach((line, i) => { line.forEach((v, c) => { prices[17 + i][1 + c] = v; }); });
-  db.terms.forEach((line, i) => { prices[27 + i][1] = line[0]; prices[27 + i][2] = line[1]; });
+  db.terms.forEach((line, i) => { prices[26 + i][1] = line[0]; prices[26 + i][2] = line[1]; });      /* rows 27 to 32: the smallest deposit in C29, the bond in C30, the old terms in C31 */
 
   const data = {
     readAt: Date.now(), today: t, bookings, enquiries: db.enquiries,

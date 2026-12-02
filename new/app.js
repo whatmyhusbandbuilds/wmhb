@@ -78,7 +78,9 @@ function readTerms(data) {
     /* the included ticks: every heading between Extra hour price and Balance due (H to N in tracker v3) */
     const tickCols = head.map((h, c) => c).filter(c => c > extraHourCol && c < dueCol && head[c]);
     const included = v => !!v && !/^(no|false|0|-|–|—|n\/a|✗|✘)$/i.test(v);        /* a tick, a Yes or a TRUE; not an empty cell, a No or a FALSE */
-    for (let r = hr + 1; r < g.length && cell(r, 1); r++) {
+    /* a package row has Yes or No under Bond?: the list stops at the first row that doesn't (the tracker has a note straight
+       after the last package, then the Extras table, with no empty row between) */
+    for (let r = hr + 1; r < g.length && cell(r, 1) && /^(yes|no)$/i.test(cell(r, bondCol)); r++) {
       const due = firstNumber(cell(r, dueCol));
       T.packages[cell(r, 1)] = { for: cell(r, forCol), bond: /^yes$/i.test(cell(r, bondCol)), dueDays: due == null ? null : due * (weeks ? 7 : 1), deposit: cell(r, depositCol), noPower: noPowerCol >= 0 && included(cell(r, noPowerCol)),
         price: firstNumber(cell(r, priceCol)), hours: firstNumber(cell(r, hoursCol)), extraHour: firstNumber(cell(r, extraHourCol)), includes: tickCols.filter(c => included(cell(r, c))).map(c => head[c]) };

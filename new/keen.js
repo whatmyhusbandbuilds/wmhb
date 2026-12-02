@@ -5,7 +5,9 @@
    Nothing in this file is a price, a percentage or a number of weeks. keenPay is meant for stage 7's invoice and email too. */
 
 /* The extras on the form: the Money tab's column (what is saved), the words on the form, and how the Prices tab names it, in
-   its Extras table (B18:D25) and in a package's included ticks (H to N). hourly = charged by the hour, with its own hours box. */
+   its Extras table (B18:D25) and in a package's included ticks (H to N). A name is matched by how it starts, since the tracker
+   writes "Second event (weddings)", "Extra hour (default)", "Extra day (corporate)". hourly = charged by the hour, with its own
+   hours box. What is charged follows the tracker's own Extras formula (Money!P): see keenPay. */
 const KEEN_EXTRAS = [
   { key: "Custom board and screen", label: "Custom board and screen", name: /custom board/i },
   { key: "Highlight reel", label: "Highlight reel", name: /highlight reel/i },
@@ -14,12 +16,12 @@ const KEEN_EXTRAS = [
 ];
 /* More: closed until tapped, or while one of them holds a value. Second event is a tick, with its price. */
 const KEEN_MORE = [
-  { key: "Extra hours", label: "Extra hours", name: /^extra hours?$/i },
-  { key: "Extra days", label: "Extra days", name: /^extra days?$/i },
+  { key: "Extra hours", label: "Extra hours", name: /^extra hours?\b/i },
+  { key: "Extra days", label: "Extra days", name: /^extra days?\b/i },
   { key: "Travel fee", label: "Travel fee ($)" },
   { key: "Discount", label: "Discount ($)" }
 ];
-const KEEN_SECOND = { key: "Second event", label: "Second event", name: /second event/i };
+const KEEN_SECOND = { key: "Second event", label: "Second event", name: /^second event/i };
 /* What the client gave on the enquiry that has no box here: it goes across unseen, as before (keen() in client.js). */
 const KEEN_CARRIED = ["Phone", "Instagram", "Got in touch by", "Handle or number", "Notes"];
 /* The words that may change once Aadil sets a rule for an event closer than its terms allow (brief v34, section 2) are kept
@@ -55,7 +57,13 @@ const kfDay = iso => { const p = dParts(iso); return p.wd + " " + p.d + " " + p.
 const kfSpan = days => days % 7 === 0 ? kfPlural(days / 7, "week") : kfPlural(days, "day");
 
 /**
- * What a booking pays, from the form's values (the tracker's headings: Package, Custom price, the extras' ticks, Host hours and
+ * What a booking pays, as the tracker works it out (Money!O Package price, P Extras, Q Total):
+ *   Package price = the custom price if there is one, otherwise the package's Price (0 if not found);
+ *   Extras = each of the highlight reel, the custom board, no power point and a second event, ticked and not included in the
+ *     package, at its Extras price; host hours, extra days and extra hours, each only when the package doesn't include it, at
+ *     the Extras price (extra hours: the package's own Extra hour price, or the Extras "Extra hour" row when that is empty);
+ *   Total = Package price + Extras + Travel fee - Discount.
+ * From the form's values (the tracker's headings: Package, Custom price, the extras' ticks, Host hours and
  * so on), the Prices tab and the app's money rules. ready = a package is picked. rows = each thing charged, with its amount.
  * deposit = null when none can be told for the package; due = the balance's due date (null without an event date);
  * dueNow = that day is today or earlier; bond = its amount when the package takes one, else null.
@@ -73,9 +81,9 @@ function keenPay(v) {
     if (x.hourly) { const h = v["Host"] === "Yes" ? kfNum(v[x.key]) : 0; if (h) rows.push({ label: x.label + ", " + kfPlural(h, "hour"), amount: h * each }); }
     else if (v[x.key] === "Yes") rows.push({ label: x.label, amount: each });
   });
-  const hours = kfNum(v["Extra hours"]), hourly = pkg && pkg.extraHour != null ? pkg.extraHour : kfPriceOf(KEEN_MORE[0].name);
+  const hours = kfIncluded(pkg, KEEN_MORE[0].name) ? 0 : kfNum(v["Extra hours"]), hourly = pkg && pkg.extraHour != null ? pkg.extraHour : kfPriceOf(KEEN_MORE[0].name);
   if (hours && hourly != null) rows.push({ label: kfPlural(hours, "extra hour"), amount: hours * hourly });
-  const days = kfNum(v["Extra days"]), daily = kfPriceOf(KEEN_MORE[1].name);
+  const days = kfIncluded(pkg, KEEN_MORE[1].name) ? 0 : kfNum(v["Extra days"]), daily = kfPriceOf(KEEN_MORE[1].name);
   if (days && daily != null) rows.push({ label: kfPlural(days, "extra day"), amount: days * daily });
   const second = kfPriceOf(KEEN_SECOND.name);
   if (v["Second event"] === "Yes" && !kfIncluded(pkg, KEEN_SECOND.name) && second != null) rows.push({ label: "Second event", amount: second });
@@ -154,6 +162,8 @@ function kfTick(x, pkgName) {
   /* ticking A host shows its Host hours box beside it */
   return "<div class=\"kf-host\">" + tick + (on && !inc ? "<div class=\"fld kf-hh\"><label for=\"" + id + "\">Host hours</label><input class=\"inp wm-card\" id=\"" + id + "\" data-key=\"" + esc(x.key) + "\" data-fid=\"" + id + "\" type=\"number\" inputmode=\"decimal\" min=\"0\" step=\"any\" value=\"" + esc(v[x.key] == null ? "" : v[x.key]) + "\"></div>" : "") + "</div>";
 }
+/** A More box's label: an extra hour or day the package includes says so, the way an included extra does. */
+const kfMoreLabel = (m, pkgName) => m.name && kfIncluded(kfTerms().packages[pkgName] || null, m.name) ? m.label + " (in " + pkgName + ")" : m.label;
 function kfTicksHtml() { const name = txt(form.values["Package"]); return KEEN_EXTRAS.map(x => kfTick(x, name)).join(""); }
 function kfSecondHtml() { return kfTick(KEEN_SECOND, txt(form.values["Package"])); }
 /** The note about who is already on that day, as before (newWarn in clients.js). */
@@ -182,7 +192,7 @@ function openNew(values, problem, enquiry) {
         kfBox("Custom price", "Custom price ($)", "num", { hidden: !sameWords(v["Package"], "Custom") }) + "</div>" +
       "<h3 class=\"fh\" id=\"kf-exh\">Extras</h3><div class=\"ticks kf-ticks\" id=\"kf-ticks\" role=\"group\" aria-labelledby=\"kf-exh\">" + kfTicksHtml() + "</div>" +
       "<button class=\"kf-more\" type=\"button\" data-do=\"kf-more\" data-fid=\"kf-more\" aria-expanded=\"" + form.more + "\" aria-controls=\"kf-morebox\"><span>More</span>" + CHEV + "</button>" +
-      "<div class=\"kf-morebox\" id=\"kf-morebox\"" + (form.more ? "" : " hidden") + "><div class=\"fields two kf-f\">" + KEEN_MORE.map(m => kfBox(m.key, m.label, "num")).join("") + "</div>" +
+      "<div class=\"kf-morebox\" id=\"kf-morebox\"" + (form.more ? "" : " hidden") + "><div class=\"fields two kf-f\">" + KEEN_MORE.map(m => kfBox(m.key, kfMoreLabel(m, txt(v["Package"])), "num")).join("") + "</div>" +
         "<div class=\"ticks kf-second\" id=\"kf-second\">" + kfSecondHtml() + "</div></div>" +
     "</div><div class=\"kf-side\">" +
       "<h3 class=\"fh\">What they pay</h3><div id=\"kf-paybox\">" + keenPayHtml(p, v["Event type"]) + "</div>" +
@@ -202,6 +212,7 @@ function kfFollow(key) {
   if (key === "Package" || key === "tick") {
     const custom = $("#kf-custom-price", dlg); if (custom) custom.closest(".fld").hidden = !sameWords(v["Package"], "Custom");
     keepFocus(() => { $("#kf-ticks", dlg).innerHTML = kfTicksHtml(); $("#kf-second", dlg).innerHTML = kfSecondHtml(); });      /* what the package includes */
+    KEEN_MORE.forEach(m => { const label = $("label[for=\"" + kfId(m.key) + "\"]", dlg); if (label) label.textContent = kfMoreLabel(m, txt(v["Package"])); });
   }
   if (key === "Event date") { const w = $("#newwarn", dlg), words = kfWarn(); if (w) { w.innerHTML = words; w.hidden = !words; } }
   if (key === "Email") { const soft = $("#kf-noemail", dlg); if (soft) soft.hidden = !!txt(v["Email"]); }
