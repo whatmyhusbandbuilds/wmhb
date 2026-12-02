@@ -10,7 +10,7 @@ let demoDb = null;
  * screen that isn't 16 by 9. Gives back {mime, data} (data as base64).
  */
 function sampleDesign(kind, dateLine) {
-  const size = { "ruby-screen": [1920, 1080], "ruby-sticker": [700, 1600], "charlotte-screen": [1600, 1200] }[kind];
+  const size = { "ruby-screen": [1920, 1080], "ruby-sticker": [700, 1600], "charlotte-screen": [1600, 1200], "aroha-sticker": [700, 1600] }[kind];
   const c = document.createElement("canvas"); c.width = size[0]; c.height = size[1];
   const x = c.getContext("2d"), W = size[0], H = size[1], sage = "#4F5D44", gold = "#B8975A";
   const say = (words, font, px, y, colour, most) => { let n = px; do { x.font = font.replace("@", n + "px"); n -= 4; } while (x.measureText(words).width > (most || W * 0.9) && n > 10); x.fillStyle = colour; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(words, W / 2, y); };
@@ -23,6 +23,12 @@ function sampleDesign(kind, dateLine) {
     x.fillStyle = "#FFFFFF"; x.fillRect(0, 0, W, H);
     say("Leave us a video message", "italic 600 @ Georgia, serif", 60, 150, sage, 470); x.fillStyle = gold; x.fillRect(W / 2 - 100, 192, 200, 5);
     say("Ruby & James", "italic 600 @ Georgia, serif", 90, 1300, sage, 380); x.fillStyle = gold; x.fillRect(W / 2 - 130, 1352, 260, 4); say(dateLine, "500 @ Georgia, serif", 40, 1395, sage, 240);
+  } else if (kind === "aroha-sticker") {
+    /* version 35: a small made-up brand mark above the wording (the case a narrower sticker width is for), then the bottom sticker */
+    x.fillStyle = "#FFFFFF"; x.fillRect(0, 0, W, H);
+    x.fillStyle = "#1F5F6B"; x.beginPath(); x.arc(W / 2 - 52, 96, 22, 0, 7); x.fill(); x.font = "800 30px Georgia, serif"; x.textAlign = "left"; x.textBaseline = "middle"; x.fillText("SAMPLE CO", W / 2 - 22, 98);
+    say("Leave a message for Aroha", "italic 600 @ Georgia, serif", 60, 205, "#1F5F6B", 520);
+    say("Aroha’s 30th", "italic 600 @ Georgia, serif", 90, 1310, "#1F5F6B", 420); say(dateLine, "500 @ Georgia, serif", 40, 1395, "#1F5F6B", 260);
   } else if (kind === "charlotte-screen") {
     const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, "#1F2A44"); g.addColorStop(1, "#33426B"); x.fillStyle = g; x.fillRect(0, 0, W, H);
     [[220, 260], [1380, 220], [300, 940], [1290, 980], [800, 160], [760, 1060]].forEach(([cx, cy], n) => { x.fillStyle = n % 2 ? gold : "rgba(255,253,248,.7)"; x.beginPath(); x.arc(cx, cy, 22, 0, 7); x.fill(); });
@@ -63,7 +69,8 @@ function demoServer(fn, arg) {
         on(bk(12, 8, "Glow Studio (Mia)", at(9), "Brand / corporate", "To confirm, likely their studio", "Corporate hire", 910, { phone: "09 555 0100", gotInTouch: "Messenger", handle: "sample.glowstudio",
           notes: "Brand colours on the board: black and gold\nInvoice the studio, not Mia" }), { runningIt: "Aadil" }),
         bk(13, 9, "Kiri", at(20), "Birthday", "", "Celebration hire", 450, { cancelled: "Yes", cancelReason: "Changed plans", refund: 0 }),
-        bk(14, 10, "Aroha", at(30), "Birthday", "Beach Club", "Celebration hire", 910, { phone: "021 555 0166", gotInTouch: "Instagram", handle: "@sample.aroha" })
+        on(bk(14, 10, "Aroha", at(30), "Birthday", "Beach Club", "Celebration hire", 910, { phone: "021 555 0166", gotInTouch: "Instagram", handle: "@sample.aroha" }), {},
+          { stickerWidth: 450, files: { screen: "", sticker: "sampledesignfile000201", top: "", bottom: "" } })      /* version 35: a sticker page with a mark above the wording, at 450 mm */
       ],
       enquiries: [
         eq(2, "Rangi", "Instagram @sample.rangi", "Wedding", "", "", "Cancelled", "Cancelled"),
@@ -101,7 +108,7 @@ function demoServer(fn, arg) {
       /* the sample designs (version 33): Ruby has both (the screen and a sticker page), Charlotte the screen only, the rest none.
          Pictures are drawn when asked for */
       designFiles: { sampledesignfile000001: { draw: "ruby-screen", added: at(-3) }, sampledesignfile000004: { draw: "ruby-sticker", added: at(-2) },
-        sampledesignfile000101: { draw: "charlotte-screen", added: at(-1) } },
+        sampledesignfile000101: { draw: "charlotte-screen", added: at(-1) }, sampledesignfile000201: { draw: "aroha-sticker", added: at(-1) } },
       designBoards: {}, designCount: 200
     };
     /* made-up folder addresses for the Videos tab (no real Drive link is kept in the repo). Glow Studio has none of its own yet, so it opens the main folder. */
@@ -284,6 +291,13 @@ function demoServer(fn, arg) {
     const photos = db.photos[b.row] || (db.photos[b.row] = []);
     if (fn === "addBriefPhoto") { photos.unshift({ id: "sample-photo-" + (++db.photoCount), name: arg.name, mime: arg.mime, data: arg.data }); b.designs.photos = "sample"; return later({ photo: { id: photos[0].id, name: photos[0].name }, folder: "sample" }, 600); }
     return later({ photos: photos.slice(0, 12) }, 500);
+  } else if (fn === "setStickerWidth") {
+    /* the client's sticker width (version 35), checked as Code.gs checks it */
+    const b = db.bookings.find(x => x.row === arg.row && x.id === arg.id); if (!b) throw told("The bookings have moved. Press Refresh and try again.");
+    const w = String(arg.width == null ? "" : arg.width).trim();
+    if (!/^\d+$/.test(w) || +w < 50 || +w > 650) throw told("The sticker width needs to be a whole number of millimetres, from 50 to 650.");
+    b.designs.stickerWidth = +w;
+    return new Promise(done => setTimeout(() => done({ saved: true, width: +w }), 300));
   } else if (fn === "saveDesignFile" || fn === "getDesignFiles" || fn === "saveDesignBoard" || fn === "getDesignBoard") {
     /* the design (version 32), checked as Code.gs checks it; the pictures stay in memory */
     const b = db.bookings.find(x => x.row === arg.row && x.id === arg.id); if (!b) throw told("The bookings have moved. Press Refresh and try again.");
