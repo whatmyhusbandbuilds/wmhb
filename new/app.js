@@ -62,21 +62,35 @@ const sum = (list, key) => list.reduce((s, x) => s + num(x[key || "amount"]), 0)
  *    P Deposit (words: "30% of the total", or an amount such as "$200");
  *  - the booking terms under it: C29 the smallest deposit that marks a booking Booked, C30 the bond,
  *    C31 the invoice number the old 7-day terms run up to.
+ *  - for the "Client is keen" form (version 34): each package's D Price, E Hours, G Extra hour price and the extras it includes
+ *    (the ticks in H to N, by their headings), and the Extras table (B18:D25, headings Extra, Price, Per in row 18).
  * Columns are found by their heading and the terms by their label. The letters above are only the fallback.
  */
 function readTerms(data) {
   const g = (data && data.prices) || [], cell = (r, c) => txt(g[r] && g[r][c]);
-  const T = { smallestDeposit: null, bond: null, oldTo: 0, oldDays: null, packages: {} };
+  const T = { smallestDeposit: null, bond: null, oldTo: 0, oldDays: null, packages: {}, extras: [] };
   const hr = g.findIndex(r => r && txt(r[1]) === "Package");
   if (hr >= 0) {
     const head = g[hr].map(txt), find = (re, spare) => { const i = head.findIndex((h, c) => c > 1 && re.test(h)); return i >= 0 ? i : spare; };
     const forCol = find(/^for$/i, 2), bondCol = find(/bond/i, 5), dueCol = find(/due/i, 14), depositCol = find(/deposit/i, 15), weeks = /week/i.test(head[dueCol] || "");
     const noPowerCol = find(/no power point/i, -1);          /* one of the included ticks (H to N): "No power point needed" (version 22) */
+    const priceCol = find(/^price$/i, 3), hoursCol = find(/^hours$/i, 4), extraHourCol = find(/extra hour price/i, 6);
+    /* the included ticks: every heading between Extra hour price and Balance due (H to N in tracker v3) */
+    const tickCols = head.map((h, c) => c).filter(c => c > extraHourCol && c < dueCol && head[c]);
     const included = v => !!v && !/^(no|false|0|-|–|—|n\/a|✗|✘)$/i.test(v);        /* a tick, a Yes or a TRUE; not an empty cell, a No or a FALSE */
-    for (let r = hr + 1; r < g.length && cell(r, 1); r++) {
+    /* a package row has Yes or No under Bond?: the list stops at the first row that doesn't (the tracker has a note straight
+       after the last package, then the Extras table, with no empty row between) */
+    for (let r = hr + 1; r < g.length && cell(r, 1) && /^(yes|no)$/i.test(cell(r, bondCol)); r++) {
       const due = firstNumber(cell(r, dueCol));
-      T.packages[cell(r, 1)] = { for: cell(r, forCol), bond: /^yes$/i.test(cell(r, bondCol)), dueDays: due == null ? null : due * (weeks ? 7 : 1), deposit: cell(r, depositCol), noPower: noPowerCol >= 0 && included(cell(r, noPowerCol)) };
+      T.packages[cell(r, 1)] = { for: cell(r, forCol), bond: /^yes$/i.test(cell(r, bondCol)), dueDays: due == null ? null : due * (weeks ? 7 : 1), deposit: cell(r, depositCol), noPower: noPowerCol >= 0 && included(cell(r, noPowerCol)),
+        price: firstNumber(cell(r, priceCol)), hours: firstNumber(cell(r, hoursCol)), extraHour: firstNumber(cell(r, extraHourCol)), includes: tickCols.filter(c => included(cell(r, c))).map(c => head[c]) };
     }
+  }
+  /* the Extras table (version 34): a heading row "Extra", "Price", "Per", then one row for each extra until an empty one */
+  const xr = g.findIndex((row, r) => r !== hr && /^extras?$/i.test(cell(r, 1)) && cell(r, 2));
+  if (xr >= 0) {
+    const head = g[xr].map(txt), priceAt = Math.max(2, head.findIndex(h => /^price$/i.test(h))), perAt = head.findIndex(h => /^per$/i.test(h));
+    for (let r = xr + 1; r < g.length && cell(r, 1); r++) T.extras.push({ name: cell(r, 1), price: firstNumber(cell(r, priceAt)), per: perAt >= 0 ? cell(r, perAt) : "" });
   }
   /* a term is in its usual row unless that row is labelled as something else; then it is looked for by its label */
   const term = (re, usual) => {

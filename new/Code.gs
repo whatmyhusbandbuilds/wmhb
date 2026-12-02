@@ -336,7 +336,10 @@ function lists_() {
   const top = prices.findIndex(row => String(row[1]).trim() === 'Package');
   if (top >= 0) {
     const priceAt = prices[top].findIndex(heading => String(heading).trim() === 'Price');
-    for (let r = top + 1; r < prices.length && String(prices[r][1]).trim(); r++) {
+    /* a package row has Yes or No under Bond?: the list stops at the first row that doesn't (a note follows the last package,
+       then the Extras table, with no empty row between). Without a Bond? heading, it stops at the first empty row as before. */
+    const bondAt = prices[top].findIndex(heading => /bond/i.test(String(heading)));
+    for (let r = top + 1; r < prices.length && String(prices[r][1]).trim() && (bondAt < 0 || /^(yes|no)$/i.test(String(prices[r][bondAt]).trim())); r++) {
       const price = priceAt < 0 ? '' : prices[r][priceAt];
       lists.packages.push({ name: String(prices[r][1]).trim(), price: price !== '' && isFinite(Number(price)) ? Number(price) : null });
     }
@@ -869,6 +872,8 @@ function bookingFromEnquiry_(cell, askedDate, lists) {
  * From the app's add-a-booking form: arg = {heading: value}, or {fields: {heading: value}, enquiry: {row, name}} for a booking
  * made from an enquiry (Keen). That enquiry is then closed as "Moved to bookings", with the new booking ID, and how they
  * got in touch carries over if the form didn't say. Call with the lock held.
+ * Since version 34 arg may also hold times: {'Start time': '18:00'}, written on the Event day tab as Edit writes it (saveClient);
+ * an empty time is left out. It sits beside fields, not in them, so a script from before version 34 simply ignores it.
  */
 function addBooking_(arg) {
   const lists = lists_(), fields = Object.assign({}, arg && arg.fields ? arg.fields : arg);
@@ -878,7 +883,7 @@ function addBooking_(arg) {
     if (!String(fields['Got in touch by'] || '').trim() && source.source) fields['Got in touch by'] = source.source;
     if (!String(fields['Handle or number'] || '').trim() && source.handle) fields['Handle or number'] = source.handle;
   }
-  const booking = newBooking_(fields, lists);
+  const booking = newBooking_(fields, lists, arg && arg.fields && arg.times);
   if (from) closeEnquiry_(from.tab, from.row, 'Waiting on deposit', booking.id);
   SpreadsheetApp.flush();
   return { id: booking.id, row: booking.row, invoice: booking.invoice, data: read_(lists) };
@@ -893,8 +898,11 @@ function nextNumber_(prefix, used, shown) {
   return onSettings && Number(onSettings[1]) > highest ? String(shown).trim() : prefix + '-' + ('0000' + (highest + 1)).slice(-Math.max(4, String(highest + 1).length));
 }
 
-/** Writes one booking into the first empty row, with the next booking ID and invoice number. Nothing is written until every value has passed. */
-function newBooking_(fields, lists) {
+/**
+ * Writes one booking into the first empty row, with the next booking ID and invoice number. Nothing is written until every value
+ * has passed. times = {'Start time': 'HH:MM'} for the Event day tab (version 34), or nothing.
+ */
+function newBooking_(fields, lists, times) {
   if (!String(fields['Client name'] || '').trim()) throw new Error('A booking needs a client name.');
   if (String(fields['Custom price'] == null ? '' : fields['Custom price']).trim() !== '' && !/^custom$/i.test(String(fields['Package'] || '').trim())) {
     throw new Error('A custom price is only for the Custom package.');
@@ -933,7 +941,12 @@ function newBooking_(fields, lists) {
     .map(heading => ({ heading: heading, type: rules[heading], text: String(fields[heading]).trim() })).concat(more);
   const onClients = checked_(clients, row, typed(CLIENT_FIELDS, [{ heading: 'Booking ID', type: 'text', text: id }]), lists);
   const onMoney = checked_(money, row, typed(MONEY_FIELDS, [{ heading: 'Invoice no.', type: 'text', text: invoice }]), lists);
-  onClients.concat(onMoney).forEach(writeValue_);
+  const timed = times ? Object.keys(times).map(heading => {
+    if (!TIME_FIELDS.includes(heading)) throw new Error('"' + heading + '" is not a time this app may change.');
+    return { heading: heading, type: EVENT_FIELDS[heading], text: String(times[heading] == null ? '' : times[heading]).trim() };
+  }).filter(item => item.text !== '') : [];
+  const onEventDay = timed.length ? checked_(sideTab_(TAB.eventDay), row, timed, lists) : [];
+  onClients.concat(onMoney, onEventDay).forEach(writeValue_);
   return { id: id, row: row, invoice: invoice };
 }
 
