@@ -116,8 +116,10 @@ function demoServer(fn, arg) {
       photos: {}, photoCount: 0,
       /* the sample designs (version 33): Ruby has both (the screen and a sticker page), Charlotte the screen only, the rest none.
          Pictures are drawn when asked for */
-      designFiles: { sampledesignfile000001: { draw: "ruby-screen", added: at(-3) }, sampledesignfile000004: { draw: "ruby-sticker", added: at(-2) },
-        sampledesignfile000101: { draw: "charlotte-screen", added: at(-1) }, sampledesignfile000201: { draw: "aroha-sticker", added: at(-1) } },
+      /* each picture sits in its client's designs folder (row), as Aadil downloads the Canva pages there (version 36) */
+      designFiles: { sampledesignfile000001: { draw: "ruby-screen", added: at(-3), row: 9, name: "Ruby screen.jpg" }, sampledesignfile000004: { draw: "ruby-sticker", added: at(-2), row: 9, name: "Ruby sticker page.png" },
+        sampledesignfile000101: { draw: "charlotte-screen", added: at(-1), row: 7, name: "Charlotte screen.jpg" }, sampledesignfile000201: { draw: "aroha-sticker", added: at(-1), row: 14, name: "Aroha sticker page.png" },
+        sampledesignfile000301: { draw: "ruby-screen", added: at(-4), row: 10, name: "Canva screen.jpg" }, sampledesignfile000302: { draw: "ruby-sticker", added: at(-1), row: 10, name: "Canva sticker page.png" } },
       designBoards: {}, designCount: 200
     };
     /* made-up folder addresses for the Videos tab (no real Drive link is kept in the repo). Glow Studio has none of its own yet, so it opens the main folder. */
@@ -309,6 +311,17 @@ function demoServer(fn, arg) {
     if (!/^\d+$/.test(w) || +w < 50 || +w > 650) throw told("The sticker width needs to be a whole number of millimetres, from 50 to 650.");
     b.designs.stickerWidth = +w;
     return new Promise(done => setTimeout(() => done({ saved: true, width: +w }), 300));
+  } else if (fn === "listDesignPictures" || fn === "linkDesignFile") {
+    /* version 36: the pictures in the client's designs folder, newest first (the board pictures live apart here), and linking one */
+    const b = db.bookings.find(x => x.row === arg.row && x.id === arg.id); if (!b) throw told("The bookings have moved. Press Refresh and try again.");
+    const later = (value, ms) => new Promise(done => setTimeout(() => done(value), ms || 400)), files = db.designFiles;
+    const mine = Object.keys(files).filter(id => files[id].row === b.row && !files[id].gone).sort((x, y) => files[y].added < files[x].added ? -1 : files[y].added > files[x].added ? 1 : 0);
+    if (fn === "listDesignPictures") return later({ folder: "https://example.com/sample-designs/" + b.invoice, name: b.invoice.slice(-3) + ", " + b.client,
+      pictures: mine.map(id => ({ id, name: files[id].name, added: files[id].added, thumb: sampleDesign(files[id].draw, long(b.date)).data })) }, 500);
+    if (!["screen", "sticker"].includes(arg.part)) throw told("\"" + arg.part + "\" is not a part of the design.");
+    if (!mine.includes(arg.file)) throw told("That picture is no longer in the client’s folder. Press Refresh and try again.");
+    b.designs.files = Object.assign({ screen: "", sticker: "", top: "", bottom: "" }, b.designs.files, { [arg.part]: arg.file });
+    return later({ id: arg.file, added: files[arg.file].added }, 400);
   } else if (fn === "saveDesignFile" || fn === "getDesignFiles" || fn === "saveDesignBoard" || fn === "getDesignBoard") {
     /* the design (version 32), checked as Code.gs checks it; the pictures stay in memory */
     const b = db.bookings.find(x => x.row === arg.row && x.id === arg.id); if (!b) throw told("The bookings have moved. Press Refresh and try again.");
@@ -341,7 +354,7 @@ function demoServer(fn, arg) {
       if (!VIEWS.includes(arg.view)) throw told("\"" + arg.view + "\" is not a view of the board.");
       if (!/^[-\w,]{0,200}$/.test(arg.mark || "")) throw told("The board’s mark can only hold file ids.");
       boards[arg.view] = { mark: arg.mark, data: arg.data };
-      return later({ id: "sampleboard" + b.row + arg.view }, 500);
+      return later({ id: "sampleboard" + b.row + arg.view, folder: b.invoice.slice(-3) + ", " + b.client }, 500);
     }
     const out = {}; (Array.isArray(arg.views) ? arg.views : VIEWS).forEach(v => { out[v] = boards[v] || null; });
     return later({ boards: out, gone: PARTS.filter(k => mine[k] && gone(mine[k])) }, 500);
