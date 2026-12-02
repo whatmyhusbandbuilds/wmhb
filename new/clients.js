@@ -564,31 +564,8 @@ function askDate(q) {
 }
 SHEETS.date = { dirty: () => !!held && held.id === picked && changesOf(whoOf(picked)).any, reopen() { const q = whoOf(picked); if (q) askDate(q); } };
 
-/* ---------- add a booking (not designed yet: a plain sheet, in the style of the Money sheets) ---------- */
-function newFields() {
-  const L = S.data.lists || {}, f = (key, kind, label, o) => Object.assign({ key, kind, label }, o || {});
-  return {
-    main: [
-      f("Client name", "text", "Client name", { wide: true }),
-      f("Event date", "date", "Event date"), f("Event type", "pick", "Event type", { options: L["Event type"] || [], blank: "Choose" }),
-      f("Venue", "text", "Venue"), f("Suburb", "text", "Suburb"),
-      f("Region", "pick", "Region", { options: L["Region"] || [], blank: "Choose" }),
-      f("Package", "pick", "Package", { options: (S.data.packages || []).map(p => p.name), blank: "Choose" }),
-      f("Custom price", "num", "Custom price ($)", { only: "Custom" }),
-      f("Phone", "text", "Phone", { type: "tel" }), f("Email", "text", "Email", { type: "email" }), f("Instagram", "text", "Instagram"),
-      f("How they found us", "pick", "How they found us", { options: L["How they found us"] || [], blank: "Not sure" })
-    ],
-    ticks: [
-      f("Highlight reel", "yes", "Highlight reel"), f("Custom board and screen", "yes", "Custom board and screen"),
-      f("No power point", "yes", "No power point"), f("Second event", "yes", "Second event")
-    ],
-    extras: [
-      f("Host hours", "num", "Host hours"), f("Extra hours", "num", "Extra hours"), f("Extra days", "num", "Extra days"),
-      f("Travel fee", "num", "Travel fee ($)"), f("Discount", "num", "Discount ($)")
-    ],
-    notes: [f("Notes", "long", "Notes", { wide: true })]
-  };
-}
+/* ---------- forms: the add-a-booking form is the "Client is keen" form since version 34 (keen.js); control() and form serve
+   add an enquiry, and newWarn the keen form ---------- */
 let form = null;
 function control(f) {
   const id = "f-" + f.key.replace(/\W+/g, "-"), v = form.values[f.key] || "";
@@ -607,41 +584,6 @@ function newWarn(iso, except) {
   const on = /^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? S.items.filter(i => i.live && i.date === iso && i.id !== except) : [];
   return on.length ? "Already on " + esc(fmt(iso)) + ": " + esc(listAnd(on.map(plain))) + ". Check the times." : "";
 }
-/** values: filled in (from an enquiry, or after a save failed, so nothing typed is lost). enquiry = {row, name} when Keen made it. */
-function openNew(values, problem, enquiry) {
-  if (!S.data) return;
-  const fields = newFields(); form = { fields, values: values || {}, enquiry: enquiry || null };
-  show("new", "<h2 id=\"dlg-title\" tabindex=\"-1\">add a booking</h2><p class=\"sub\">" + (enquiry ? "Filled in from " + esc(enquiry.name) + "’s enquiry, which closes once this saves. " : "") + "Goes into the next empty row of the tracker, with the next invoice number.</p>" +
-    "<form id=\"frm\" novalidate><div class=\"fields lp2\" style=\"margin-top:16px\">" + fields.main.map(control).join("") + "</div>" +
-    "<h3 class=\"fh\">Extras</h3><div class=\"ticks\">" + fields.ticks.map(control).join("") + "</div>" +
-    "<div class=\"fields two\" style=\"margin-top:12px\">" + fields.extras.map(control).join("") + "</div>" +
-    "<div class=\"fields\" style=\"margin-top:12px\">" + fields.notes.map(control).join("") + "</div>" +
-    "<div class=\"warn soft\" id=\"newwarn\" role=\"status\"" + (newWarn(form.values["Event date"], enquiry ? "q" + enquiry.row : "") ? "" : " hidden") + ">" + newWarn(form.values["Event date"], enquiry ? "q" + enquiry.row : "") + "</div>" +
-    "<p class=\"err\" id=\"err\" role=\"alert\">" + esc(problem || "") + "</p><button class=\"btn big save\" type=\"submit\">Save booking</button></form><button class=\"btn line cancel\" type=\"button\" data-do=\"close\">Cancel</button>", "wide");
-  dlg.setAttribute("aria-label", "Add a booking");
-}
-dlg.addEventListener("submit", async e => {
-  e.preventDefault(); if (!form || sheetKind !== "new") return;
-  const out = Object.assign({}, form.values);
-  $$("[data-key]", dlg).forEach(el => { if (el.tagName !== "BUTTON") { const v = el.value.trim(); if (v !== "") out[el.dataset.key] = v; else delete out[el.dataset.key]; } });
-  if (!out["Client name"] || !out["Event date"] || !out["Package"]) { $("#err").textContent = "A new booking needs a client name, an event date and a package."; return; }
-  if (!sameWords(out["Package"], "Custom")) delete out["Custom price"];          /* a custom price is only for the Custom package */
-  hide();
-  const pkg = (S.data.packages || []).find(p => p.name === out["Package"]), total = num(out["Custom price"]) || (pkg && pkg.price) || 0, from = form.enquiry;
-  const res = await save("addBooking", from ? { fields: out, enquiry: from } : out, data => {
-    data.bookings.push({ row: -Date.now(), client: out["Client name"], date: out["Event date"], status: "Waiting on deposit", type: out["Event type"] || "", venue: out["Venue"] || "", suburb: out["Suburb"] || "", cancelled: "", total, received: 0, owing: total, invoice: "", gotInTouch: out["Got in touch by"] || "", handle: out["Handle or number"] || "" });
-    const q = from && data.enquiries.find(x => x.row === from.row); if (q) { q.status = "Waiting on deposit"; q.what = "Moved to bookings"; }
-  });
-  if (res) toast("Added " + out["Client name"] + (res.invoice ? " as " + res.invoice : "") + (from ? ". The enquiry is closed." : "."));
-  else if (!dlg.open) { const said_ = $("#toast").textContent; openNew(out, said_, from); }
-});
-
-/* the add form's note follows its date (version 28) */
-dlg.addEventListener("input", e => {
-  if (sheetKind !== "new" || !e.target.matches || !e.target.matches("[data-key=\"Event date\"]")) return;
-  const w = $("#newwarn", dlg); if (!w) return;
-  const words = newWarn(e.target.value, form && form.enquiry ? "q" + form.enquiry.row : ""); w.innerHTML = words; w.hidden = !words;
-});
 /* ---------- add an enquiry (version 28): a new row on the tracker's Enquiries tab, from a day's add card ----------
    The fields are the Enquiries tab's, as the enquiry sheet shows them. Only the name is needed. It saves as New, received today. */
 function enquiryFields() {
@@ -679,12 +621,6 @@ dlg.addEventListener("submit", async e => {
   else if (!dlg.open) { const said_ = $("#toast").textContent; openAddEnquiry(out, said_); }
 });
 
-/* the Custom price box shows only while the Custom package is picked */
-dlg.addEventListener("change", e => {
-  if (sheetKind !== "new" || !e.target.matches("[data-key=Package]")) return;
-  $$("[data-only]", dlg).forEach(box => { box.hidden = !sameWords(e.target.value, box.dataset.only); });
-});
-
 /* ---------- taps ---------- */
 Object.assign(TAPS, {
   "filter-open": () => openFilter(),
@@ -707,8 +643,7 @@ Object.assign(TAPS, {
   "empty": el => { const cell = el.closest("[data-iso]"); if (cell) openDayCard(cell, { empty: true, iso: cell.dataset.iso }, keyed); },
   "make": el => { if (!held || held.id !== picked) return; held.eventDate = el.dataset.skip != null ? "" : $("#edate").value; sheetFor = picked; confirmClient(); },
   "date-back": () => openSheet(picked, true),
-  "new": () => openNew(),
-  "yes": el => { const on = el.getAttribute("aria-pressed") !== "true"; el.setAttribute("aria-pressed", on); if (on) form.values[el.dataset.key] = "Yes"; else delete form.values[el.dataset.key]; }
+  "new": () => openNew()                       /* the "Client is keen" form, as New booking (keen.js, version 34) */
 });
 
 /* ---------- a row swiped left: quick buttons (phone) ----------

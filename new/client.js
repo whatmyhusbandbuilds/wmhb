@@ -212,7 +212,7 @@ function linksPart(b) {
     "<button class=\"cardbtn wm-card\" type=\"button\" data-do=\"cs-designs\" data-row=\"" + b.row + "\" data-fid=\"cs-designs\">Designs</button></div>";
 }
 function keenPart(q) {
-  return "<button class=\"k k-gold wide mt16\" type=\"button\" data-do=\"cs-keen\" data-who=\"q" + q.row + "\" data-fid=\"cs-keen\">Keen</button><p class=\"dnote center\">Opens Add a booking, filled in from the enquiry.</p>";
+  return "<button class=\"k k-gold wide mt16\" type=\"button\" data-do=\"cs-keen\" data-who=\"q" + q.row + "\" data-fid=\"cs-keen\">Keen</button><p class=\"dnote center\">Opens Client is keen, filled in from the enquiry.</p>";
 }
 
 /* ---------- Confirm: everything held, saved in one call ---------- */
@@ -324,7 +324,7 @@ async function saveSource() {
   else if (btn) { btn.disabled = false; btn.textContent = "Save"; }
 }
 
-/* ---------- Keen: the Add a booking form, filled in from the enquiry (stage 7 adds the booking email to it later) ---------- */
+/* ---------- Keen: the "Client is keen" form (keen.js, version 34), filled in from the enquiry (stage 7 adds the booking email later) ---------- */
 const FORM_KINDS = { "Engagement": "Engagement party", "Corporate": "Brand / corporate", "Market": "Market / fair", "Something else": "Other celebration" };
 function keen(q) {
   const L = S.data.lists || {}, src = sourceOf(q, true), date = parseLoose(q.date), type = FORM_KINDS[txt(q.type)] || txt(q.type);
