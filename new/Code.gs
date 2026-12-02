@@ -190,7 +190,8 @@ function doGet() {
 
 /** Reads need the key. Changes need the key and are done one at a time. */
 const READS = {
-  getData: () => ({ data: read_() }),
+  getData: () => { makeMissingFolders_(); return { data: read_() }; },      // version 36: a booked client with no designs folder gets one
+  listDesignPictures: arg => listDesignPictures_(arg),
   getBriefPhotos: arg => getBriefPhotos_(arg),
   getDesignFiles: arg => getDesignFiles_(arg),
   getDesignBoard: arg => getDesignBoard_(arg)
@@ -211,7 +212,8 @@ const CHANGES = {
   setDesignPick: arg => setDesignPick_(arg),
   saveDesignFile: arg => saveDesignFile_(arg),
   saveDesignBoard: arg => saveDesignBoard_(arg),
-  setStickerWidth: arg => setStickerWidth_(arg)
+  setStickerWidth: arg => setStickerWidth_(arg),
+  linkDesignFile: arg => linkDesignFile_(arg)
 };
 const has_ = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
@@ -952,6 +954,7 @@ function newBooking_(fields, lists, times) {
   }).filter(item => item.text !== '') : [];
   const onEventDay = timed.length ? checked_(sideTab_(TAB.eventDay), row, timed, lists) : [];
   onClients.concat(onMoney, onEventDay).forEach(writeValue_);
+  folderAtBooking_(row);
   return { id: id, row: row, invoice: invoice };
 }
 
@@ -1429,6 +1432,32 @@ function clientFolder_(row, designs) {
   };
 }
 
+/**
+ * Version 36: the client's designs folder is made as soon as the booking is (Aadil: it should already be there when the client
+ * goes from enquiry to Waiting on deposit). It never stops the booking: if it fails, the next read tries again.
+ */
+function folderAtBooking_(row) {
+  try { SpreadsheetApp.flush(); const place = clientFolder_(row, sideTab_(TAB.designs)); place.keepLink(); } catch (err) { /* the next read makes it */ }
+}
+/** On a read (getData): each live booking whose Photos link is empty gets its folder, a few at a time. Quiet when it can't. */
+function makeMissingFolders_() {
+  try {
+    if (!PropertiesService.getScriptProperties().getProperty('DESIGNS_FOLDER')) return;
+    const clients = bookingTab_(TAB.clients), designs = sideTab_(TAB.designs);
+    if (!designs.col['Photos link']) return;
+    const first = clients.headRow + 1, count = LAST_BOOKING_ROW - clients.headRow;
+    const names = clients.sheet.getRange(first, need_(clients, 'Client name'), count, 1).getDisplayValues();
+    const cancelled = clients.col['Cancelled'] ? clients.sheet.getRange(first, clients.col['Cancelled'], count, 1).getDisplayValues() : [];
+    const links = designs.sheet.getRange(first, designs.col['Photos link'], count, 1).getDisplayValues();
+    let made = 0;
+    for (let i = 0; i < count && made < 8; i++) {
+      if (!String(names[i][0]).trim() || String(links[i][0]).trim() || /^yes$/i.test(String((cancelled[i] || [''])[0]).trim())) continue;
+      try { const place = clientFolder_(first + i, designs); place.keepLink(); made++; } catch (err) { /* no invoice number yet, and so on */ }
+    }
+    if (made) SpreadsheetApp.flush();
+  } catch (err) { /* reading never fails for a folder */ }
+}
+
 /** The folder Designs > Photos link points to, if it sits directly inside the designs folder; null otherwise. Makes nothing. */
 function linkedFolder_(row, designs, top) {
   const linked = folderId_(links_(designs, 'Photos link', row, 1)[0] || '');
@@ -1554,7 +1583,52 @@ function saveDesignBoard_(arg) {
   place.keepLink();
   const same = place.folder.getFilesByName(view + '.jpg');
   while (same.hasNext()) { const f = same.next(); if (f.getId() !== file.getId() && designFile_(f)) f.setTrashed(true); }
-  return { id: file.getId() };
+  return { id: file.getId(), folder: place.folder.getName() };          // version 36: Upload to Drive says where it went
+}
+const boardFile_ = file => String(file.getDescription() || '').indexOf(DESIGN_NOTE + ' board') === 0;
+
+/**
+ * Version 36: arg = {row, id}. The pictures in the client's designs folder (PNG, JPG), newest first, for the Design sheet to
+ * pick the screen and sticker from: {folder, name, pictures: [{id, name, added, thumb}]}. The board pictures the app saves there
+ * are left out. thumb is a small preview (PNG, base64) or ''. Makes the folder if the booking has none yet.
+ */
+function listDesignPictures_(arg) {
+  const row = bookingRow_(arg), designs = sideTab_(TAB.designs);
+  let folder = linkedFolder_(row, designs);
+  if (!folder) { const place = clientFolder_(row, designs); place.keepLink(); folder = place.folder; }
+  const files = folder.getFiles(), found = [];
+  while (files.hasNext()) {
+    const file = files.next();
+    if (file.isTrashed() || boardFile_(file) || !/^image\/(jpeg|png)$/.test(String(file.getMimeType()))) continue;
+    found.push({ file: file, made: file.getDateCreated().getTime() });
+  }
+  found.sort((a, b) => b.made - a.made);
+  return {
+    folder: folder.getUrl(), name: folder.getName(),
+    pictures: found.slice(0, 40).map(one => {
+      let thumb = ''; try { const t = one.file.getThumbnail(); if (t) thumb = Utilities.base64Encode(t.getBytes()); } catch (err) { /* no preview */ }
+      return { id: one.file.getId(), name: one.file.getName(), added: designDay_(one.file), thumb: thumb };
+    })
+  };
+}
+
+/**
+ * Version 36: arg = {row, id, part: 'screen' | 'sticker', file}. Links a picture already in the client's designs folder to
+ * that part (its link under "Screen file" or "Sticker file"). Nothing is uploaded, copied or renamed. A file outside the
+ * folder, a board picture, or one that isn't a PNG or JPG is refused.
+ */
+function linkDesignFile_(arg) {
+  const row = bookingRow_(arg), key = String(arg.part || ''), part = has_(DESIGN_PARTS, key) && !DESIGN_PARTS[key].old ? DESIGN_PARTS[key] : null;
+  if (!part) throw new Error('"' + key + '" is not a part of the design.');
+  const designs = sideTab_(TAB.designs), folder = linkedFolder_(row, designs);
+  if (!folder) throw new Error('This client has no designs folder yet. Press Refresh and try again.');
+  let file = null;
+  try { file = DriveApp.getFileById(String(arg.file || '')); } catch (err) { file = null; }
+  if (!file || file.isTrashed() || !inFolder_(file, folder)) throw new Error('That picture is no longer in the client’s folder. Press Refresh and try again.');
+  if (boardFile_(file) || !/^image\/(jpeg|png)$/.test(String(file.getMimeType()))) throw new Error('That file is not a picture the app can use. Pick a PNG or a JPG.');
+  const cell = checked_(designs, row, [{ heading: part.heading, type: 'text', text: file.getUrl() }], lists_())[0];
+  writeValue_(cell); SpreadsheetApp.flush();
+  return { id: file.getId(), added: designDay_(file) };
 }
 
 /**

@@ -336,12 +336,6 @@ async function dsDrawHere(row) {
   return { bid, mark };
 }
 /** Saves the two board pictures this device drew to the client's folder, for other phones. Quiet if it can't. */
-async function dsSaveBoards(row, bid, mark) {
-  for (const v of DS_VIEWS) {
-    const kept = dsBoards.get(bid + ":" + v); if (!kept || kept.mark !== mark) return;
-    try { await server("saveDesignBoard", { row, id: bid, view: v, mark, data: (await asDataUrl(kept.blob)).split(",")[1] }); } catch (x) { return; }
-  }
-}
 const dsJobs = new Map();
 /**
  * Makes sure this device has both board pictures of the booking's design (Aadil's 4.3): from this session, the device store,
@@ -360,14 +354,11 @@ function dsLoad(row) {
     if (kept.every(x => x && x.mark === mark && x.blob)) { for (let i = 0; i < DS_VIEWS.length; i++) await dsKeepBoard(bid, DS_VIEWS[i], mark, kept[i].blob); return true; }
     const here = await dsPartsHere(now);
     if (!here.missing.length) { await dsDrawHere(row); return true; }       /* every picture is on this device: drawn here, at once */
-    const res = await server("getDesignBoard", { row, id: bid, views: DS_VIEWS });
+    const res = await server("getDesignBoard", { row, id: bid, views: [] });      /* version 36: only which pictures are gone; the board is drawn here */
     const f = dsFilesOf(now), gone = (res.gone || []).map(k => txt(f[k])).filter(Boolean), back = DS_KEYS.filter(k => txt(f[k]) && !(res.gone || []).includes(k)).map(k => txt(f[k]));
     await dsKeepGone(gone, back);
     now = dsAt(row); if (!now || !dsCount(now)) return false;
-    const want = dsMark(now), got = DS_VIEWS.map(v => res.boards && res.boards[v]);
-    if (got.every(x => x && x.mark === want)) { for (let i = 0; i < DS_VIEWS.length; i++) await dsKeepBoard(bid, DS_VIEWS[i], want, photoOf(got[i].data, "image/jpeg")); return true; }
-    const drawn = await dsDrawHere(row);
-    dsSaveBoards(row, drawn.bid, drawn.mark);                               /* fresh ones for the other phones, quietly */
+    await dsDrawHere(row);                                                  /* version 36: nothing is saved to Drive unless he taps Upload to Drive */
     return true;
   })();
   dsJobs.set(key, job);
@@ -491,11 +482,11 @@ function dsDraw() {
   const b = ds && dsAt(ds.row); if (!b) { hide(); return; }
   const board = ds.page === "board";
   const said = sheetKind === "design" && $("#said", dlg) ? $("#said", dlg).textContent : "";
-  show("design", board ? dsBoardHtml(b) : dsAddHtml(b, ds.page === "edit"), "dssheet" + (board && !phone() ? " wide" : ""));
-  dlg.setAttribute("aria-label", board ? "Design, " + b.client : ds.page === "edit" ? "Edit uploads" : "Design");
+  show("design", ds.page === "pick" ? dsPickHtml(b) : board ? dsBoardHtml(b) : dsAddHtml(b, ds.page === "edit"), "dssheet" + (board && !phone() ? " wide" : ""));
+  dlg.setAttribute("aria-label", ds.page === "pick" ? dsPickTitle() : board ? "Design, " + b.client : ds.page === "edit" ? "Edit uploads" : "Design");
   const slot = $("#said", dlg); if (slot && said) slot.textContent = said;
-  dlg.appendChild(dsChooser());
-  if (board) dsBoardFill(b); else dsThumbsFill(b);
+  if (ds.page === "pick") { if (!ds.pics && !ds.loading) dsPickLoad(ds.row); }
+  else if (board) dsBoardFill(b); else dsThumbsFill(b);
 }
 const dsHead = (title, sub, pill) => "<div class=\"ci-h ds-h\"><div class=\"t\"><h2 id=\"dlg-title\" tabindex=\"-1\" data-fid=\"ds-title\">" + title + "</h2><p class=\"ci-s\"><span>" + sub + "</span></p></div>" + (pill || "") + "</div>";
 const dsWho = b => esc(b.client) + (txt(b.invoice) ? ", <b>" + esc(b.invoice) + "</b>" : "");
@@ -503,11 +494,10 @@ const dsWho = b => esc(b.client) + (txt(b.invoice) ? ", <b>" + esc(b.invoice) + 
 function dsAddHtml(b, edit) {
   const n = dsCount(b);
   return dsHead(edit ? "Edit uploads" : "Design", dsWho(b), edit ? "<button class=\"ci-pill\" type=\"button\" data-do=\"ds-board\" data-fid=\"ds-done\">Done</button>" : "") +
-    "<p class=\"ds-lede\">" + (edit ? "Choose a new picture to swap one out." : "Add the two pictures. The board then shows them in 3D.") + "</p>" +
+    "<p class=\"ds-lede\">" + (edit ? "Pick a different picture to swap one out." : "Pick the two pictures from the client’s folder in Drive. The board then shows them in 3D.") + "</p>" +
     "<div class=\"ds-slots\">" + DS_PARTS.map(p => dsSlot(b, p)).join("") + "</div>" + dsWidthHtml(b) +
     "<p class=\"err\" id=\"err\" role=\"alert\">" + esc(ds.err) + "</p>" +
-    "<p class=\"ds-note ds-tip\">Sticker: download the Canva page as a PNG.</p>" +
-    "<p class=\"ds-note\">" + (edit ? "The old picture goes to the Drive bin, where it stays for 30 days." : "Saved to Drive, in this client’s folder in 07 Client Designs.") + "</p>" +
+    "<p class=\"ds-note ds-tip\">Download the Canva pages into this client’s folder in 07 Client Designs, then pick them here.</p>" +
     "<p class=\"said\" id=\"said\" role=\"status\"></p>" +
     "<button class=\"btn big ds-go\" type=\"button\" data-do=\"ds-board\" data-fid=\"ds-show\"" + (n ? "" : " disabled") + ">Show on the board</button>";
 }
@@ -554,7 +544,8 @@ function dsBoardHtml(b) {
     dsStickerLines(dsStickerKnown(b)).map(l => "<p class=\"ds-warn\">" + esc(l) + "</p>").join("") +
     (missing ? "<button type=\"button\" class=\"ds-miss\" data-do=\"ds-edit\" data-fid=\"ds-miss\">" + esc(missing) + "</button>" : "") +
     "<p class=\"err\" id=\"err\" role=\"alert\"></p><p class=\"said\" id=\"said\" role=\"status\"></p>" +
-    "<button class=\"btn big ds-dl\" type=\"button\" data-do=\"ds-download\" data-fid=\"ds-download\"" + (ready ? "" : " disabled") + ">" + (views.length > 1 ? "Download pictures" : "Download picture") + "</button>";
+    "<div class=\"ds-two\"><button class=\"btn big ds-up\" type=\"button\" data-do=\"ds-upload\" data-fid=\"ds-upload\"" + (ready && !dsUploading ? "" : " disabled") + ">Upload to Drive</button>" +
+    "<button class=\"btn big ds-dl\" type=\"button\" data-do=\"ds-download\" data-fid=\"ds-download\"" + (ready ? "" : " disabled") + ">" + (views.length > 1 ? "Download pictures" : "Download picture") + "</button></div>";
 }
 /** The board page wants a picture this device hasn't got yet: it is made or fetched, then the page is drawn again. */
 function dsBoardFill(b) {
@@ -651,7 +642,7 @@ function dsBoardsAgain(row) {
       job.again = false;
       if (DS_KEYS.some(k => dsPend.has(row + ":" + k))) continue;            /* another of its pictures is still saving: that one draws */
       const b = dsAt(row); if (!b || !dsCount(b)) break;
-      try { const drawn = await dsDrawHere(row); dsArrived(row); await dsSaveBoards(row, drawn.bid, drawn.mark); }
+      try { await dsDrawHere(row); dsArrived(row); }
       catch (x) { if (sheetKind === "design" && ds && ds.row === row && ds.page === "board") { ds.fail = dsMark(dsAt(row) || b); keepFocus(dsDraw); } }
     } while (job.again);
     job.on = false;
@@ -675,12 +666,14 @@ Object.assign(TAPS, {
     const row = +el.dataset.row, whyBack = sheetReturn; openDesign(row);
     sheetReturn = () => { openWhy(row, "design", true); sheetReturn = whyBack; };
   },
-  "ds-pick": el => {
+  "ds-pick": el => {                         /* version 36: the pictures in the client's folder, not the phone's own */
     if (!ds || el.getAttribute("aria-disabled") === "true") return;
-    const input = dsChooser(); input.dataset.part = el.dataset.part; input.dataset.row = String(ds.row);
-    if (!input.isConnected) dlg.appendChild(input);
-    input.click();                           /* in the tap itself, or a phone won't open its chooser */
+    ds.back = ds.page; ds.part = el.dataset.part; ds.pics = null; ds.loading = false; dsGo("pick");
   },
+  "ds-pick-back": () => { if (ds) { ds.pics = null; dsGo(ds.back || "add"); } },
+  "ds-pick-again": () => { if (ds) { ds.pics = null; ds.err = ""; ds.loading = false; dsDraw(); } },
+  "ds-use": el => dsUse(el.dataset.file),
+  "ds-upload": el => dsUpload(el),
   "ds-board": el => { if (!el.disabled) dsGo("board"); },
   "ds-edit": () => dsGo("edit"),
   "ds-view": el => {
@@ -751,4 +744,66 @@ async function dsSaveWidth(row, width) {
     if (said) said.textContent = "";
   }
   dsRedraw(row);
+}
+
+/* ---------- version 36: picking the screen and sticker from the client's Drive folder, and Upload to Drive ----------
+   Aadil downloads the Canva pages into the client's folder in 07 Client Designs; the app lists the pictures there and links the
+   one he taps (no upload, copy or rename). The board is saved to that folder only when he taps Upload to Drive. */
+const dsPickTitle = () => ds && ds.part === "sticker" ? "Choose the sticker" : "Choose the screen";
+function dsPickHtml(b) {
+  const sub = dsWho(b), back = "<button class=\"ci-pill\" type=\"button\" data-do=\"ds-pick-back\" data-fid=\"ds-pick-back\">Back</button>", r = ds.pics, used = txt(dsLive(b)[ds.part]);
+  let body;
+  if (ds.loadErr) body = "<p class=\"ds-wait ds-fail\" role=\"status\">" + esc(ds.loadErr) + "</p><button class=\"btn line\" type=\"button\" data-do=\"ds-pick-again\" data-fid=\"ds-pick-again\">Try again</button>";
+  else if (!r) body = "<p class=\"ds-wait\" role=\"status\">Looking in Drive…</p>";
+  else if (!r.pictures.length) body = "<p class=\"ds-empty\">No pictures in " + esc(withoutBrackets(b.client)) + "’s folder yet. Download the Canva pages into it, then come back.</p>" +
+      (r.folder ? "<a class=\"ds-open\" href=\"" + esc(r.folder) + "\" target=\"_blank\" rel=\"noopener\" data-fid=\"ds-open-folder\">Open " + esc(r.name || "the folder") + " in Drive</a>" : "") +
+      "<button class=\"btn line ds-again\" type=\"button\" data-do=\"ds-pick-again\" data-fid=\"ds-pick-refresh\">Refresh</button>";
+  else body = "<p class=\"ds-lede\">In " + esc(r.name) + ", newest first. Tap one to use it.</p><div class=\"ds-pics\">" + r.pictures.map(pc =>
+      "<button type=\"button\" class=\"ds-pic wm-card\" data-do=\"ds-use\" data-file=\"" + esc(pc.id) + "\" data-fid=\"ds-use-" + esc(pc.id) + "\"" + (ds.using ? " aria-disabled=\"true\"" : "") + ">" +
+      "<span class=\"ds-pth\" aria-hidden=\"true\">" + (pc.thumb ? "<img alt=\"\" src=\"data:image/png;base64," + pc.thumb + "\">" : "") + "</span>" +
+      "<span class=\"ds-ptx\"><b>" + esc(pc.name) + "</b><span>" + (ds.using === pc.id ? "Saving…" : "Added " + esc(day_(pc.added)) + (pc.id === used ? ", in use" : "")) + "</span></span></button>").join("") + "</div>" +
+      "<button class=\"btn line ds-again\" type=\"button\" data-do=\"ds-pick-again\" data-fid=\"ds-pick-refresh\">Refresh</button>";
+  return dsHead(dsPickTitle(), sub, back) + body + "<p class=\"err\" id=\"err\" role=\"alert\">" + esc(ds.err || "") + "</p>";
+}
+async function dsPickLoad(row) {
+  const b = dsAt(row); if (!b || !ds) return;
+  ds.loading = true; ds.loadErr = "";
+  try { const res = await server("listDesignPictures", { row, id: b.id }); if (ds && ds.row === row && ds.page === "pick") { ds.pics = res; ds.loading = false; keepFocus(dsDraw); } }
+  catch (x) { if (ds && ds.row === row && ds.page === "pick") { ds.loading = false; ds.loadErr = "Couldn’t look in Drive. " + why(x); keepFocus(dsDraw); } }
+}
+/** Links the picture he tapped as the part: its link goes under "Screen file" or "Sticker file". Nothing is uploaded. */
+async function dsUse(fileId) {
+  if (!ds || ds.using) return;
+  const row = ds.row, part = ds.part, b = dsAt(row); if (!b) return;
+  ds.using = fileId; ds.err = ""; keepFocus(dsDraw); saving++;
+  try {
+    const res = await server("linkDesignFile", { row, id: b.id, part, file: fileId });
+    const now = dsAt(row);
+    if (now) { designOf(now).files = Object.assign({ screen: "", sticker: "" }, dsFilesOf(now), { [part]: res.id }); dsGone.delete(res.id); }
+    if (newest || answers) mixed = true;
+    if (ds && ds.row === row) { ds.using = ""; ds.pics = null; ds.page = ds.back || "add"; }
+    refresh(); if (ds && ds.row === row) { dsDraw(); focusQuietly($("#dlg-title", dlg)); }
+  } catch (x) {
+    if (ds && ds.row === row) { ds.using = ""; ds.err = "That picture didn’t link. " + why(x); keepFocus(dsDraw); }
+  } finally { saving--; settle(); }
+}
+let dsUploading = false;
+/** Upload to Drive: the picture of the view on screen (both on a laptop) saved in the client's folder. */
+async function dsUpload(el) {
+  const b = ds && dsAt(ds.row); if (!b || el.disabled || dsUploading) return;
+  const row = b.row, views = phone() ? [dsView] : DS_VIEWS, mark = dsMark(b);
+  const kept = views.map(v => ({ v, kept: dsBoards.get(b.id + ":" + v) })).filter(x => x.kept && x.kept.mark === mark);
+  if (!kept.length) return;
+  const said = $("#said", dlg), err = $("#err", dlg);
+  dsUploading = true; el.disabled = true; if (err) err.textContent = ""; if (said) said.textContent = "Uploading…";
+  try {
+    let folder = "";
+    for (const x of kept) { const res = await server("saveDesignBoard", { row, id: b.id, view: x.v, mark, data: (await asDataUrl(x.kept.blob)).split(",")[1] }); folder = res && res.folder || folder; }
+    dsUploading = false;
+    const s2 = sheetKind === "design" && ds && ds.row === row ? $("#said", dlg) : null; if (s2) s2.textContent = "Saved to Drive" + (folder ? " in " + folder : "") + ".";
+  } catch (x) {
+    dsUploading = false;
+    const e2 = sheetKind === "design" && ds && ds.row === row ? $("#err", dlg) : null; if (e2) { e2.textContent = "The board didn’t upload. " + why(x); const s3 = $("#said", dlg); if (s3) s3.textContent = ""; }
+  }
+  const btn = $("[data-fid=ds-upload]", dlg); if (btn) btn.disabled = false;
 }
