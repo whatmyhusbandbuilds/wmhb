@@ -340,7 +340,10 @@ function lists_() {
   const top = prices.findIndex(row => String(row[1]).trim() === 'Package');
   if (top >= 0) {
     const priceAt = prices[top].findIndex(heading => String(heading).trim() === 'Price');
-    for (let r = top + 1; r < prices.length && String(prices[r][1]).trim(); r++) {
+    /* a package row has Yes or No under Bond?: the list stops at the first row that doesn't (a note follows the last package,
+       then the Extras table, with no empty row between). Without a Bond? heading, it stops at the first empty row as before. */
+    const bondAt = prices[top].findIndex(heading => /bond/i.test(String(heading)));
+    for (let r = top + 1; r < prices.length && String(prices[r][1]).trim() && (bondAt < 0 || /^(yes|no)$/i.test(String(prices[r][bondAt]).trim())); r++) {
       const price = priceAt < 0 ? '' : prices[r][priceAt];
       lists.packages.push({ name: String(prices[r][1]).trim(), price: price !== '' && isFinite(Number(price)) ? Number(price) : null });
     }
