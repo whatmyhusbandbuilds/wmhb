@@ -46,6 +46,9 @@ const NOTES_MAX = 5000;                       // already in the tracker (an enqu
    in its own column on the Designs tab. The columns are read only if they are there (no uploads otherwise); saving needs them.
    Version 33 uses two: the screen and the sticker (one page with the top and bottom sticker on it). Version 32's top and
    bottom stickers (old: true) keep working for a phone still on version 32, but the tracker isn't checked for their headings. */
+/* The client's sticker width (version 35): whole millimetres, at most 650, at least 50. Empty means 650. The heading is only
+   read and written when it is there, so a tracker without it still reads (and saving says the heading is needed). */
+const STICKER_WIDTH = { heading: 'Sticker width (mm)', most: 650, least: 50 };
 const DESIGN_PARTS = {
   screen: { heading: 'Screen file', name: 'Screen' },
   sticker: { heading: 'Sticker file', name: 'Sticker' },
@@ -207,7 +210,8 @@ const CHANGES = {
   addBriefPhoto: arg => addBriefPhoto_(arg),
   setDesignPick: arg => setDesignPick_(arg),
   saveDesignFile: arg => saveDesignFile_(arg),
-  saveDesignBoard: arg => saveDesignBoard_(arg)
+  saveDesignBoard: arg => saveDesignBoard_(arg),
+  setStickerWidth: arg => setStickerWidth_(arg)
 };
 const has_ = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
@@ -527,6 +531,7 @@ function readBookings_(day, problems) {
         notes: text(designs.cell(i, 'Brief notes')),
         photos: photos[i] || '',
         madeOn: isDate_(made) ? day(made) : text(made),
+        stickerWidth: (w => /^\d+$/.test(w) ? Number(w) : '')(text(designs.cell(i, STICKER_WIDTH.heading))),      // version 35: '' = 650
         files: Object.keys(DESIGN_PARTS).reduce((out, key) => { out[key] = designFiles[key][i] || ''; return out; }, {})      // screen, sticker, and version 32's top and bottom
       }
     });
@@ -1346,6 +1351,20 @@ function setDesignPick_(arg) {
   if (!items.length) throw new Error('There is no style to save.');
   checked_(sideTab_(TAB.designs), row, items, lists_()).forEach(writeValue_);
   return { saved: true };
+}
+
+/**
+ * The client's sticker width (version 35): arg = {row, id, width}. A whole number of millimetres from 50 to 650, written in
+ * the Designs tab's "Sticker width (mm)". Anything else is refused in words, and nothing is written.
+ */
+function setStickerWidth_(arg) {
+  const row = bookingRow_(arg), designs = sideTab_(TAB.designs), width = String(arg.width == null ? '' : arg.width).trim();
+  if (!designs.col[STICKER_WIDTH.heading]) throw new Error('The Designs tab is missing its "' + STICKER_WIDTH.heading + '" heading. Nothing was changed. Tell Aadil.');
+  if (!/^\d+$/.test(width) || Number(width) < STICKER_WIDTH.least || Number(width) > STICKER_WIDTH.most) {
+    throw new Error('The sticker width needs to be a whole number of millimetres, from ' + STICKER_WIDTH.least + ' to ' + STICKER_WIDTH.most + '.');
+  }
+  checked_(designs, row, [{ heading: STICKER_WIDTH.heading, type: 'num', text: width }], lists_()).forEach(writeValue_);
+  return { saved: true, width: Number(width) };
 }
 
 /** The ID inside a Drive folder link, or '' if it isn't one. */

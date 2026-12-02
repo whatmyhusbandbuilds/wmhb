@@ -1773,3 +1773,12 @@ p.ds-warn{margin:8px 2px 0;font-size:13.5px;font-weight:700;line-height:1.4;text
   .kf-side{position:sticky;top:0}
   .kf .ticks{grid-template-columns:minmax(0,1fr)}
 }
+
+/* ---------- the sticker width (version 35): a box under the Sticker row, in whole millimetres ---------- */
+.ds-width{margin-top:14px}
+.ds-wbox{position:relative;max-width:180px}
+.ds-wbox .inp{padding-right:52px}
+.ds-mm{position:absolute;right:14px;top:50%;transform:translateY(-50%);font-size:16px;font-weight:700;color:var(--mute);pointer-events:none}
+.ds-width .ds-wwarn{margin:6px 0 0;text-align:left}
+.ds-width .ds-wwarn:empty,.ds-wnote:empty{display:none}
+.ds-wnote{margin:6px 0 0;font-size:13px;font-weight:600;color:var(--mute)}

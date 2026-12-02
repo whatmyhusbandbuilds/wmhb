@@ -24,11 +24,12 @@ const KEEN_MORE = [
 const KEEN_SECOND = { key: "Second event", label: "Second event", name: /^second event/i };
 /* What the client gave on the enquiry that has no box here: it goes across unseen, as before (keen() in client.js). */
 const KEEN_CARRIED = ["Phone", "Instagram", "Got in touch by", "Handle or number", "Notes"];
-/* The words that may change once Aadil sets a rule for an event closer than its terms allow (brief v34, section 2) are kept
-   here, in one place, with the form's other fixed lines. */
+/* The form's fixed lines, in one place. An event closer than its terms allow (brief v34, section 2): Aadil's rule of 2 Dec is that
+   everything is due with the deposit; the card, Money and the checklist follow it once the invoice-sent date arrives (stage 7). */
 const KEEN_WORDS = {
-  dueNow: "Due now",
-  allDue: span => "The event is under " + span + " away, so it is all due now.",
+  /* an event closer than its terms allow (Aadil, 2 Dec): everything is due with the deposit, within 48 hours of the invoice */
+  dueNow: "Due 48 hours after the invoice is sent",
+  allDue: span => "The event is under " + span + " away, so it is all due with the deposit.",
   depositDue: "Due 48 hours after the invoice is sent",
   noDeposit: "No deposit is set for this package on the Prices tab.",
   pick: "Pick a package to see what they pay.",

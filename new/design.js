@@ -70,8 +70,9 @@ const dsLive = b => { const f = dsFilesOf(b), out = {}; DS_KEYS.forEach(k => { c
 const dsGoneParts = b => { const f = dsFilesOf(b); return DS_KEYS.filter(k => txt(f[k]) && dsGone.has(txt(f[k]))); };
 /** How many of the pictures are in (0 to 2). Version 31's data has none; version 32's top and bottom stickers don't count. */
 const dsCount = b => { const l = dsLive(b); return DS_KEYS.filter(k => l[k]).length; };
-/** The mark of the design: the ids it is drawn from, joined ("" for each one not in). */
-const dsMark = b => { const l = dsLive(b); return DS_KEYS.map(k => l[k]).join(","); };
+/** The mark of the design: the ids it is drawn from, joined ("" for each one not in), and the sticker width when it isn't the
+    usual 650 mm (version 35), so a board drawn at another width is drawn again. */
+const dsMark = b => { const l = dsLive(b), w = dsWidth(b); return DS_KEYS.map(k => l[k]).join(",") + (w !== DS_WIDTH.most ? ",w" + w : ""); };
 const dsBoardUrl = (b, view) => { const kept = b && dsBoards.get(b.id + ":" + view); return kept && kept.mark === dsMark(b) ? kept.url : ""; };
 const dsReady = b => DS_VIEWS.every(v => dsBoardUrl(b, v));
 async function dsKeepGone(ids, back) {
@@ -95,11 +96,17 @@ function dsCanvas(img, w, h, crop) {
 }
 /* ---------- reading the sticker page (version 33) ----------
    One page shaped like the board (Aadil, 2 Dec 2026): the top sticker at the top, the bottom sticker at the bottom, the gap for
-   the screen and the phone between. The app finds the lettering, splits the page at the widest gap, makes the top sticker's
-   first row 650 mm wide (that one number sets the scale for the whole page, nothing is stretched), then puts the top of that
-   row 50 mm below the frame's top inside edge and the bottom of the bottom sticker's last row 50 mm above its bottom inside
-   edge, the first row centred across. Worked out once per file and kept with it on the device. */
-const DS_READ_V = 2, DS_READ_W = 1200, DS_ROW_MM = 650;      /* 2: lettering running along an edge, not touching it; scattered single pixels */
+   the screen and the phone between. The app finds the lettering and splits the page at the widest gap; what it measured on the
+   page (in page pixels) is worked out once per file and kept with it on the device. Placing it on the board (dsPlace) uses the
+   client's sticker width (version 35, 650 mm unless set): the top sticker, edge to edge, is that wide, which sets the scale for
+   the whole page (nothing is stretched); the top of its first row sits 50 mm below the frame's top inside edge and the bottom
+   of the bottom sticker's last row 50 mm above its bottom inside edge; the top sticker's box is centred across. */
+const DS_READ_V = 3, DS_READ_W = 1200;          /* 2: lettering running along an edge, not touching it; scattered single pixels. 3: the page's own measurements only (version 35) */
+/* The sticker width, in whole millimetres (version 35, Aadil): 650 unless the client's is set, never more, at least 50. */
+const DS_WIDTH = { most: 650, least: 50 };
+const dsWidthOk = v => /^\d+$/.test(String(v)) && +v >= DS_WIDTH.least && +v <= DS_WIDTH.most;
+/** The booking's sticker width: the tracker's "Sticker width (mm)", or 650 when it is empty (or the script doesn't send it). */
+const dsWidth = b => { const v = b && b.designs ? txt(b.designs.stickerWidth) : ""; return dsWidthOk(v) ? +v : DS_WIDTH.most; };
 const DS_NO_LETTERING = "Couldn’t find the lettering on the sticker page. Use a page with a plain white or see-through background.";
 /** A part of a picture as pixels, drawn at w × h. */
 function dsPixels(img, crop, w, h) {
@@ -142,14 +149,15 @@ function dsBox(img, bg, y0, y1) {
   return { l: kept[0].l, r: kept[kept.length - 1].r, t: y0 + t, b: y0 + b + 1 };
 }
 /**
- * Reads a sticker page. Gives back what was measured, kept with the file:
- * {v, w, h (the page in px), scale (mm per page px), cx and rowTop (the first row's middle and top), base ("top", or "bottom"
- * when the page has no top sticker), top and bottom ({x0, y0, x1, y1} in page px, w and h in mm; null when not there),
- * over (lines saying what won't fit), bg (the background colour, null when see-through), none (true: no lettering found)}.
+ * Reads a sticker page. Gives back what was measured on the page itself, kept with the file (version 35: no millimetres here,
+ * so a new sticker width never needs the page read again):
+ * {v, w, h (the page in px), rowTop (the top of the first row), base ("top", or "bottom" when the page has no top sticker),
+ * top and bottom ({x0, y0, x1, y1} in page px; null when not there), bg (the background colour, null when see-through),
+ * none (true: no lettering found)}.
  */
 async function dsReadSticker(blob) {
   const img = await dsImage(blob), W = img.naturalWidth, H = img.naturalHeight, k = Math.min(1, DS_READ_W / W);
-  const none = { v: DS_READ_V, w: W, h: H, none: true, scale: 0, top: null, bottom: null, over: [] };
+  const none = { v: DS_READ_V, w: W, h: H, none: true, top: null, bottom: null, over: [] };
   const w = Math.max(1, Math.round(W * k)), h = Math.max(1, Math.round(H * k)), d = dsPixels(img, [0, 0, W, H], w, h).data;
   const bg = dsPageBg(d, w, h); if (bg === "busy") return none;
   const ink = dsInk(bg), cnt = new Uint32Array(h), ey = Math.max(1, Math.round(h * 0.005)), ex = Math.max(1, Math.round(w * 0.005));
@@ -182,11 +190,23 @@ async function dsReadSticker(blob) {
   const firstRow = group => group.find(b => b.y1 - b.y0 >= h * 0.01) || group[0];
   const base = tops.length ? "top" : "bottom", row = full(firstRow(tops.length ? tops : bots), firstRow(tops.length ? tops : bots));
   if (!row || row.r - row.l < 2) return none;
-  const scale = DS_ROW_MM / (row.r - row.l), mm = v => Math.round(v * scale * 10) / 10;
-  const part = group => { if (!group.length) return null; const box = full(group[0], group[group.length - 1]); return box && { x0: box.l, y0: box.t, x1: box.r, y1: box.b, w: mm(box.r - box.l), h: mm(box.b - box.t) }; };
-  const info = { v: DS_READ_V, w: W, h: H, none: false, scale, cx: (row.l + row.r) / 2, rowTop: row.t, base, top: part(tops), bottom: part(bots), bg, over: [] };
-  info.over = dsOver(info);
+  const part = group => { if (!group.length) return null; const box = full(group[0], group[group.length - 1]); return box && { x0: box.l, y0: box.t, x1: box.r, y1: box.b }; };
+  const info = { v: DS_READ_V, w: W, h: H, none: false, rowTop: row.t, base, top: part(tops), bottom: part(bots), bg };
+  const edge = info[base]; if (!edge || edge.x1 - edge.x0 < 2) return none;
   return info;
+}
+/**
+ * The page placed at a sticker width (mm): the top sticker, edge to edge, that wide (with no top sticker, the bottom one), which
+ * sets the scale; that sticker's box centred across. Gives back the reading with scale (mm per page px), cx (the page x put on
+ * the board's middle), the width, each sticker's w and h in mm, and over (what won't fit at this width).
+ */
+function dsPlace(read, width) {
+  if (!read || read.none) return read;
+  const edge = read[read.base], scale = width / (edge.x1 - edge.x0), mm = v => Math.round(v * scale * 10) / 10;
+  const sized = p => p && Object.assign({}, p, { w: mm(p.x1 - p.x0), h: mm(p.y1 - p.y0) });
+  const placed = Object.assign({}, read, { width, scale, cx: (edge.x0 + edge.x1) / 2, top: sized(read.top), bottom: sized(read.bottom) });
+  placed.over = dsOver(placed);
+  return placed;
 }
 /** What won't fit at this scale, worst first: a sticker wider or taller than its limit (650 × 200 mm, 650 × 430 mm), or
     running past the frame's inside edge. To the nearest 5 mm. */
@@ -205,7 +225,7 @@ function dsOver(info) {
   return out.sort((a, b) => b[0] - a[0]).slice(0, 2).map(x => x[1]);
 }
 /** The lines that tell him about the sticker page, under the board and in the Sticker row: none, or what won't fit. */
-const dsStickerLines = info => !info ? [] : info.none ? [DS_NO_LETTERING] : (info.base === "bottom" ? ["No top sticker on this page, so the bottom sticker’s first row is set to 650 mm."] : []).concat(info.over);
+const dsStickerLines = info => !info ? [] : info.none ? [DS_NO_LETTERING] : (info.base === "bottom" ? ["No top sticker on this page, so the bottom sticker is set to " + info.width + " mm wide."] : []).concat(info.over);
 /** "Top 650 × 140 mm, bottom 520 × 300 mm". */
 const dsStickerSizes = info => { if (!info || info.none) return ""; const r5 = v => Math.round(v / 5) * 5, one = (name, p) => p ? name + " " + r5(p.w) + " × " + r5(p.h) + " mm" : "";
   return [one("Top", info.top), one(info.top ? "bottom" : "Bottom", info.bottom)].filter(Boolean).join(", "); };
@@ -242,8 +262,8 @@ async function dsStickerInfo(id) {
   const kept = await dsStore.get("file:" + id); if (kept) await dsStore.put("file:" + id, Object.assign({}, kept, { sticker: info }));
   return info;
 }
-/** What was measured on the booking's sticker, if this device has worked it out (no waiting). */
-const dsStickerKnown = b => { const id = dsLive(b).sticker, f = id && dsInfo.get(id); return f && f.sticker && f.sticker.v === DS_READ_V ? f.sticker : null; };
+/** What was measured on the booking's sticker, if this device has worked it out (no waiting), placed at its sticker width. */
+const dsStickerKnown = b => { const id = dsLive(b).sticker, f = id && dsInfo.get(id); return f && f.sticker && f.sticker.v === DS_READ_V ? dsPlace(f.sticker, dsWidth(b)) : null; };
 
 /**
  * One view of the board, BOARD_PX (1080 × 1800): the photo; the screen picture on its screen (a picture that isn't 16 by 9
@@ -311,7 +331,7 @@ async function dsDrawHere(row) {
   let b = dsAt(row); if (!b) throw new Error("");
   let parts = await dsPartsHere(b);
   if (parts.missing.length) { await dsFetchFiles(row, b.id, parts.missing); b = dsAt(row); if (!b) throw new Error(""); parts = await dsPartsHere(b); if (parts.missing.length) throw new Error(""); }
-  const mark = dsMark(b), bid = b.id, sticker = parts.blobs.sticker ? await dsStickerInfo(dsLive(b).sticker) : null;
+  const mark = dsMark(b), bid = b.id, sticker = parts.blobs.sticker ? dsPlace(await dsStickerInfo(dsLive(b).sticker), dsWidth(b)) : null;
   for (const v of DS_VIEWS) await dsKeepBoard(bid, v, mark, await dsDrawBoard(v, parts.blobs, sticker));
   return { bid, mark };
 }
@@ -484,7 +504,7 @@ function dsAddHtml(b, edit) {
   const n = dsCount(b);
   return dsHead(edit ? "Edit uploads" : "Design", dsWho(b), edit ? "<button class=\"ci-pill\" type=\"button\" data-do=\"ds-board\" data-fid=\"ds-done\">Done</button>" : "") +
     "<p class=\"ds-lede\">" + (edit ? "Choose a new picture to swap one out." : "Add the two pictures. The board then shows them in 3D.") + "</p>" +
-    "<div class=\"ds-slots\">" + DS_PARTS.map(p => dsSlot(b, p)).join("") + "</div>" +
+    "<div class=\"ds-slots\">" + DS_PARTS.map(p => dsSlot(b, p)).join("") + "</div>" + dsWidthHtml(b) +
     "<p class=\"err\" id=\"err\" role=\"alert\">" + esc(ds.err) + "</p>" +
     "<p class=\"ds-note ds-tip\">Sticker: download the Canva page as a PNG.</p>" +
     "<p class=\"ds-note\">" + (edit ? "The old picture goes to the Drive bin, where it stays for 30 days." : "Saved to Drive, in this client’s folder in 07 Client Designs.") + "</p>" +
@@ -676,3 +696,59 @@ SHEETS.design = {
   /* closed (a swipe down, the dark layer, Escape, the back gesture): back on the card's Design tile if the card is out */
   closed() { ds = null; if (fc && fc.phase === "open") focusQuietly($(".fact[data-act=design]", fc.ov)); }
 };
+
+/* ---------- the sticker width (version 35) ----------
+   A box under the Sticker row on Add and Edit uploads: whole millimetres, 650 at most, 50 at least. A good number saves by
+   itself when he leaves the box or presses Done; one out of range stays as typed, with a warning, and nothing is saved; an
+   empty box or one that isn't a whole number goes back to the saved width. The size line and the board follow at once. */
+let dsTyped = null;                              /* {row, text}: what is in the box but not saved (kept across the sheet's redraws) */
+const DS_WIDTH_WORDS = { most: "650 mm is the most.", least: "50 mm is the least.", hint: "The top sticker, edge to edge. 650 mm at most.", saving: "Saving the width…",
+  old: "The sticker width can’t be saved yet: the tracker’s script needs updating. The board uses 650 mm." };
+/** What the box says about what is typed: too wide, too narrow, or nothing. */
+const dsWidthWarn = text => /^\d+$/.test(text) ? (+text > DS_WIDTH.most ? DS_WIDTH_WORDS.most : +text < DS_WIDTH.least ? DS_WIDTH_WORDS.least : "") : "";
+let dsWidthNote = { row: 0, words: "" };         /* the line under the box while a width saves, or why it didn't */
+function dsWidthHtml(b) {
+  const typed = dsTyped && dsTyped.row === b.row ? dsTyped.text : String(dsWidth(b)), warn = dsWidthWarn(typed), note = dsWidthNote.row === b.row ? dsWidthNote.words : "";
+  return "<div class=\"fld ds-width\"><label for=\"ds-width\">Sticker width<span class=\"sr\"> in millimetres</span></label>" +
+    "<div class=\"ds-wbox\"><input class=\"inp wm-card\" id=\"ds-width\" data-fid=\"ds-width\" type=\"text\" inputmode=\"numeric\" pattern=\"[0-9]*\" enterkeyhint=\"done\" autocomplete=\"off\" maxlength=\"6\" value=\"" + esc(typed) + "\" aria-describedby=\"ds-whint ds-wwarn ds-wnote\"" + (warn ? " aria-invalid=\"true\"" : "") + "><span class=\"ds-mm\" aria-hidden=\"true\">mm</span></div>" +
+    "<small id=\"ds-whint\">" + DS_WIDTH_WORDS.hint + "</small>" +
+    "<p class=\"ds-warn ds-wwarn\" id=\"ds-wwarn\" role=\"alert\">" + esc(warn) + "</p><p class=\"ds-wnote\" id=\"ds-wnote\" role=\"status\">" + esc(note) + "</p></div>";
+}
+/* as he types: what is in the box is kept, and a number out of range says so at once */
+dlg.addEventListener("input", e => {
+  if (sheetKind !== "design" || !ds || e.target.id !== "ds-width") return;
+  const text = e.target.value.trim(); dsTyped = { row: ds.row, text: e.target.value };
+  const w = $("#ds-wwarn", dlg), words = dsWidthWarn(text); if (w && w.textContent !== words) w.textContent = words;
+  if (words) e.target.setAttribute("aria-invalid", "true"); else e.target.removeAttribute("aria-invalid");
+});
+/* leaving the box, or Done on the keypad: a good number saves; one out of range stays; anything else goes back */
+dlg.addEventListener("change", e => { if (sheetKind === "design" && ds && e.target.id === "ds-width") dsWidthLeave(e.target); });
+dlg.addEventListener("keydown", e => { if (sheetKind === "design" && ds && e.target.id === "ds-width" && e.key === "Enter") { e.preventDefault(); e.target.blur(); dsWidthLeave(e.target); } });
+dlg.addEventListener("focusout", e => { if (sheetKind === "design" && ds && e.target.id === "ds-width") dsWidthLeave(e.target); });
+function dsWidthLeave(input) {
+  const row = ds.row, b = dsAt(row); if (!b) return;
+  const text = input.value.trim();
+  if (dsWidthWarn(text)) { dsTyped = { row, text: input.value }; return; }                         /* out of range: stays as typed, nothing saved */
+  if (!dsWidthOk(text)) { dsTyped = null; input.value = String(dsWidth(b)); input.removeAttribute("aria-invalid"); const w = $("#ds-wwarn", dlg); if (w) w.textContent = ""; return; }     /* empty, or not a whole number: back to the saved width */
+  if (+text === dsWidth(b) && !(dsWidthNote.row === row && dsWidthNote.failed)) { dsTyped = null; input.value = text; return; }
+  dsSaveWidth(row, +text);
+}
+/** Saves the client's sticker width. The size line and the board follow at once; if it doesn't save, they go back, the box
+    keeps what he typed and says why, and leaving it again tries again. */
+async function dsSaveWidth(row, width) {
+  const b = dsAt(row); if (!b) return;
+  const id = b.id, typed = String(width);
+  dsTyped = null; dsWidthNote = { row, words: DS_WIDTH_WORDS.saving };
+  const ok = await saveLatest("width:" + id, "setStickerWidth", { row, id, width }, width,
+    () => { const x = dsAt(row); return x ? txt(x.designs.stickerWidth) : ""; },
+    v => { const x = dsAt(row); if (x) designOf(x).stickerWidth = v === "" ? "" : v; });
+  const now = dsAt(row); if (!now) return;
+  if (ok) { dsWidthNote = { row, words: "" }; if (dsWidth(now) === width) dsBoardsAgain(row); }
+  else if (ok === false) {
+    const said = $("#err", dlg), words = said && said.textContent ? said.textContent : "";
+    dsTyped = { row, text: typed };
+    dsWidthNote = { row, failed: true, words: /Unknown request/i.test(words) ? DS_WIDTH_WORDS.old : words.replace(/^That didn’t save\. /, "The sticker width didn’t save. ") };
+    if (said) said.textContent = "";
+  }
+  dsRedraw(row);
+}
