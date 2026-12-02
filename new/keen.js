@@ -259,7 +259,12 @@ dlg.addEventListener("submit", async e => {
     const saved = res.invoice && res.data && (res.data.bookings || []).find(b => b.invoice === res.invoice), theirs = saved && txt(saved.total) !== "" ? num(saved.total) : null;
     toast("Added " + out["Client name"] + (res.invoice ? " as " + res.invoice : "") + "." + (from ? " The enquiry is closed." : "") +
       (theirs != null && Math.abs(theirs - p.total) >= 0.005 ? " The tracker’s total is " + money(theirs) + ", not " + money(p.total) + ". Check the extras." : ""));
-  } else if (!dlg.open) { const said = $("#toast").textContent; openNew(kept, said, from); }
+  } else {
+    /* back with everything typed and the reason. A save that fails at once (offline) answers before the dialog's own close event
+       has run, and that event would empty a form opened again too soon: wait for it first */
+    for (let i = 0; i < 50 && closing; i++) await new Promise(res => setTimeout(res, 10));
+    if (!dlg.open) { const said = $("#toast").textContent; openNew(kept, said, from); }
+  }
 });
 Object.assign(TAPS, {
   "kf-tick": el => {
