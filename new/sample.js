@@ -57,8 +57,9 @@ function demoServer(fn, arg) {
       bookings: [
         bk(5, 1, "City Expo", at(-25), "Expo / show", "Showgrounds", "Market hire", 250),
         bk(6, 2, "Olivia", at(-10), "Birthday", "Golf Resort", "Celebration hire", 910),
-        on(bk(7, 3, "Charlotte", at(17), "Birthday", "City Hotel", "Celebration hire", 1150, { email: "charlotte@example.com", gotInTouch: "Email", notes: "Surprise for her partner: keep it off Instagram until the night\nGuests from 7pm, speeches at 8" }), { venueConfirmed: "Yes" }, { names: "Charlotte's 30th", files: { screen: "sampledesignfile000101", sticker: "", top: "", bottom: "" } }),
-        on(bk(8, 4, "Tane Rewi", at(11), "Birthday", "Community Hall", "Celebration hire", 910, { phone: "021 555 0101", suburb: "Henderson", gotInTouch: "Text or call", handle: "021 555 0101" }), { hours: "4", setupTime: "2:00 PM", runningIt: "Sara", venueConfirmed: "Yes", feePaid: "Yes", bondPaid: "Yes", designApproved: "Yes" }, { screen: "Style 4: Arch", board: "Style 1: Classic" }),
+        /* version 41: Charlotte's booking email went and her deposit is in, so You're booked is ready to make; Tane has paid in full and his is a draft */
+        on(bk(7, 3, "Charlotte", at(17), "Birthday", "City Hotel", "Celebration hire", 1150, { emailDraft: "sampledraft3", emailThread: "samplethread3", invoiceSent: at(-14), email: "charlotte@example.com", gotInTouch: "Email", notes: "Surprise for her partner: keep it off Instagram until the night\nGuests from 7pm, speeches at 8" }), { venueConfirmed: "Yes" }, { names: "Charlotte's 30th", files: { screen: "sampledesignfile000101", sticker: "", top: "", bottom: "" } }),
+        on(bk(8, 4, "Tane Rewi", at(11), "Birthday", "Community Hall", "Celebration hire", 910, { email: "tane@example.com", emailDraft: "sampledraft4", emailThread: "samplethread4", invoiceSent: at(-16), bookedDraft: "samplebooked1", phone: "021 555 0101", suburb: "Henderson", gotInTouch: "Text or call", handle: "021 555 0101" }), { hours: "4", setupTime: "2:00 PM", runningIt: "Sara", venueConfirmed: "Yes", feePaid: "Yes", bondPaid: "Yes", designApproved: "Yes" }, { screen: "Style 4: Arch", board: "Style 1: Classic" }),
         /* version 39: Ruby and Mele's totals are the tracker's formula, so the invoice's lines add up to them (Ruby $1,170 + a 2-hour host $100 = $1,270,
            Mele $900 + battery power $90 = $990, as before). Glow Studio is kept wrong on purpose: an $80 travel fee its total leaves out ($990 against $910) */
         on(bk(9, 5, "Ruby Carter", at(24), "Wedding", "Valley Estate", "Forever", 1170, { priced: true, hostHours: 2, insta: "@sample.ruby", gotInTouch: "Instagram", handle: "@sample.ruby", source: "Instagram",
@@ -217,6 +218,18 @@ function demoServer(fn, arg) {
     b.emailDraft = "sampledraft" + (100 + db.drafts.length); b.emailThread = "samplethread" + (100 + db.drafts.length);
     db.drafts.push({ made: b.emailDraft, to: b.email, subject: arg.subject, files: (arg.files || []).map(f => f.name) });
     more = { draft: b.emailDraft, thread: b.emailThread };
+  } else if (fn === "createBookedDraft") {
+    /* version 41: the You're booked draft: a reply in the booking email's thread once that went, or a new draft. Never sent */
+    const b = db.bookings.find(x => x.row === arg.row && x.id === arg.id); if (!b) throw told("The bookings have moved. Press Refresh and try again.");
+    if (db.gmail === false) throw told("Gmail isn’t approved yet. Ask Claude chat for the two-minute steps.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email || "")) throw told("This booking has no email on the tracker. Add it in Details first.");
+    if (b.bookedDraft && !arg.replace) return new Promise(done => setTimeout(() => done({ exists: true, draft: b.bookedDraft }), 350));
+    db.drafts = db.drafts || [];
+    if (b.bookedDraft) db.drafts.push({ deleted: b.bookedDraft });
+    const reply = !!(b.emailThread && b.invoiceSent);
+    b.bookedDraft = "samplebooked" + (100 + db.drafts.length); b.bookedSent = "";
+    db.drafts.push({ made: b.bookedDraft, reply, to: b.email, files: (arg.files || []).map(f => f.name) });
+    more = { draft: b.bookedDraft, thread: reply ? b.emailThread : "samplethreadbooked", reply };
   } else if (fn === "addEnquiry") {
     /* as addEnquiry_ in Code.gs (version 28): a new row at the bottom of Enquiries, Received today, Status New */
     const f = arg.fields || arg, ALLOWED = ["Name", "Got in touch by", "Handle or number", "Event type", "Event date", "Message"];
