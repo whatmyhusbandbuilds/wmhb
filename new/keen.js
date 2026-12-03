@@ -167,7 +167,7 @@ function kfTick(x, pkgName) {
 const kfMoreLabel = (m, pkgName) => m.name && kfIncluded(kfTerms().packages[pkgName] || null, m.name) ? m.label + " (in " + pkgName + ")" : m.label;
 function kfTicksHtml() { const name = txt(form.values["Package"]); return KEEN_EXTRAS.map(x => kfTick(x, name)).join(""); }
 function kfSecondHtml() { return kfTick(KEEN_SECOND, txt(form.values["Package"])); }
-/** The note about who is already on that day, as before (newWarn in clients.js). */
+/** The note about who is already on that day (newWarn in clients.js): {words, hard} or null. A new booking's invoice comes last. */
 const kfWarn = () => newWarn(form.values["Event date"], form.enquiry ? "q" + form.enquiry.row : "");
 /**
  * Opens the form. values: filled in (from an enquiry by keen(), the day from the add card, or after a save failed, so nothing
@@ -198,7 +198,7 @@ function openNew(values, problem, enquiry) {
     "</div><div class=\"kf-side\">" +
       "<h3 class=\"fh\">What they pay</h3><div id=\"kf-paybox\">" + keenPayHtml(p, v["Event type"]) + "</div>" +
       "<p class=\"sr\" id=\"kf-said\" aria-live=\"polite\"></p>" +
-      "<div class=\"warn soft\" id=\"newwarn\" role=\"status\"" + (warn ? "" : " hidden") + ">" + warn + "</div>" +
+      "<div class=\"warn" + (warn && warn.hard ? "" : " soft") + "\" id=\"newwarn\" role=\"status\"" + (warn ? "" : " hidden") + ">" + (warn ? warn.words : "") + "</div>" +
       "<p class=\"err\" id=\"err\" role=\"alert\">" + esc(problem || "") + "</p>" +
       "<button class=\"btn big save\" type=\"submit\" data-fid=\"kf-save\">Save booking</button><p class=\"dnote center\">" + KEEN_WORDS.saveNote + "</p>" +
     "</div></form>", "wide kf");
@@ -215,7 +215,7 @@ function kfFollow(key) {
     keepFocus(() => { $("#kf-ticks", dlg).innerHTML = kfTicksHtml(); $("#kf-second", dlg).innerHTML = kfSecondHtml(); });      /* what the package includes */
     KEEN_MORE.forEach(m => { const label = $("label[for=\"" + kfId(m.key) + "\"]", dlg); if (label) label.textContent = kfMoreLabel(m, txt(v["Package"])); });
   }
-  if (key === "Event date") { const w = $("#newwarn", dlg), words = kfWarn(); if (w) { w.innerHTML = words; w.hidden = !words; } }
+  if (key === "Event date") { const w = $("#newwarn", dlg), note = kfWarn(); if (w) { w.innerHTML = note ? note.words : ""; w.hidden = !note; w.classList.toggle("soft", !(note && note.hard)); } }
   if (key === "Email") { const soft = $("#kf-noemail", dlg); if (soft) soft.hidden = !!txt(v["Email"]); }
   const p = keenPay(v), box = $("#kf-paybox", dlg); if (box) box.innerHTML = keenPayHtml(p, v["Event type"]);
   /* screen readers hear the total when it changes, not every row (a moment after the typing stops) */

@@ -120,6 +120,8 @@ function detailsOf(b) {
 const typeShown = b => { const kind = kindOfType(b.type); return kind && kind.names.includes("Corporate") ? "Corporate" : txt(b.type); };
 /** "Birthday, Sat 12 Dec, INV-0003". Each part stays whole, so a line never breaks in the middle of a date or an invoice number. */
 const eventLine = x => [typeShown(x.b), x.f.date ? dayOf(x.f.date) : "", txt(x.b.invoice)].filter(Boolean).map(part => "<span class=\"nw\">" + esc(part) + "</span>").join(", ");
+/** "Guestbook A" (or B, or "No guestbook free"), only on a day with two bookings or more (version 37, clients.js). */
+const gbLine = row => gbWords(itemOf("b" + row));
 const leftToSort = n => n === 0 ? "All sorted" : n + " thing" + (n === 1 ? "" : "s") + " to sort";
 
 /* ---------- the screen ---------- */
@@ -141,7 +143,7 @@ function detailRows(b) {
 function eventCard(x) {
   const b = x.b, row = b.row, open = !!S.eopen[row], packOpen = !!S.popen[row], ready = readyOf(x), done = ready.filter(r => r.done).length, packed = packedOf(b);
   return "<div class=\"ecard wm-card\" data-ecard=\"" + row + "\"><button class=\"ehead\" type=\"button\" data-do=\"ev-open\" data-row=\"" + row + "\" data-fid=\"eh-" + row + "\" aria-expanded=\"" + open + "\">" +
-    "<span class=\"top\"><span><span class=\"n\">" + esc(b.client) + "</span><span class=\"s\">" + eventLine(x) + "</span></span><span class=\"in\">" + daysAway(x.f.date) + "</span>" + PLUS + "</span>" +
+    "<span class=\"top\"><span><span class=\"n\">" + esc(b.client) + "</span><span class=\"s\">" + eventLine(x) + "</span>" + (gbLine(row) ? "<span class=\"s egb\">" + gbLine(row) + "</span>" : "") + "</span><span class=\"in\">" + daysAway(x.f.date) + "</span>" + PLUS + "</span>" +
     "<span class=\"bars\" role=\"img\" aria-label=\"" + done + " of " + ready.length + " ready\">" + ready.map(r => "<i" + (r.done ? " class=\"on\"" : "") + "></i>").join("") + "</span><span class=\"cnt\">" + done + " of " + ready.length + " ready</span></button>" +
     "<div class=\"coll" + (open ? " open" : "") + "\" id=\"ev-" + row + "\"><div><div class=\"ebody\">" +
     "<div class=\"shead\"><h3>The details</h3></div><div class=\"drows\">" + detailRows(b) + "</div>" +
@@ -167,7 +169,7 @@ function setRow(el, done) {
 }
 function drawEvents() {
   const host = $("#e-cards"); if (!host) return;
-  const list = comingEvents(), key = list.map(x => x.b.row).join(",") + "|" + packingList().length;
+  const list = comingEvents(), key = list.map(x => x.b.row + gbLine(x.b.row)).join(",") + "|" + packingList().length;      /* a guestbook changing draws the cards again */
   if (host.dataset.key !== key) {          /* the first time, or the events themselves have changed: draw the cards */
     host.dataset.key = key;
     host.innerHTML = list.map(eventCard).join("") || "<p class=\"empty\">No events coming up.</p>";
