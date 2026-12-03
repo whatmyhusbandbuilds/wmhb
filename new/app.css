@@ -1818,3 +1818,4 @@ p.ds-warn{margin:8px 2px 0;font-size:13.5px;font-weight:700;line-height:1.4;text
 .fgb{margin:4px 0 0;font-size:13px;font-weight:800}
 /* from the touch that starts a hold until the finger lifts: nothing but a text box can be selected, and no callout */
 body.hq-on,body.hq-on *:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body.hq-on input,body.hq-on textarea{-webkit-user-select:text;user-select:text}      /* browsers pass the none down: text boxes stay selectable and editable */
