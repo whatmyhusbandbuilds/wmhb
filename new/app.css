@@ -1836,5 +1836,5 @@ body.hq-on input,body.hq-on textarea{-webkit-user-select:text;user-select:text} 
 .pd-stop,.pd-older{margin-top:10px}
 /* Prices: the Hire agreements heading over its rows */
 .pd-h{margin:28px 20px 12px;font-size:18px;font-weight:800;letter-spacing:-.01em}
-.view.narrow .pd-h{margin-left:0;margin-right:0}
+@media (min-width:1000px){.view.narrow .pd-h{margin-left:0;margin-right:0}}      /* as the rows under it (version 22's narrow view) */
 

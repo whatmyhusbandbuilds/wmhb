@@ -1,14 +1,14 @@
 "use strict";
 /* wmhb app: the invoice and the hire agreement as PDFs (version 39, stage 7 part 2 of 4). Made on the device with pdf-lib and
    fontkit (new/vendor/, loaded only when a PDF is made, never on start), in Inter Tight, laid out as Aadil's two templates: a
-   794 × 1123 px page, which is A4 at 96 px to the inch, so 1 px is 0.75 pt. Every size below is the template's own, in px.
+   794 × 1123 px page, which is A4 at 96 px to the inch (1 px is about 0.75 pt). Every size below is the template's own, in px.
    What the invoice charges is worked out by keenPay (keen.js), the same as the Client is keen form's What they pay, so the two
    can't disagree; what has been paid comes from moneyOf (app.js). The bank details come from the tracker's Settings tab with
    the read (S.data.pay), never from this file. Nothing is saved to Drive in this version. */
 
 const PDF_FONTS = { 500: "InterTight-Medium.ttf", 600: "InterTight-SemiBold.ttf", 700: "InterTight-Bold.ttf", 800: "InterTight-ExtraBold.ttf", 900: "InterTight-Black.ttf" };
 const PDF_ASC = 1984 / 2048, PDF_DESC = 494 / 2048;            /* Inter Tight's heights above and below the line, for where letters sit in a line */
-const PDF_W = 794, PDF_H = 1123, PDF_PT = 0.75;
+const PDF_W = 794, PDF_H = 1123, PDF_A4 = [595.28, 841.89], PDF_PT = PDF_A4[0] / PDF_W;      /* the page is exactly A4: 1 px is 0.7497 pt */
 const PDF_C = { ink: "#1C1B15", grey: "#5C5A50", body: "#3E3C35", intro: "#4A483F", rule: "#D9D7CE", yellow: "#F1C22D", brown: "#4D4220", paper: "#FAFAF7", white: "#FFFFFF" };
 /* The fixed words, in one place. A line on the invoice: its short description, by the What they pay row it comes from. */
 const PDF_WORDS = {
@@ -65,10 +65,10 @@ async function pdfPage(bg, title) {
   const kit = await pdfKit(), L = kit.L, doc = await L.PDFDocument.create();
   doc.registerFontkit(kit.fontkit);
   const f = {}; for (const w of Object.keys(PDF_FONTS)) f[w] = await doc.embedFont(kit.fonts[w], { subset: true });
-  const page = doc.addPage([PDF_W * PDF_PT, PDF_H * PDF_PT]);
+  const page = doc.addPage(PDF_A4);
   doc.setTitle(title); doc.setAuthor("What My Husband Builds"); doc.setCreator("wmhb app"); doc.setLanguage("en-NZ");
   const col = hex => L.rgb(parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255, parseInt(hex.slice(5, 7), 16) / 255);
-  const Y = y => (PDF_H - y) * PDF_PT;
+  const Y = y => PDF_A4[1] - y * PDF_PT;
   const P = {
     dry: false,                                       /* true: measure only (to see whether a page fits), draw nothing */
     /** A line's width in px: its letters, plus the letter spacing after each. */
