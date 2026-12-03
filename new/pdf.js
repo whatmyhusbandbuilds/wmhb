@@ -16,6 +16,7 @@ const PDF_WORDS = {
   next: "The booking email that sends these comes next.",
   older: "This client is on older terms. Check the dates before sending.",
   noAccount: "Add your account number on the tracker’s Settings tab, next to Account number.",
+  linesOff: (lines, theirs) => "The invoice lines add to " + money(lines) + ", but the tracker’s total is " + money(theirs) + ". Check the booking in Details first.",
   oldScript: "The invoice can’t be made yet: the tracker’s script needs updating.",
   making: "Making the PDF…",
   failed: "Couldn’t make the PDF. Check your internet, then close this and try again.",
@@ -143,6 +144,14 @@ const pdfOlder = b => { const m = /^INV-(\d+)$/.exec(txt(b.invoice)); return !!m
 const pdfVenue = b => [txt(b.venue), txt(b.suburb)].filter(Boolean).join(", ");
 const pdfInvoiceName = b => pdfFile(txt(b.invoice) + ", " + txt(b.client) + ", " + [(typeShown(b) || "event").toLowerCase(), b.date ? pdfShort(b.date, true) : ""].filter(Boolean).join(" "));
 const pdfAgreementName = who => pdfFile("Hire agreement, " + who);
+/**
+ * The invoice's Hire total is the booking's own total on the tracker (Money!Q), so it never disagrees with the Money tab. Its lines
+ * come from keenPay; when they don't add up to that total, no invoice is made, and the sheet says why. "" when they do.
+ */
+function pdfLinesOff(b) {
+  const p = keenPay(pdfValues(b), true), lines = p.ready ? p.total : 0, theirs = num(b.total);
+  return Math.abs(lines - theirs) < 0.005 ? "" : PDF_WORDS.linesOff(lines, theirs);
+}
 /** When the balance is due: the date Money shows (moneyOf), or the form's; and whether the event is closer than its terms allow. */
 function pdfDue(b, p) {
   const due = moneyOf(b).balanceDue || p.due;
@@ -155,7 +164,7 @@ function pdfDue(b, p) {
  */
 function invoiceOf(b) {
   const p = keenPay(pdfValues(b), true), f = moneyOf(b), pay = S.data.pay || {}, { due, closeIn } = pdfDue(b, p);
-  const total = p.total, received = f.received, deposit = f.deposit != null ? f.deposit : p.deposit, bondPaid = f.bond === "held" || f.bond === "back";
+  const total = num(b.total), received = f.received, deposit = f.deposit != null ? f.deposit : p.deposit, bondPaid = f.bond === "held" || f.bond === "back";
   const lines = p.rows.map(r => ({ title: r.key === "package" ? r.label + (b.date ? " (" + pdfLong(b.date) + ")" : "") : r.key === "Custom board and screen" ? "Custom board design" : r.label,
     note: PDF_NOTES[r.key] || "", amount: r.amount }));
   const by = closeIn || !due ? PDF_WORDS.within : pdfDay(due).replace(/^(\w{3})\w*/, "$1"), rows = [];
@@ -200,7 +209,7 @@ function agreementOf(b) {
   const p = keenPay(pdfValues(b), true), { due, closeIn } = pdfDue(b, p), date = /^\d{4}-\d{2}-\d{2}$/.test(txt(b.date)) ? b.date : null, pay = S.data.pay || {};
   const extras = p.rows.slice(1).filter(r => r.amount > 0 && PDF_WITH[r.key]).map(r => PDF_WITH[r.key](r));
   return { closeIn, bond: p.bond, wedding: p.kind === EVENT_KINDS[0], days: date && due ? Math.round((ms(date) - ms(due)) / DAY) : p.dueDays,
-    fields: { client: txt(b.client), date: date ? pdfDay(date, true) : "", venue: pdfVenue(b), pkg: p.rows[0].label + (extras.length ? ", with " + listAnd(extras) : ""), total: pdfMoney(p.total) + (p.bond != null ? " plus " + money(p.bond) + " bond" : "") },
+    fields: { client: txt(b.client), date: date ? pdfDay(date, true) : "", venue: pdfVenue(b), pkg: p.rows[0].label + (extras.length ? ", with " + listAnd(extras) : ""), total: pdfMoney(num(b.total)) + (p.bond != null ? " plus " + money(p.bond) + " bond" : "") },      /* the tracker's total, as the invoice */
     signed: txt(pay.signedBy) ? txt(pay.signedBy) + ", " + pdfShort(todayIso(), true) : "", file: pdfAgreementName(txt(b.client)) };
 }
 /** A blank agreement for one kind of event (Prices, Hire agreements): its weeks and bond from that kind's packages. */
@@ -363,7 +372,7 @@ function openDocs(row) {
   const b = bookingAt(row); if (!b) return;
   const pay = S.data.pay;
   pdOpen({ title: PDF_WORDS.sheet, sub: txt(b.client) + ", " + txt(b.invoice), older: pdfOlder(b), note: PDF_WORDS.next, items: [
-    { key: "invoice", name: pdfInvoiceName(b), stop: !pay ? PDF_WORDS.oldScript : !txt(pay.accountNumber) ? PDF_WORDS.noAccount : "", make: () => invoicePdf(invoiceOf(b)) },
+    { key: "invoice", name: pdfInvoiceName(b), stop: !pay ? PDF_WORDS.oldScript : !txt(pay.accountNumber) ? PDF_WORDS.noAccount : pdfLinesOff(b), make: () => invoicePdf(invoiceOf(b)) },
     { key: "agreement", name: pdfAgreementName(txt(b.client)), make: () => agreementPdf(agreementOf(b)) }] });
 }
 /** Prices' Hire agreements: one kind's agreement, blank. */
