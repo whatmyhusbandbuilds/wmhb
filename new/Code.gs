@@ -190,7 +190,7 @@ function doGet() {
 
 /** Reads need the key. Changes need the key and are done one at a time. */
 const READS = {
-  getData: () => { makeMissingFolders_(); return { data: read_() }; },      // version 36: a booked client with no designs folder gets one
+  getData: () => { makeMissingFolders_(); checkSentEmails_(); return { data: read_() }; },      // version 36: missing designs folders; version 40: booking emails sent
   listDesignPictures: arg => listDesignPictures_(arg),
   getBriefPhotos: arg => getBriefPhotos_(arg),
   getDesignFiles: arg => getDesignFiles_(arg),
@@ -213,7 +213,8 @@ const CHANGES = {
   saveDesignFile: arg => saveDesignFile_(arg),
   saveDesignBoard: arg => saveDesignBoard_(arg),
   setStickerWidth: arg => setStickerWidth_(arg),
-  linkDesignFile: arg => linkDesignFile_(arg)
+  linkDesignFile: arg => linkDesignFile_(arg),
+  createBookingDraft: arg => createBookingDraft_(arg)
 };
 const has_ = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
@@ -396,6 +397,7 @@ function read_(lists, problems) {
     packing: PACKING,
     videosFolder: String(PropertiesService.getScriptProperties().getProperty('VIDEOS_FOLDER') || ''),
     pay: tryTo(() => payDetails_(), payDetails_.none()),   // version 39: for the invoice; read_ only ever answers a request with the key
+    gmail: gmailReady_(),                                  // version 40: false until Aadil runs approveGmail
     problems: wrong
   };
 }
@@ -406,7 +408,7 @@ function read_(lists, problems) {
  * that heading is there), not by row. Only read_ gives them out, and read_ answers only requests that carry the key: never the
  * public enquiry form. Nothing about them is in this file.
  */
-const PAY_LABELS = { bank: 'Bank', accountName: 'Account name', accountNumber: 'Account number', signedBy: 'Signed by' };
+const PAY_LABELS = { bank: 'Bank', accountName: 'Account name', accountNumber: 'Account number', signedBy: 'Signed by', phone: 'Phone' };      // Phone: version 40's email signature
 function payDetails_() {
   const rows = tab_(TAB.settings).getDataRange().getDisplayValues(), label = row => String(row[1] == null ? '' : row[1]).trim().toLowerCase();
   const from = Math.max(0, rows.findIndex(row => label(row) === 'how to pay')), out = payDetails_.none();
@@ -416,7 +418,106 @@ function payDetails_() {
   });
   return out;
 }
-payDetails_.none = () => ({ bank: '', accountName: '', accountNumber: '', signedBy: '' });
+payDetails_.none = () => ({ bank: '', accountName: '', accountNumber: '', signedBy: '', phone: '' });
+
+/*
+ * Version 40: the booking email, made as a draft in the business account's Gmail (the script runs as it). It is never sent from
+ * here: Aadil checks it in Gmail and presses send. The app makes the words and the two PDFs; the email goes to the booking's
+ * Email on the tracker. Money "Booking email" keeps the draft's id and its thread's id; once that thread has a sent message,
+ * its date goes under Money "Invoice sent" and the two PDFs are filed in 02 Client Invoices, in a folder "NNN, Name".
+ */
+const EMAIL = { heading: 'Booking email', sent: 'Invoice sent', from: 'What My Husband Builds', invoices: '02 Client Invoices',
+  notApproved: 'Gmail isn’t approved yet. Ask Claude chat for the two-minute steps.' };
+const gmailRefused_ = err => /permission|authori[sz]/i.test(String((err && err.message) || err));
+const emailIds_ = text => { const d = /draft:(\S+)/.exec(String(text)), t = /thread:(\S+)/.exec(String(text)); return { draft: d ? d[1] : '', thread: t ? t[1] : '' }; };
+
+/** Run this once from the editor to approve Gmail (the booking email's drafts). It only reads the account's aliases. */
+function approveGmail() {
+  GmailApp.getAliases();
+  return 'Gmail is approved.';
+}
+/** Whether Gmail can be used yet: remembered for 6 hours once it can, asked again on each read until then. */
+function gmailReady_() {
+  try {
+    const cache = CacheService.getScriptCache();
+    if (cache.get('gmailOk')) return true;
+    GmailApp.getAliases(); cache.put('gmailOk', '1', 21600); return true;
+  } catch (err) { return false; }
+}
+/**
+ * arg = {row, id, subject, plain, html, files: [{name, data (base64)}], replace}. Makes the draft to the booking's email, with
+ * the two PDFs as its only attachments. A draft already made for the booking: {exists: true}, unless replace, which deletes it
+ * first, so there is one draft per client. Never sends.
+ */
+function createBookingDraft_(arg) {
+  const row = bookingRow_(arg), clients = bookingTab_(TAB.clients), money = sideTab_(TAB.money);
+  const to = String(clients.sheet.getRange(row, need_(clients, 'Email')).getDisplayValue()).trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw new Error('This booking has no email on the tracker. Add it in Details first.');
+  const cell = checked_(money, row, [{ heading: EMAIL.heading, type: 'text', text: '' }], lists_())[0];
+  const files = Array.isArray(arg.files) ? arg.files : [], subject = tidy_(arg.subject, 200);
+  const plain = String(arg.plain == null ? '' : arg.plain).slice(0, 20000), html = String(arg.html == null ? '' : arg.html).slice(0, 60000);
+  if (!subject || !plain.trim() || !html.trim() || files.length !== 2 || files.some(f => !/\.pdf$/i.test(String(f && f.name)) || !f.data)) throw new Error('The booking email needs its words and the two PDFs.');
+  const attachments = files.map(f => Utilities.newBlob(Utilities.base64Decode(String(f.data)), 'application/pdf', tidy_(f.name, 150)));
+  const was = emailIds_(cell.cell.getDisplayValue());
+  try {
+    if (was.draft) {
+      if (!arg.replace) return { exists: true, draft: was.draft };
+      try { GmailApp.getDraft(was.draft).deleteDraft(); } catch (err) { if (gmailRefused_(err)) throw err; /* already sent or deleted */ }
+    }
+    const draft = GmailApp.createDraft(to, subject, plain, { htmlBody: html, attachments: attachments, name: EMAIL.from });
+    const thread = draft.getMessage().getThread().getId();
+    cell.text = 'draft:' + draft.getId() + ' thread:' + thread; writeValue_(cell);
+    SpreadsheetApp.flush();
+    return { draft: draft.getId(), thread: thread, data: read_() };
+  } catch (err) {
+    if (gmailRefused_(err)) throw new Error(EMAIL.notApproved);
+    throw err;
+  }
+}
+/**
+ * On a read, at most every 5 minutes: each booking with a draft's thread and no "Invoice sent" date gets the date its email went,
+ * once that thread has a message that isn't a draft (it was sent from Gmail), and its two PDFs are filed. Quiet when it can't.
+ */
+function checkSentEmails_() {
+  try {
+    const cache = CacheService.getScriptCache();
+    if (cache.get('sentChecked')) return;
+    cache.put('sentChecked', '1', 300);
+    const clients = bookingTab_(TAB.clients), money = sideTab_(TAB.money);
+    if (!money.col[EMAIL.heading] || !money.col[EMAIL.sent]) return;
+    const first = clients.headRow + 1, count = LAST_BOOKING_ROW - clients.headRow, zone = book_().getSpreadsheetTimeZone();
+    const ids = money.sheet.getRange(first, money.col[EMAIL.heading], count, 1).getDisplayValues();
+    const sent = money.sheet.getRange(first, money.col[EMAIL.sent], count, 1).getDisplayValues();
+    let lists = null;
+    for (let i = 0; i < count; i++) {
+      const thread = emailIds_(ids[i][0]).thread;
+      if (!thread || String(sent[i][0]).trim()) continue;
+      let message = null;
+      try { const found = GmailApp.getThreadById(thread); message = found ? found.getMessages().find(m => !m.isDraft()) || null : null; }
+      catch (err) { if (gmailRefused_(err)) return; continue; }
+      if (!message) continue;
+      fileInvoices_(first + i, message);                 // never stops the date being written
+      lists = lists || lists_();
+      writeValue_(checked_(money, first + i, [{ heading: EMAIL.sent, type: 'date', text: Utilities.formatDate(message.getDate(), zone, 'yyyy-MM-dd') }], lists)[0]);
+    }
+    SpreadsheetApp.flush();
+  } catch (err) { /* reading never fails for this */ }
+}
+/** 02 Client Invoices: the script property INVOICES_FOLDER (a link or an id) if set, otherwise found by its name. */
+function invoicesFolder_() {
+  const said = String(PropertiesService.getScriptProperties().getProperty('INVOICES_FOLDER') || '').trim(), id = folderId_(said) || (/^[-\w]{20,}$/.test(said) ? said : '');
+  if (id) return DriveApp.getFolderById(id);
+  const found = DriveApp.getFoldersByName(EMAIL.invoices);
+  return found.hasNext() ? found.next() : null;
+}
+/** The sent email's PDFs, in 02 Client Invoices > "NNN, Name" (made if missing); one already there by that name isn't added again. */
+function fileInvoices_(row, message) {
+  try {
+    const top = invoicesFolder_(); if (!top) return;
+    const name = clientFolderName_(row), same = top.getFoldersByName(name), folder = same.hasNext() ? same.next() : top.createFolder(name);
+    message.getAttachments().filter(a => /\.pdf$/i.test(a.getName())).forEach(a => { if (!folder.getFilesByName(a.getName()).hasNext()) folder.createFile(a.copyBlob()); });
+  } catch (err) { /* the PDFs stay in the sent email */ }
+}
 
 /** Lists the headings a tab should have and hasn't. */
 function missing_(tab, problems) {
@@ -512,6 +613,9 @@ function readBookings_(day, problems) {
       extraDays: number(money.cell(i, 'Extra days')),
       travelFee: number(money.cell(i, 'Travel fee')),
       discount: number(money.cell(i, 'Discount')),
+      emailDraft: emailIds_(money.cell(i, EMAIL.heading)).draft,           // version 40: the booking email's draft and thread, and when it went
+      emailThread: emailIds_(money.cell(i, EMAIL.heading)).thread,
+      invoiceSent: day(money.cell(i, EMAIL.sent)),
 
       eventDay: {
         hours: text(eventDay.cell(i, 'Hours')),
@@ -1433,13 +1537,17 @@ function addBriefPhoto_(arg) {
  * anywhere else is never written to. Gives back {folder, keepLink()}: keepLink() points Photos link at it, after a save.
  * Call before writing anything else: it checks the Photos link cell first.
  */
-function clientFolder_(row, designs) {
+/** A client's folder name, "005, Ruby", in 07 Client Designs and (version 40) 02 Client Invoices. */
+function clientFolderName_(row) {
   const clients = bookingTab_(TAB.clients), money = sideTab_(TAB.money);
   const client = tidy_(clients.sheet.getRange(row, need_(clients, 'Client name')).getDisplayValue(), 80).replace(/[\\/]/g, ' ');
   const invoice = String(money.sheet.getRange(row, need_(money, 'Invoice no.')).getDisplayValue()).trim();
   const number = /^INV-(\d+)$/.exec(invoice);
   if (!number) throw new Error('This booking has no invoice number yet, so its designs folder can’t be named. Add it on the Money tab, then try again.');
-  const name = number[1].slice(-3) + ', ' + client;
+  return number[1].slice(-3) + ', ' + client;
+}
+function clientFolder_(row, designs) {
+  const name = clientFolderName_(row);
   const linkCell = checked_(designs, row, [{ heading: 'Photos link', type: 'text', text: 'https://drive.google.com' }], lists_())[0];
 
   const top = designsFolder_();
