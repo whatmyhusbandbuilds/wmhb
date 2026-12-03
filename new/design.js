@@ -101,7 +101,7 @@ function dsCanvas(img, w, h, crop) {
    client's sticker width (version 35, 650 mm unless set): the top sticker, edge to edge, is that wide, which sets the scale for
    the whole page (nothing is stretched); the top of its first row sits 50 mm below the frame's top inside edge and the bottom
    of the bottom sticker's last row 50 mm above its bottom inside edge; the top sticker's box is centred across. */
-const DS_READ_V = 3, DS_READ_W = 1200;          /* 2: lettering running along an edge, not touching it; scattered single pixels. 3: the page's own measurements only (version 35) */
+const DS_READ_V = 4, DS_READ_W = 1200;          /* 2: lettering running along an edge, not touching it; scattered single pixels. 3: the page's own measurements only (version 35). 4: the background from the edges, not the corners (version 38) */
 /* The sticker width, in whole millimetres (version 35, Aadil): 650 unless the client's is set, never more, at least 50. */
 const DS_WIDTH = { most: 650, least: 50 };
 const dsWidthOk = v => /^\d+$/.test(String(v)) && +v >= DS_WIDTH.least && +v <= DS_WIDTH.most;
@@ -114,20 +114,30 @@ function dsPixels(img, crop, w, h) {
   x.imageSmoothingQuality = "high"; x.drawImage(img, crop[0], crop[1], crop[2], crop[3], 0, 0, w, h);
   try { return x.getImageData(0, 0, w, h); } finally { freeCanvas(c); }
 }
-/** The page's background from its four corners: null when see-through, its colour when plain, "busy" when the corners
-    disagree (a photo or a pattern). */
+/**
+ * The page's background, from thin strips along its four edges, each cut into 12 pieces (version 38): null when see-through,
+ * its colour when most of the pieces agree, "busy" when they don't (a photo or a pattern). A page cropped right to its lettering
+ * has letters on its edges here and there, even filling a corner, but most of its edges are still the background; version 33
+ * took the four corners and needed all of them to agree, so a letter in one corner made such a page read as busy.
+ */
+const DS_BG_PIECES = 12;
 function dsPageBg(d, w, h) {
-  const p = Math.max(2, Math.round(Math.min(w, h) * 0.02)), patches = [[0, 0], [w - p, 0], [0, h - p], [w - p, h - p]], means = [];
+  const t = Math.max(1, Math.round(Math.min(w, h) * 0.01)), n = DS_BG_PIECES, means = [];
   let clear = 0, all = 0;
-  for (const [x0, y0] of patches) {
-    const m = [0, 0, 0]; let n = 0;
-    for (let y = y0; y < y0 + p; y++) for (let x = x0; x < x0 + p; x++) { const i = (y * w + x) * 4; all++; if (d[i + 3] < 32) { clear++; continue; } m[0] += d[i]; m[1] += d[i + 1]; m[2] += d[i + 2]; n++; }
-    if (n) means.push(m.map(v => v / n));
+  const piece = (x0, y0, x1, y1) => {
+    const m = [0, 0, 0]; let k = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * w + x) * 4; all++; if (d[i + 3] < 32) { clear++; continue; } m[0] += d[i]; m[1] += d[i + 1]; m[2] += d[i + 2]; k++; }
+    if (k) means.push(m.map(v => v / k));
+  };
+  for (let s = 0; s < n; s++) {
+    const xa = Math.floor(w * s / n), xb = Math.max(xa + 1, Math.floor(w * (s + 1) / n)), ya = Math.floor(h * s / n), yb = Math.max(ya + 1, Math.floor(h * (s + 1) / n));
+    piece(xa, 0, xb, t); piece(xa, h - t, xb, h); piece(0, ya, t, yb); piece(w - t, ya, w, yb);      /* top, bottom, left, right */
   }
-  if (clear > all * 0.6) return null;
-  if (!means.length) return null;
-  const bg = [0, 1, 2].map(c => means.map(m => m[c]).sort((a, b) => a - b)[Math.floor(means.length / 2)]);
-  return means.some(m => Math.max(...m.map((v, c) => Math.abs(v - bg[c]))) > 40) ? "busy" : bg.map(Math.round);
+  if (clear > all * 0.6 || !means.length) return null;
+  const mid = [0, 1, 2].map(c => means.map(m => m[c]).sort((a, b) => a - b)[Math.floor(means.length / 2)]);
+  const near = means.filter(m => Math.max(...m.map((v, c) => Math.abs(v - mid[c]))) <= 40);
+  if (near.length * 2 <= means.length) return "busy";                       /* half or more of the edges disagree */
+  return [0, 1, 2].map(c => Math.round(near.map(m => m[c]).sort((a, b) => a - b)[Math.floor(near.length / 2)]));      /* the middle one: a piece with a little lettering in it doesn't shade it */
 }
 /** Is the pixel at i lettering? Not see-through, and clearly not the background (a JPG's noise allowed for). */
 const dsInk = bg => bg ? (d, i) => d[i + 3] >= 64 && Math.max(Math.abs(d[i] - bg[0]), Math.abs(d[i + 1] - bg[1]), Math.abs(d[i + 2] - bg[2])) > 48 : (d, i) => d[i + 3] >= 64;
