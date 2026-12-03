@@ -24,7 +24,8 @@ const EMAIL_WORDS = {
 const EMAIL_EVENT = { "Wedding": "wedding", "Engagement party": "engagement party", "Birthday": "birthday", "Anniversary": "anniversary", "Baby shower": "baby shower",
   "Other celebration": "celebration", "Brand / corporate": "event", "Expo / show": "show", "Market / fair": "market" };
 /** The card's pill: where the booking email is up to (card-pill.png). */
-const emailPill = b => /^\d{4}-\d{2}-\d{2}$/.test(txt(b.invoiceSent)) ? EMAIL_WORDS.pillSent(b.invoiceSent) : txt(b.emailDraft) ? EMAIL_WORDS.pillDraft : "";
+const emailPill = b => bookedOffered(b) ? (/^\d{4}-\d{2}-\d{2}$/.test(txt(b.bookedSent)) ? BOOKED_WORDS.pillSent(b.bookedSent) : txt(b.bookedDraft) ? BOOKED_WORDS.pillDraft : BOOKED_WORDS.pillReady)      /* version 41 */
+  : /^\d{4}-\d{2}-\d{2}$/.test(txt(b.invoiceSent)) ? EMAIL_WORDS.pillSent(b.invoiceSent) : txt(b.emailDraft) ? EMAIL_WORDS.pillDraft : "";
 const emMoney = n => Number.isInteger(n) ? money(n) : pdfMoney(n);
 
 /**
@@ -46,6 +47,16 @@ function bookingEmail(b) {
   const rest = ["Balance ", [emMoney(balance)]].concat(p.bond != null ? [" and refundable bond ", [emMoney(p.bond)]] : []);
   list.push(rest.concat(closeIn ? [": with your deposit, within 48 hours"] : due ? [": by ", [pdfDay(due, true)]] : [": as on the invoice"]));
   const after = [["To pay, please use the bank details on the invoice with the reference ", [txt(b.invoice)], "."], ["Sara will be in touch about your board design."], ["Thanks,"]];
+  const out = emailRender(paras, list, after, pay);
+  return { to: txt(b.email), subject: EMAIL_WORDS.subject, html: out.html, plain: out.plain, first };
+}
+
+/**
+ * Any client email's body (version 40's layout, version 41's too): the 600 px wrapper, paragraphs, the list, the sign-off and the
+ * signature (the logo by its link, the yellow line, then the Settings tab's name and phone), and the same words as plain text.
+ * Each line is a list of pieces: plain words, or [words] for bold.
+ */
+function emailRender(paras, list, after, pay) {
   const sign = [txt(pay.signedBy), "What My Husband Builds", "Video guestbook hire, Auckland and Hamilton", txt(pay.phone), "team@wmhb.co.nz", "@whatmyhusbandbuilds on Instagram"].filter(Boolean);
   const html = line => line.map(x => Array.isArray(x) ? "<b>" + esc(x[0]) + "</b>" : esc(x)).join(""), plain = line => line.map(x => Array.isArray(x) ? x[0] : x).join("");
   const P = "<p style=\"margin:0 0 14px\">";
@@ -57,7 +68,34 @@ function bookingEmail(b) {
     "<div style=\"width:240px;height:0;border-top:2px solid #F1C22D;margin:12px 0 10px\"></div>" +
     "<p style=\"margin:0\">" + sign.map(esc).join("<br>") + "</p></div>";
   const text = paras.map(plain).join("\n\n") + "\n\n" + list.map(l => "- " + plain(l)).join("\n") + "\n\n" + after.map(plain).join("\n\n") + "\n\n" + sign.join("\n") + "\n";
-  return { to: txt(b.email), subject: EMAIL_WORDS.subject, html: body, plain: text, first };
+  return { html: body, plain: text };
+}
+
+/* ---------- You're booked (version 41, stage 7 part 4): once the deposit is in, a draft reply in the booking email's thread ----------
+   With the updated invoice (what has been paid, what is still owing) and nothing else. With no sent booking email, the script
+   makes a new draft with its own subject instead. Never sent: Aadil sends it from Gmail. */
+const BOOKED_WORDS = {
+  sheet: "You’re booked", action: "You’re booked email",
+  subjectNew: "You’re booked: your wmhb video guestbook", subjectReply: "Re: " + EMAIL_WORDS.subject,
+  again: who => "There’s already a You’re booked draft for " + who + " in Gmail. Make another?",
+  done: who => "The You’re booked email for " + who + " is in Gmail drafts. Check it there and press send.",
+  pillReady: "You’re booked: ready to make", pillDraft: "You’re booked: draft in Gmail",
+  pillSent: iso => "You’re booked: sent " + dParts(iso).d + " " + dParts(iso).mo
+};
+/** You're booked is offered once the deposit is in (the booking has moved on from Waiting on deposit), while the event is to come. */
+const bookedOffered = b => { const f = moneyOf(b); return !f.cancelled && f.stage !== "waiting" && !f.past; };
+/** The You're booked email: {to, subject, html, plain, first}. Paid in full: "you're all paid up", and the bond only if still owed. */
+function bookedEmail(b) {
+  const p = keenPay(pdfValues(b), true), f = moneyOf(b), pay = S.data.pay || {}, total = num(b.total), received = f.received;
+  const first = calendarName(txt(b.client)), owing = Math.max(0, total - received), bond = p.bond != null && f.bond !== "held" && f.bond !== "back" ? p.bond : null;
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(txt(b.date)) ? pdfDay(b.date, true) : "your date", due = f.balanceDue;
+  const paras = [["Hi " + first + ","], owing <= 0 ? ["Thanks, we’ve received your payment of ", [emMoney(received)], ", so you’re all paid up."]
+    : ["Thanks, we’ve received your " + (f.deposit != null && Math.abs(received - f.deposit) < 0.005 ? "deposit" : "payment") + " of ", [emMoney(received)], ", so " + date + " is locked in for you."]];
+  const owed = (owing > 0 ? ["balance ", [emMoney(owing)]] : []).concat(owing > 0 && bond != null ? [" and "] : [], bond != null ? ["refundable bond ", [emMoney(bond)]] : []);
+  const list = (owed.length ? [["Still to pay: "].concat(owed, due ? [", by ", [pdfDay(due, true)]] : [], [" (use the bank details on the invoice with the reference ", [txt(b.invoice)], ")"])] : [])
+    .concat([["Your updated invoice is attached."]]);
+  const out = emailRender(paras, list, [["Sara will be in touch about your board design."], ["Thanks,"]], pay);
+  return { to: txt(b.email), subject: txt(b.emailThread) && txt(b.invoiceSent) ? BOOKED_WORDS.subjectReply : BOOKED_WORDS.subjectNew, html: out.html, plain: out.plain, first };
 }
 
 /* ---------- the sheet (booking-email.png): the email, its two PDFs (pdf.js's rows, with Open and Share), and the button ---------- */
@@ -69,20 +107,27 @@ function emailStop(b, invoiceStop) {
   if (!S.data.gmail) return EMAIL_WORDS.notApproved;
   return "";
 }
-function openBookingEmail(row) {
+/* the two emails' sheets differ in their words, their call and their PDFs: the booking email has both, You're booked the invoice only */
+const EMAIL_KINDS = {
+  booking: { title: () => EMAIL_WORDS.sheet, make: b => bookingEmail(b), fn: "createBookingDraft", has: b => txt(b.emailDraft), again: w => EMAIL_WORDS.again(w), done: w => EMAIL_WORDS.done(w), agreement: true },
+  booked: { title: () => BOOKED_WORDS.sheet, make: b => bookedEmail(b), fn: "createBookedDraft", has: b => txt(b.bookedDraft), again: w => BOOKED_WORDS.again(w), done: w => BOOKED_WORDS.done(w), agreement: false }
+};
+function openBookingEmail(row) { openEmailSheet(row, "booking"); }
+function openBookedEmail(row) { openEmailSheet(row, "booked"); }      /* version 41 */
+function openEmailSheet(row, kind) {
   const b = bookingAt(row); if (!b) return;
-  const pay = S.data.pay, e = bookingEmail(b), invoiceStop = !pay ? PDF_WORDS.oldScript : !txt(pay.accountNumber) ? PDF_WORDS.noAccount : pdfLinesOff(b);
-  const state = { row, id: b.id, ask: false, saving: false, stop: emailStop(b, invoiceStop) };
-  pdOpen({ title: EMAIL_WORDS.sheet, sub: txt(b.client) + ", " + txt(b.invoice), older: pdfOlder(b), email: state, items: [
-      { key: "invoice", name: pdfInvoiceName(b), stop: invoiceStop, make: () => invoicePdf(invoiceOf(b)) },
-      { key: "agreement", name: pdfAgreementName(txt(b.client)), make: () => agreementPdf(agreementOf(b)) }],
+  const K = EMAIL_KINDS[kind], pay = S.data.pay, e = K.make(b), invoiceStop = !pay ? PDF_WORDS.oldScript : !txt(pay.accountNumber) ? PDF_WORDS.noAccount : pdfLinesOff(b);
+  const state = { row, id: b.id, kind, ask: false, saving: false, stop: emailStop(b, invoiceStop) };
+  pdOpen({ title: K.title(), sub: txt(b.client) + ", " + txt(b.invoice), older: pdfOlder(b), email: state, items: [
+      { key: "invoice", name: pdfInvoiceName(b), stop: invoiceStop, make: () => invoicePdf(invoiceOf(b)) }].concat(K.agreement ?
+      [{ key: "agreement", name: pdfAgreementName(txt(b.client)), make: () => agreementPdf(agreementOf(b)) }] : []),
     head: () => "<div class=\"em-head wm-card\"><div class=\"em-kv\"><span>To</span><b>" + esc(e.to || "No email yet") + "</b></div><div class=\"em-kv\"><span>Subject</span><b>" + esc(e.subject) + "</b></div></div>" +
       "<div class=\"em-card\" aria-label=\"The email as it will read\">" + e.html.replace(/<img [^>]*>/, "") + "</div>",
     foot: () => {
       const s = state, ready = pd && pd.items.every(it => it.blob);
       if (s.stop.trim()) return "<p class=\"warn soft em-stop\">" + esc(s.stop) + "</p>";
       if (s.stop) return "";
-      if (s.ask) return "<p class=\"em-ask\" role=\"status\">" + esc(EMAIL_WORDS.again(e.first)) + "</p><div class=\"ds-two\"><button class=\"btn big\" type=\"button\" data-do=\"em-yes\" data-fid=\"em-yes\">Make another</button><button class=\"btn line\" type=\"button\" data-do=\"em-no\" data-fid=\"em-no\">Keep the one there</button></div>";
+      if (s.ask) return "<p class=\"em-ask\" role=\"status\">" + esc(K.again(e.first)) + "</p><div class=\"ds-two\"><button class=\"btn big\" type=\"button\" data-do=\"em-yes\" data-fid=\"em-yes\">Make another</button><button class=\"btn line\" type=\"button\" data-do=\"em-no\" data-fid=\"em-no\">Keep the one there</button></div>";
       return "<button class=\"btn big em-go\" type=\"button\" data-do=\"em-go\" data-fid=\"em-go\"" + (ready && !s.saving ? "" : " disabled") + ">" + (s.saving ? EMAIL_WORDS.saving : EMAIL_WORDS.button) + "</button><p class=\"dnote em-under\">" + EMAIL_WORDS.under + "</p>";
     } });
 }
@@ -90,17 +135,19 @@ const emB64 = async blob => { const a = new Uint8Array(await blob.arrayBuffer())
 /** Put it in Gmail drafts. A draft already made for the booking is asked about first; yes deletes it before the new one is made. */
 async function emailToDrafts(replace) {
   const s = pd && pd.email, b = s && bookingAt(s.row); if (!s || !b || s.saving || s.stop) return;
-  if (!replace && txt(b.emailDraft)) { s.ask = true; pdDraw(); return; }
+  const K = EMAIL_KINDS[s.kind];
+  if (!replace && K.has(b)) { s.ask = true; pdDraw(); return; }
   const files = pd.items.map(it => it.blob ? { name: it.name, blob: it.blob } : null); if (files.some(x => !x)) return;
-  const e = bookingEmail(b), row = s.row, err = () => $("#err", dlg);
+  const e = K.make(b), row = s.row, err = () => $("#err", dlg);
   s.ask = false; s.saving = true; pdDraw();
   const arg = { row, id: b.id, subject: e.subject, plain: e.plain, html: e.html, replace: !!replace, files: await Promise.all(files.map(async f => ({ name: f.name, data: await emB64(f.blob) }))) };
-  const res = await save("createBookingDraft", arg, () => {});
+  if (s.kind === "booked") delete arg.subject;                              /* the script keeps the thread's subject, or gives its own */
+  const res = await save(K.fn, arg, () => {});
   if (!pd || pd.email !== s) return;
   s.saving = false;
   if (res && res.exists) { s.ask = true; pdDraw(); return; }                 /* another phone made one meanwhile */
   if (!res) { pdDraw(); const box = err(); if (box) box.textContent = $("#toast").textContent; return; }
-  hide(); toast(EMAIL_WORDS.done(e.first));
+  hide(); toast(K.done(e.first));
 }
 Object.assign(TAPS, {
   "em-go": () => emailToDrafts(false),

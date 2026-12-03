@@ -162,7 +162,9 @@ function cardFace(item) {
     "<span class=\"fbm2 floc\">" + cardIcon(PIN, 15) + "<span>" + esc(lines[2]) + "</span></span></button></div>" +
     (leaf ? leafHtml(item, leaf) : "") +
     "<div class=\"facts fthree\">" + CARD_ACTS.map(a => a[0] === "details" ? checklistBtn(b) : a[0] === "design" ? designTile(b) : "<button type=\"button\" class=\"fact\" data-act=\"" + a[0] + "\" data-fid=\"fc-" + a[0] + "\" aria-label=\"" + a[1] + ", " + esc(b.client) + "\">" + cardIcon(QUICK_ICON[a[0]], 26) + "<span>" + a[1] + "</span></button>").join("") +
-      "<button type=\"button\" class=\"fact fdoc\" data-act=\"docs\" data-fid=\"fc-docs\" aria-haspopup=\"dialog\" aria-label=\"Booking email, " + esc(b.client) + "\">" + cardIcon(DOC_ICON, 22) + "<span>Booking email</span></button></div>" +
+      /* once the deposit is in, the You're booked email takes its place (version 41) */
+      (bookedOffered(b) ? "<button type=\"button\" class=\"fact fdoc\" data-act=\"booked\" data-fid=\"fc-booked\" aria-haspopup=\"dialog\" aria-label=\"" + BOOKED_WORDS.action + ", " + esc(b.client) + "\">" + cardIcon(DOC_ICON, 22) + "<span>" + BOOKED_WORDS.action + "</span></button></div>"
+        : "<button type=\"button\" class=\"fact fdoc\" data-act=\"docs\" data-fid=\"fc-docs\" aria-haspopup=\"dialog\" aria-label=\"Booking email, " + esc(b.client) + "\">" + cardIcon(DOC_ICON, 22) + "<span>Booking email</span></button></div>") +
     /* along the bottom (version 26): the invoice number, and the swipe's Cancel as "Cancel or change date" */
     "<div class=\"fbot\"><span class=\"finv\">" + esc(txt(b.invoice)) + "</span><button type=\"button\" class=\"fcx\" data-act=\"cancel\" data-fid=\"fc-cancel\" aria-haspopup=\"dialog\" aria-label=\"Cancel or change date, " + esc(b.client) + "\">Cancel or change date</button></div></div>";
 }
@@ -267,6 +269,7 @@ function fcAct(act) {
   else if (act === "bond") openBond(row);
   else if (act === "cancel") openCancel(row);                                    /* the same sheet as the swipe's Cancel (version 26) */
   else if (act === "docs") openBookingEmail(row);                                /* the booking email and its two PDFs (version 40, email.js) */
+  else if (act === "booked") openBookedEmail(row);                               /* the You're booked email (version 41) */
   else openDetails(row);
 }
 /** The Money sheet with its bond in view and focused, where the bond is ticked as paid (version 24). */
