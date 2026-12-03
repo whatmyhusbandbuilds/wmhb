@@ -71,10 +71,11 @@ function demoServer(fn, arg) {
         on(bk(12, 8, "Glow Studio (Mia)", at(9), "Brand / corporate", "To confirm, likely their studio", "Corporate half day", 910, { travelFee: 80, phone: "09 555 0100", gotInTouch: "Messenger", handle: "sample.glowstudio",
           notes: "Brand colours on the board: black and gold\nInvoice the studio, not Mia" }), { runningIt: "Aadil" }),
         bk(13, 9, "Kiri", at(20), "Birthday", "", "Celebration hire", 450, { cancelled: "Yes", cancelReason: "Changed plans", refund: 0 }),
-        on(bk(14, 10, "Aroha", at(30), "Birthday", "Beach Club", "Celebration hire", 910, { phone: "021 555 0166", gotInTouch: "Instagram", handle: "@sample.aroha" }), {},
+        on(bk(14, 10, "Aroha", at(30), "Birthday", "Beach Club", "Celebration hire", 910, { email: "aroha@example.com", emailDraft: "sampledraft1", emailThread: "samplethread1", phone: "021 555 0166", gotInTouch: "Instagram", handle: "@sample.aroha" }), {},
           { stickerWidth: 450, files: { screen: "", sticker: "sampledesignfile000201", top: "", bottom: "" } }),      /* version 35: a sticker page with a mark above the wording, at 450 mm */
         /* version 37: a second booking on Tane Rewi's day, so the guestbooks show: Tane (INV-0004) has A, Priya B */
-        bk(15, 11, "Priya", at(11), "Birthday", "Sports Club", "Celebration hire", 450, { phone: "021 555 0188", gotInTouch: "Text or call", handle: "021 555 0188" })
+        /* version 40: Aroha's booking email is a draft in Gmail; Priya's went yesterday, so her deposit is due tomorrow */
+        bk(15, 11, "Priya", at(11), "Birthday", "Sports Club", "Celebration hire", 450, { emailDraft: "sampledraft2", emailThread: "samplethread2", invoiceSent: at(-1), phone: "021 555 0188", gotInTouch: "Text or call", handle: "021 555 0188" })
       ],
       enquiries: [
         eq(2, "Rangi", "Instagram @sample.rangi", "Wedding", "", "", "Cancelled", "Cancelled"),
@@ -205,6 +206,17 @@ function demoServer(fn, arg) {
       hostHours: num(f["Host hours"]), extraHours: num(f["Extra hours"]), extraDays: num(f["Extra days"]), travelFee: num(f["Travel fee"]), discount: num(f["Discount"]) });
     if (times["Start time"]) { const tp = times["Start time"].split(":").map(Number); db.bookings[db.bookings.length - 1].eventDay.startTime = (tp[0] % 12 || 12) + ":" + String(tp[1]).padStart(2, "0") + (tp[0] < 12 ? " AM" : " PM"); }      /* as a sheet shows a time */
     if (q) { q.status = "Waiting on deposit"; q.what = "Moved to bookings"; q.bookingId = id; }
+  } else if (fn === "createBookingDraft") {
+    /* version 40: the draft in Gmail (here: remembered only); one per client, the old one deleted first when he says so. Never sent */
+    const b = db.bookings.find(x => x.row === arg.row && x.id === arg.id); if (!b) throw told("The bookings have moved. Press Refresh and try again.");
+    if (db.gmail === false) throw told("Gmail isn’t approved yet. Ask Claude chat for the two-minute steps.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email || "")) throw told("This booking has no email on the tracker. Add it in Details first.");
+    if (b.emailDraft && !arg.replace) return new Promise(done => setTimeout(() => done({ exists: true, draft: b.emailDraft }), 350));
+    db.drafts = db.drafts || [];
+    if (b.emailDraft) db.drafts.push({ deleted: b.emailDraft });
+    b.emailDraft = "sampledraft" + (100 + db.drafts.length); b.emailThread = "samplethread" + (100 + db.drafts.length);
+    db.drafts.push({ made: b.emailDraft, to: b.email, subject: arg.subject, files: (arg.files || []).map(f => f.name) });
+    more = { draft: b.emailDraft, thread: b.emailThread };
   } else if (fn === "addEnquiry") {
     /* as addEnquiry_ in Code.gs (version 28): a new row at the bottom of Enquiries, Received today, Status New */
     const f = arg.fields || arg, ALLOWED = ["Name", "Got in touch by", "Handle or number", "Event type", "Event date", "Message"];
@@ -411,7 +423,8 @@ function demoServer(fn, arg) {
     expenses: db.expenses.map((x, i) => Object.assign({ row: 5 + i, client: who(x.invoice) }, x)),
     reports: { income, expenses: spent, profit: income - spent, expected: bookings.reduce((s, b) => s + b.owing, 0), bondsHeld: held, bank: income - spent + held },
     lists: db.lists, packages: db.packs.map(p => ({ name: p[0], price: p[2] === "" ? null : p[2] })), prices, packing: PACKING, videosFolder: db.videosFolder || "",
-    pay: db.pay || { bank: "Sample Bank", accountName: "Sample Name", accountNumber: "00-0000-0000000-00", signedBy: "Sample Name" },      /* version 39: made up; the real ones are only ever on the tracker's Settings tab */
+    pay: db.pay || { bank: "Sample Bank", accountName: "Sample Name", accountNumber: "00-0000-0000000-00", signedBy: "Sample Name", phone: "021 555 0100" },
+    gmail: db.gmail !== false,                       /* version 40: Gmail approved (db.gmail = false shows the sheet before it is) */      /* version 39: made up; the real ones are only ever on the tracker's Settings tab */
     problems: []
   };
   /* the real back end takes a moment, and so does this one, so the screens can be checked the way they will really feel */
