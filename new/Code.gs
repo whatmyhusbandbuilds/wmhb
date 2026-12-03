@@ -214,7 +214,8 @@ const CHANGES = {
   saveDesignBoard: arg => saveDesignBoard_(arg),
   setStickerWidth: arg => setStickerWidth_(arg),
   linkDesignFile: arg => linkDesignFile_(arg),
-  createBookingDraft: arg => createBookingDraft_(arg)
+  createBookingDraft: arg => createBookingDraft_(arg),
+  createBookedDraft: arg => createBookedDraft_(arg)
 };
 const has_ = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
@@ -429,7 +430,11 @@ payDetails_.none = () => ({ bank: '', accountName: '', accountNumber: '', signed
 const EMAIL = { heading: 'Booking email', sent: 'Invoice sent', from: 'What My Husband Builds', invoices: '02 Client Invoices',
   notApproved: 'Gmail isn’t approved yet. Ask Claude chat for the two-minute steps.' };
 const gmailRefused_ = err => /permission|authori[sz]/i.test(String((err && err.message) || err));
-const emailIds_ = text => { const d = /draft:(\S+)/.exec(String(text)), t = /thread:(\S+)/.exec(String(text)); return { draft: d ? d[1] : '', thread: t ? t[1] : '' }; };
+/* The Money "Booking email" cell: "draft:… thread:…" (version 40), then the You're booked draft (version 41): "booked:… bookedThread:…
+   bookedAt:… bookedSent:…". No other heading is needed. */
+const EMAIL_PARTS = ['draft', 'thread', 'booked', 'bookedThread', 'bookedAt', 'bookedSent'];
+const emailIds_ = text => EMAIL_PARTS.reduce((out, k) => { const m = new RegExp('(?:^|\\s)' + k + ':(\\S+)').exec(String(text == null ? '' : text)); out[k] = m ? m[1] : ''; return out; }, {});
+const emailCell_ = ids => EMAIL_PARTS.filter(k => ids[k]).map(k => k + ':' + ids[k]).join(' ');
 
 /** Run this once from the editor to approve Gmail (the booking email's drafts). It only reads the account's aliases. */
 function approveGmail() {
@@ -466,13 +471,60 @@ function createBookingDraft_(arg) {
     }
     const draft = GmailApp.createDraft(to, subject, plain, { htmlBody: html, attachments: attachments, name: EMAIL.from });
     const thread = draft.getMessage().getThread().getId();
-    cell.text = 'draft:' + draft.getId() + ' thread:' + thread; writeValue_(cell);
+    cell.text = emailCell_(Object.assign(was, { draft: draft.getId(), thread: thread })); writeValue_(cell);      /* a You're booked draft's parts are kept */
     SpreadsheetApp.flush();
     return { draft: draft.getId(), thread: thread, data: read_() };
   } catch (err) {
     if (gmailRefused_(err)) throw new Error(EMAIL.notApproved);
     throw err;
   }
+}
+/**
+ * Version 41: the You're booked email, once the deposit is in. arg = {row, id, plain, html, files: [the updated invoice], replace}.
+ * A draft reply in the booking email's thread, to its last sent message, so its subject stays the thread's; with no sent thread
+ * (no booking email, never sent, or gone), a new draft to the booking's email. Only the invoice is attached. A You're booked draft
+ * already made: {exists: true}, unless replace, which deletes it first. Never sends.
+ */
+const BOOKED_SUBJECT = 'You’re booked: your wmhb video guestbook';
+function createBookedDraft_(arg) {
+  const row = bookingRow_(arg), clients = bookingTab_(TAB.clients), money = sideTab_(TAB.money);
+  const to = String(clients.sheet.getRange(row, need_(clients, 'Email')).getDisplayValue()).trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw new Error('This booking has no email on the tracker. Add it in Details first.');
+  const cell = checked_(money, row, [{ heading: EMAIL.heading, type: 'text', text: '' }], lists_())[0];
+  const files = Array.isArray(arg.files) ? arg.files : [];
+  const plain = String(arg.plain == null ? '' : arg.plain).slice(0, 20000), html = String(arg.html == null ? '' : arg.html).slice(0, 60000);
+  if (!plain.trim() || !html.trim() || files.length !== 1 || !/\.pdf$/i.test(String(files[0] && files[0].name)) || !files[0].data) throw new Error('The You’re booked email needs its words and the updated invoice.');
+  const options = { htmlBody: html, attachments: [Utilities.newBlob(Utilities.base64Decode(String(files[0].data)), 'application/pdf', tidy_(files[0].name, 150))], name: EMAIL.from };
+  const ids = emailIds_(cell.cell.getDisplayValue());
+  try {
+    if (ids.booked) {
+      if (!arg.replace) return { exists: true, draft: ids.booked };
+      try { GmailApp.getDraft(ids.booked).deleteDraft(); } catch (err) { if (gmailRefused_(err)) throw err; /* already sent or deleted */ }
+    }
+    let draft = null, thread = '', reply = false;
+    if (ids.thread) {
+      let found = null;
+      try { found = GmailApp.getThreadById(ids.thread); } catch (err) { if (gmailRefused_(err)) throw err; }
+      const sent = found ? found.getMessages().filter(m => !m.isDraft()) : [];
+      if (sent.length) { draft = sent[sent.length - 1].createDraftReply(plain, options); thread = ids.thread; reply = true; }
+    }
+    if (!draft) { draft = GmailApp.createDraft(to, BOOKED_SUBJECT, plain, options); thread = draft.getMessage().getThread().getId(); }
+    Object.assign(ids, { booked: draft.getId(), bookedThread: thread, bookedAt: String(Date.now()), bookedSent: '' });
+    cell.text = emailCell_(ids); writeValue_(cell);
+    SpreadsheetApp.flush();
+    return { draft: ids.booked, thread: thread, reply: reply, data: read_() };
+  } catch (err) {
+    if (gmailRefused_(err)) throw new Error(EMAIL.notApproved);
+    throw err;
+  }
+}
+/** The day a You're booked draft went: '' while it is still a draft (or nothing from us has gone in its thread since it was made). */
+function bookedSentDay_(ids, zone) {
+  try { if (GmailApp.getDraft(ids.booked)) return ''; } catch (err) { if (gmailRefused_(err)) throw err; /* the draft is gone: sent, or deleted */ }
+  const me = String(Session.getEffectiveUser().getEmail()).toLowerCase(), since = Number(ids.bookedAt) || 0;
+  const thread = GmailApp.getThreadById(ids.bookedThread || ids.thread); if (!thread) return '';
+  const mine = thread.getMessages().filter(m => !m.isDraft() && m.getDate().getTime() >= since - 60000 && String(m.getFrom()).toLowerCase().indexOf(me) >= 0);
+  return mine.length ? Utilities.formatDate(mine[mine.length - 1].getDate(), zone, 'yyyy-MM-dd') : '';
 }
 /**
  * On a read, at most every 5 minutes: each booking with a draft's thread and no "Invoice sent" date gets the date its email went,
@@ -490,7 +542,13 @@ function checkSentEmails_() {
     const sent = money.sheet.getRange(first, money.col[EMAIL.sent], count, 1).getDisplayValues();
     let lists = null;
     for (let i = 0; i < count; i++) {
-      const thread = emailIds_(ids[i][0]).thread;
+      const part = emailIds_(ids[i][0]);
+      if (part.booked && !part.bookedSent) {                 /* version 41: the You're booked draft, once it has gone */
+        let day = '';
+        try { day = bookedSentDay_(part, zone); } catch (err) { if (gmailRefused_(err)) return; }
+        if (day) { lists = lists || lists_(); part.bookedSent = day; writeValue_(checked_(money, first + i, [{ heading: EMAIL.heading, type: 'text', text: emailCell_(part) }], lists)[0]); }
+      }
+      const thread = part.thread;
       if (!thread || String(sent[i][0]).trim()) continue;
       let message = null;
       try { const found = GmailApp.getThreadById(thread); message = found ? found.getMessages().find(m => !m.isDraft()) || null : null; }
@@ -616,6 +674,8 @@ function readBookings_(day, problems) {
       emailDraft: emailIds_(money.cell(i, EMAIL.heading)).draft,           // version 40: the booking email's draft and thread, and when it went
       emailThread: emailIds_(money.cell(i, EMAIL.heading)).thread,
       invoiceSent: day(money.cell(i, EMAIL.sent)),
+      bookedDraft: emailIds_(money.cell(i, EMAIL.heading)).booked,          // version 41: the You're booked draft, and when it went
+      bookedSent: emailIds_(money.cell(i, EMAIL.heading)).bookedSent,
 
       eventDay: {
         hours: text(eventDay.cell(i, 'Hours')),
