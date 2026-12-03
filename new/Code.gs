@@ -395,9 +395,28 @@ function read_(lists, problems) {
     prices: tryTo(() => tab_(TAB.prices).getDataRange().getDisplayValues(), []),   // the Prices tab as it reads, from A1
     packing: PACKING,
     videosFolder: String(PropertiesService.getScriptProperties().getProperty('VIDEOS_FOLDER') || ''),
+    pay: tryTo(() => payDetails_(), payDetails_.none()),   // version 39: for the invoice; read_ only ever answers a request with the key
     problems: wrong
   };
 }
+
+/*
+ * Version 39: how a client pays, for the invoice and the agreement. The Settings tab's "How to pay" block holds a label in column
+ * B and its value in C: Bank, Account name, Account number, Signed by. They are found by their labels (under "How to pay" when
+ * that heading is there), not by row. Only read_ gives them out, and read_ answers only requests that carry the key: never the
+ * public enquiry form. Nothing about them is in this file.
+ */
+const PAY_LABELS = { bank: 'Bank', accountName: 'Account name', accountNumber: 'Account number', signedBy: 'Signed by' };
+function payDetails_() {
+  const rows = tab_(TAB.settings).getDataRange().getDisplayValues(), label = row => String(row[1] == null ? '' : row[1]).trim().toLowerCase();
+  const from = Math.max(0, rows.findIndex(row => label(row) === 'how to pay')), out = payDetails_.none();
+  Object.keys(PAY_LABELS).forEach(key => {
+    const at = rows.findIndex((row, r) => r >= from && label(row) === PAY_LABELS[key].toLowerCase());
+    if (at >= 0) out[key] = String(rows[at][2] == null ? '' : rows[at][2]).trim();
+  });
+  return out;
+}
+payDetails_.none = () => ({ bank: '', accountName: '', accountNumber: '', signedBy: '' });
 
 /** Lists the headings a tab should have and hasn't. */
 function missing_(tab, problems) {
