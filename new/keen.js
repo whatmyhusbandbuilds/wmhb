@@ -69,27 +69,27 @@ const kfSpan = days => days % 7 === 0 ? kfPlural(days / 7, "week") : kfPlural(da
  * deposit = null when none can be told for the package; due = the balance's due date (null without an event date);
  * dueNow = that day is today or earlier; bond = its amount when the package takes one, else null.
  */
-function keenPay(v) {
+function keenPay(v, made) {           /* made: a booking already made (the invoice, version 39): its custom price counts whatever its package, as the tracker's formula has it */
   const T = kfTerms(), name = txt(v["Package"]);
   if (!name) return { ready: false };
   const pkg = T.packages[name] || null, custom = sameWords(name, "Custom"), rows = [];
-  const listed = (S.data.packages || []).find(p => p.name === name), price = custom ? kfNum(v["Custom price"]) : listed && listed.price != null ? listed.price : pkg && pkg.price != null ? pkg.price : 0;
-  rows.push({ label: custom ? "Custom" : name + (pkg && pkg.hours ? ", " + kfPlural(pkg.hours, "hour") : ""), amount: price });
+  const listed = (S.data.packages || []).find(p => p.name === name), price = custom || (made && kfNum(v["Custom price"])) ? kfNum(v["Custom price"]) : listed && listed.price != null ? listed.price : pkg && pkg.price != null ? pkg.price : 0;
+  rows.push({ key: "package", label: custom ? "Custom" : name + (pkg && pkg.hours ? ", " + kfPlural(pkg.hours, "hour") : ""), amount: price });      /* key: what the invoice's line is (version 39) */
   KEEN_EXTRAS.forEach(x => {
     if (kfIncluded(pkg, x.name)) return;
     const each = kfPriceOf(x.name);
     if (each == null) return;
-    if (x.hourly) { const h = v["Host"] === "Yes" ? kfNum(v[x.key]) : 0; if (h) rows.push({ label: x.label + ", " + kfPlural(h, "hour"), amount: h * each }); }
-    else if (v[x.key] === "Yes") rows.push({ label: x.label, amount: each });
+    if (x.hourly) { const h = v["Host"] === "Yes" ? kfNum(v[x.key]) : 0; if (h) rows.push({ key: x.key, label: x.label + ", " + kfPlural(h, "hour"), amount: h * each }); }
+    else if (v[x.key] === "Yes") rows.push({ key: x.key, label: x.label, amount: each });
   });
   const hours = kfIncluded(pkg, KEEN_MORE[0].name) ? 0 : kfNum(v["Extra hours"]), hourly = pkg && pkg.extraHour != null ? pkg.extraHour : kfPriceOf(KEEN_MORE[0].name);
-  if (hours && hourly != null) rows.push({ label: kfPlural(hours, "extra hour"), amount: hours * hourly });
+  if (hours && hourly != null) rows.push({ key: "Extra hours", label: kfPlural(hours, "extra hour"), amount: hours * hourly });
   const days = kfIncluded(pkg, KEEN_MORE[1].name) ? 0 : kfNum(v["Extra days"]), daily = kfPriceOf(KEEN_MORE[1].name);
-  if (days && daily != null) rows.push({ label: kfPlural(days, "extra day"), amount: days * daily });
+  if (days && daily != null) rows.push({ key: "Extra days", label: kfPlural(days, "extra day"), amount: days * daily });
   const second = kfPriceOf(KEEN_SECOND.name);
-  if (v["Second event"] === "Yes" && !kfIncluded(pkg, KEEN_SECOND.name) && second != null) rows.push({ label: "Second event", amount: second });
-  if (kfNum(v["Travel fee"])) rows.push({ label: "Travel fee", amount: kfNum(v["Travel fee"]) });
-  if (kfNum(v["Discount"])) rows.push({ label: "Discount", amount: -kfNum(v["Discount"]) });
+  if (v["Second event"] === "Yes" && !kfIncluded(pkg, KEEN_SECOND.name) && second != null) rows.push({ key: "Second event", label: "Second event", amount: second });
+  if (kfNum(v["Travel fee"])) rows.push({ key: "Travel fee", label: "Travel fee", amount: kfNum(v["Travel fee"]) });
+  if (kfNum(v["Discount"])) rows.push({ key: "Discount", label: "Discount", amount: -kfNum(v["Discount"]) });
   const total = Math.round(rows.reduce((s, r) => s + r.amount, 0) * 100) / 100;
   const deposit = depositOf({ pkg: name, type: v["Event type"], invoice: "" }, T, total);
   const date = /^\d{4}-\d{2}-\d{2}$/.test(txt(v["Event date"])) ? v["Event date"] : null, dueDays = pkg ? pkg.dueDays : null;

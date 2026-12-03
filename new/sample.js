@@ -59,14 +59,16 @@ function demoServer(fn, arg) {
         bk(6, 2, "Olivia", at(-10), "Birthday", "Golf Resort", "Celebration hire", 910),
         on(bk(7, 3, "Charlotte", at(17), "Birthday", "City Hotel", "Celebration hire", 1150, { email: "charlotte@example.com", gotInTouch: "Email", notes: "Surprise for her partner: keep it off Instagram until the night\nGuests from 7pm, speeches at 8" }), { venueConfirmed: "Yes" }, { names: "Charlotte's 30th", files: { screen: "sampledesignfile000101", sticker: "", top: "", bottom: "" } }),
         on(bk(8, 4, "Tane Rewi", at(11), "Birthday", "Community Hall", "Celebration hire", 910, { phone: "021 555 0101", suburb: "Henderson", gotInTouch: "Text or call", handle: "021 555 0101" }), { hours: "4", setupTime: "2:00 PM", runningIt: "Sara", venueConfirmed: "Yes", feePaid: "Yes", bondPaid: "Yes", designApproved: "Yes" }, { screen: "Style 4: Arch", board: "Style 1: Classic" }),
-        on(bk(9, 5, "Ruby Carter", at(24), "Wedding", "Valley Estate", "Forever", 1270, { hostHours: 2, insta: "@sample.ruby", gotInTouch: "Instagram", handle: "@sample.ruby", source: "Instagram",
+        /* version 39: Ruby and Mele's totals are the tracker's formula, so the invoice's lines add up to them (Ruby $1,170 + a 2-hour host $100 = $1,270,
+           Mele $900 + battery power $90 = $990, as before). Glow Studio is kept wrong on purpose: an $80 travel fee its total leaves out ($990 against $910) */
+        on(bk(9, 5, "Ruby Carter", at(24), "Wedding", "Valley Estate", "Forever", 1170, { priced: true, hostHours: 2, insta: "@sample.ruby", gotInTouch: "Instagram", handle: "@sample.ruby", source: "Instagram",
           notes: "Sara is doing the board design on Instagram: sage and cream\nWants the board near the arch, not by the bar\nCheck power with the venue (10 m cord)" }), { hours: "6", setupTime: "2:30 PM", startTime: "4:00 PM", runningIt: "Aadil and Sara", venueConfirmed: "Yes", powerSorted: "Yes", feePaid: "Yes", startSet: "Yes" },
           { names: "Ruby & James", line2: long(at(24)), defaultWording: "Leave us a video message", thanksWording: "Thank you for your message", colours: "Sage, Cream, Gold", notes: "Garden wedding, soft and elegant. Loves the arch at the venue. No pink.", photos: "sample", madeOn: at(-2),
             files: { screen: "sampledesignfile000001", sticker: "sampledesignfile000004", top: "", bottom: "" } }),
         on(bk(10, 6, "Hannah Reid", at(108), "Wedding", "Waikato", "Forever", 1305, { region: "Hamilton", phone: "021 555 0123", gotInTouch: "Text or call", handle: "021 555 0123",
           notes: "From the enquiry. Venue: Waikato. About 120 guests, a long evening, and asked whether the host can stay for the speeches as well as the first dance." }), { hours: "6" }),
-        on(bk(11, 7, "Mele", at(150), "Engagement party", "", "Celebration hire", 990, { noPowerPoint: "Yes", email: "mele@example.com", gotInTouch: "TikTok", handle: "@sample.mele" })),
-        on(bk(12, 8, "Glow Studio (Mia)", at(9), "Brand / corporate", "To confirm, likely their studio", "Corporate half day", 910, { phone: "09 555 0100", gotInTouch: "Messenger", handle: "sample.glowstudio",
+        on(bk(11, 7, "Mele", at(150), "Engagement party", "", "Celebration hire", 900, { priced: true, noPowerPoint: "Yes", email: "mele@example.com", gotInTouch: "TikTok", handle: "@sample.mele" })),
+        on(bk(12, 8, "Glow Studio (Mia)", at(9), "Brand / corporate", "To confirm, likely their studio", "Corporate half day", 910, { travelFee: 80, phone: "09 555 0100", gotInTouch: "Messenger", handle: "sample.glowstudio",
           notes: "Brand colours on the board: black and gold\nInvoice the studio, not Mia" }), { runningIt: "Aadil" }),
         bk(13, 9, "Kiri", at(20), "Birthday", "", "Celebration hire", 450, { cancelled: "Yes", cancelReason: "Changed plans", refund: 0 }),
         on(bk(14, 10, "Aroha", at(30), "Birthday", "Beach Club", "Celebration hire", 910, { phone: "021 555 0166", gotInTouch: "Instagram", handle: "@sample.aroha" }), {},
@@ -381,6 +383,8 @@ function demoServer(fn, arg) {
     const status = formulaStatus(b);
     const owing = cancelled ? 0 : total - received;
     return Object.assign({}, b, {
+      /* version 39: the Money tab's extras under the names the tracker's read gives them */
+      highlightReel: b.highlightReel != null ? b.highlightReel : b.highlight || "", customDesign: b.customDesign != null ? b.customDesign : b.customBoard || "",
       status, total, received, owing, deposit: formulaDeposit(b), nextStep: status === "Waiting on deposit" ? "Get deposit" : status === "Deposit received" ? "Balance due" : "",
       bond: of(db.payments, b.invoice, "Bond back") ? "Returned" : of(db.payments, b.invoice, "Bond in") ? "Held" : "", costs: of(db.expenses, b.invoice)
     });
@@ -406,7 +410,9 @@ function demoServer(fn, arg) {
     payments: db.payments.map((p, i) => Object.assign({ row: 5 + i, client: who(p.invoice) }, p)),
     expenses: db.expenses.map((x, i) => Object.assign({ row: 5 + i, client: who(x.invoice) }, x)),
     reports: { income, expenses: spent, profit: income - spent, expected: bookings.reduce((s, b) => s + b.owing, 0), bondsHeld: held, bank: income - spent + held },
-    lists: db.lists, packages: db.packs.map(p => ({ name: p[0], price: p[2] === "" ? null : p[2] })), prices, packing: PACKING, videosFolder: db.videosFolder || "", problems: []
+    lists: db.lists, packages: db.packs.map(p => ({ name: p[0], price: p[2] === "" ? null : p[2] })), prices, packing: PACKING, videosFolder: db.videosFolder || "",
+    pay: db.pay || { bank: "Sample Bank", accountName: "Sample Name", accountNumber: "00-0000-0000000-00", signedBy: "Sample Name" },      /* version 39: made up; the real ones are only ever on the tracker's Settings tab */
+    problems: []
   };
   /* the real back end takes a moment, and so does this one, so the screens can be checked the way they will really feel */
   return new Promise(done => setTimeout(() => done(Object.assign({ id, row, invoice, data: copy(data) }, more)), 350));
