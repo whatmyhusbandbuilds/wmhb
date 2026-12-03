@@ -150,6 +150,7 @@ function cardFace(item) {
   return "<div class=\"fbk s-" + item.kind + (leaf ? " hasleaf" : "") + "\">" +
     "<div class=\"finfo\"><div class=\"fbt\"><span class=\"fbd\"" + (dp ? " data-short=\"" + dp.d + " " + dp.mo + "\"" : "") + ">" + esc(f.date ? fmt(f.date) : "No date yet") + "</span><span class=\"fchip" + (lateOf(b) ? " late" : "") + "\">" + esc(cardChip(item)) + "</span>" + shield + "</div>" +
     "<h2 class=\"fbn\" id=\"fc-name\" tabindex=\"-1\">" + esc(b.client) + "</h2>" +
+    (gbWords(item) ? "<p class=\"fgb\">" + gbWords(item) + "</p>" : "") +      /* on a day with two bookings or more (version 37) */
     /* the time, the event and the venue are one button for the client's details (version 24); it looks just as before */
     "<button type=\"button\" class=\"fdet\" data-act=\"client\" data-fid=\"fc-client\" aria-label=\"" + esc(b.client + "’s details. " + lines.filter(Boolean).join(". ")) + "\">" +
     /* no start time yet: red writing on a white pill, the way Late shows beside the shield, so it stands out on every card colour (version 28) */

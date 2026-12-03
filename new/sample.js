@@ -70,7 +70,9 @@ function demoServer(fn, arg) {
           notes: "Brand colours on the board: black and gold\nInvoice the studio, not Mia" }), { runningIt: "Aadil" }),
         bk(13, 9, "Kiri", at(20), "Birthday", "", "Celebration hire", 450, { cancelled: "Yes", cancelReason: "Changed plans", refund: 0 }),
         on(bk(14, 10, "Aroha", at(30), "Birthday", "Beach Club", "Celebration hire", 910, { phone: "021 555 0166", gotInTouch: "Instagram", handle: "@sample.aroha" }), {},
-          { stickerWidth: 450, files: { screen: "", sticker: "sampledesignfile000201", top: "", bottom: "" } })      /* version 35: a sticker page with a mark above the wording, at 450 mm */
+          { stickerWidth: 450, files: { screen: "", sticker: "sampledesignfile000201", top: "", bottom: "" } }),      /* version 35: a sticker page with a mark above the wording, at 450 mm */
+        /* version 37: a second booking on Tane Rewi's day, so the guestbooks show: Tane (INV-0004) has A, Priya B */
+        bk(15, 11, "Priya", at(11), "Birthday", "Sports Club", "Celebration hire", 450, { phone: "021 555 0188", gotInTouch: "Text or call", handle: "021 555 0188" })
       ],
       enquiries: [
         eq(2, "Rangi", "Instagram @sample.rangi", "Wedding", "", "", "Cancelled", "Cancelled"),

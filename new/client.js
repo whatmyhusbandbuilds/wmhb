@@ -84,12 +84,11 @@ function bookingHead(b) {
 }
 function enquiryHeadOf(q) {
   const date = parseLoose(q.date), when = date ? dayOf(date) : txt(q.date) || "no date yet", venue = ((/venue:\s*([^\n]+)/i.exec(txt(q.message)) || [])[1] || "").trim();
-  const others = date && S.clash.has(date) ? S.clash.get(date).filter(o => o.id !== "q" + q.row) : [], kind = date && S.clashKind.get(date);
+  const gd = date && S.gb.get(date), full = !!gd && gd.live;          /* both guestbooks out on its day (version 37) */
   const src = (sheetFor === "q" + q.row && holding().source) || sourceOf(q, true);
   return "<div class=\"pk-k\">Enquiry</div><h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">" + esc(q.name) + "</h2><p class=\"sub\">" + esc([txt(q.type), venue, when].filter(Boolean).join(", ")) + "</p>" +
     "<div class=\"cstag\">" + sourceTag(src, "q" + q.row) + "</div>" +
-    (others.length ? (kind === "clash" ? "<div class=\"warn\">Clash: " + esc(listAnd(others.map(said))) + " on " + fmt(date) + ". With one board we can’t take " + (others.length > 1 ? "them all" : "both") + ".</div>"
-      : "<div class=\"warn soft\">Also on " + fmt(date) + ": " + esc(listAnd(others.map(plain))) + ". Check the times.</div>") : "");      /* an enquiry has no time: the softer note (version 28) */
+    (full ? "<div class=\"warn\">Both guestbooks are out on " + fmt(date) + ". Check before booking " + esc(withoutBrackets(q.name)) + ".</div>" : "");      /* one booking on the day: a guestbook is free, no note */
 }
 /* an add-on is on when the tracker says Yes (or ticks it), or gives it an amount */
 const addOnOn = v => isYes(v) || /^(true|✓|✔)$/i.test(txt(v)) || num(v) > 0;
@@ -446,15 +445,13 @@ function datePane(b) {
     grid += "<button class=\"cxd" + (who ? " taken" : "") + (now ? " now" : "") + "\" type=\"button\" data-do=\"cx-day\" data-day=\"" + iso + "\" data-fid=\"cxd-" + iso + "\" aria-pressed=\"" + sel + "\"" + (iso < today ? " disabled" : "") +
       " aria-label=\"" + esc(fmt(iso) + (who ? ", taken by " + listAnd(who) : "") + (now ? ", its date now" : "")) + "\">" + d + "</button>";
   }
-  /* who is on the new day, by the clash rule (version 28): times that overlap are a clash; can't tell, a softer note; clear, nothing */
-  const on = cx.date ? S.items.filter(i => i.live && i.date === cx.date && i.id !== "b" + b.row) : [], kinds = on.map(i => pairKind(b, i.booking ? i.ref : null));
-  const clash = on.filter((i, k) => kinds[k] === "clash").map(i => i.name), check = on.filter((i, k) => kinds[k] === "check").map(i => i.name), wedding = (kindOfType(b.type) || { names: [] }).names.includes("Weddings");
+  /* who is on the new day, by the guestbooks (version 37): one booking there, which guestbook this one takes; both out, a warning */
+  const note = cx.date ? newWarn(cx.date, "b" + b.row, invNo(b)) : null, wedding = (kindOfType(b.type) || { names: [] }).names.includes("Weddings");
   return "<h3 class=\"sh\">The new date</h3><div class=\"cxcal\"><div class=\"cxmon\"><button type=\"button\" data-do=\"cx-month\" data-by=\"-1\" data-fid=\"cx-prev\" aria-label=\"Previous month\">&lsaquo;</button><div aria-live=\"polite\">" + MONTHS[m] + " " + y + "</div>" +
     "<button type=\"button\" data-do=\"cx-month\" data-by=\"1\" data-fid=\"cx-next\" aria-label=\"Next month\">&rsaquo;</button></div><div class=\"cxgrid\">" + grid + "</div>" +
     "<p class=\"cxkey\"><span><i class=\"taken\" aria-hidden=\"true\"></i>Taken</span>" + (b.date ? "<span><i class=\"now\" aria-hidden=\"true\"></i>Its date now</span>" : "") + "</p></div>" +
     (cx.date ? "<p class=\"cxpick\">New date: <b>" + esc(dayOf(cx.date)) + "</b></p>" : "<p class=\"none\">Pick the new day.</p>") +
-    (clash.length ? "<div class=\"warn\">Clash: " + esc(listAnd(clash)) + " " + (clash.length > 1 ? "are" : "is") + " already on " + fmt(cx.date) + " at times that overlap. With one board we can’t take both.</div>"
-      : check.length ? "<div class=\"warn soft\">" + esc(listAnd(check)) + " " + (check.length > 1 ? "are" : "is") + " already on " + fmt(cx.date) + ". Check the times.</div>" : "") +
+    (note ? "<div class=\"warn" + (note.hard ? "" : " soft") + "\">" + note.words + "</div>" : "") +
     (wedding ? "<p class=\"cxnote\">Weddings get one free date change, with at least 3 months’ notice.</p>" : "");
 }
 async function confirmCancel() {

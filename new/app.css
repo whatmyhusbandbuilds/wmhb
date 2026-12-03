@@ -1516,12 +1516,12 @@ dialog.findd::backdrop{background:#0E0E0F}
   .caltile .mbar .mfilt.on,.caltile .mbar .mfilt.on:active{background:#fff;box-shadow:inset 0 1px 0 #fff,0 1px 3px rgba(0,0,0,.45);color:#1C1B15;text-shadow:none}
   .caltile .mbar .mfilt::before{display:block;content:"";position:absolute;left:0;right:0;top:-2px;bottom:-2px;height:auto}
 }
-/* the clash banner above the calendar, and the softer "check the times" one: the same flat #25262A (version 29), 18 px corners
-   and the rim. "Check the times" (version 28): its mark is an outline */
+/* the clash banner above the calendar, and the calm "Both guestbooks out" one: the same flat #25262A (version 29), 18 px corners
+   and the rim. The calm one (version 37): its mark is a plain "2" in an outline */
 .clash.wm-card{border-radius:18px;background:#25262A !important;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.4),inset 0 0 0 1px rgba(255,255,255,.1),0 12px 28px rgba(0,0,0,.45);text-shadow:none}
 .clash .cardbtn{border-radius:14px}
-.clash.check .bang{background:transparent;color:var(--text);box-shadow:inset 0 0 0 2px var(--text)}
+.clash.gbcalm .bang{background:transparent;color:var(--text);box-shadow:inset 0 0 0 2px var(--text)}
 /* the same softer note on a sheet or the add form: a lighter outline */
 .warn.soft{border-color:rgba(250,250,247,.45);background:rgba(255,255,255,.05)}
 
@@ -1796,3 +1796,26 @@ p.ds-warn{margin:8px 2px 0;font-size:13.5px;font-weight:700;line-height:1.4;text
 .ds-empty{margin:14px 0 0;font-size:15px;font-weight:600;line-height:1.4}
 .ds-open{display:inline-block;margin-top:10px;color:var(--text);font-weight:800;text-decoration:underline}
 .ds-again{margin-top:14px}
+
+/* ======================================================================
+   Version 37 (Aadil, 3 Dec 2026): two guestbooks; no words picked up by a hold on an iPhone
+   ====================================================================== */
+/* a day with two bookings or more: the plain day, the date, and under it a chip for each guestbook, A then B, each in its
+   booking's colour (red, yellow, green, grey for done); the same chips start their rows in "Which client?" */
+.gbs{display:flex;justify-content:center;gap:2px;margin-top:3px}
+.gbc{display:inline-block;flex-shrink:0;width:15px;height:15px;border-radius:5px;font:900 10px/15px var(--font);font-style:normal;text-align:center;color:#fff;text-shadow:0 -1px 0 rgba(0,0,0,.35);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 1px 2px rgba(0,0,0,.6)}
+.gbc.waiting{background:var(--st-red-w)}
+.gbc.deposit{background:var(--st-amber);color:#1C1B15;text-shadow:none}
+.gbc.booked{background:var(--st-green-w)}
+.gbc.done{background:var(--st-grey)}
+.holdc .gbc{width:20px;height:20px;border-radius:6px;font-size:12px;line-height:20px}
+/* the laptop's names on such a day: the letter, outlined, before the name */
+.pill .gbl{display:inline-block;min-width:15px;margin-right:5px;padding:0 3px;border-radius:4px;box-shadow:inset 0 0 0 1.5px currentColor;font-weight:900;text-align:center}
+/* a real clash on a day still to come (three bookings, or an enquiry with both guestbooks out): the tile's mark is red */
+.pc .bang,.lc .bang,.mkey .bang{background:var(--st-red-w);color:#fff}
+/* the card's and Event day's "Guestbook A" */
+.fgb{margin:4px 0 0;font-size:13px;font-weight:800}
+/* from the touch that starts a hold until the finger lifts: nothing but a text box can be selected, and no callout */
+body.hq-on,body.hq-on *:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body.hq-on input,body.hq-on textarea{-webkit-user-select:text;user-select:text}      /* browsers pass the none down: text boxes stay selectable and editable */
