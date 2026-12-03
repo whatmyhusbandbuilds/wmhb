@@ -381,6 +381,8 @@ function demoServer(fn, arg) {
     const status = formulaStatus(b);
     const owing = cancelled ? 0 : total - received;
     return Object.assign({}, b, {
+      /* version 39: the Money tab's extras under the names the tracker's read gives them */
+      highlightReel: b.highlightReel != null ? b.highlightReel : b.highlight || "", customDesign: b.customDesign != null ? b.customDesign : b.customBoard || "",
       status, total, received, owing, deposit: formulaDeposit(b), nextStep: status === "Waiting on deposit" ? "Get deposit" : status === "Deposit received" ? "Balance due" : "",
       bond: of(db.payments, b.invoice, "Bond back") ? "Returned" : of(db.payments, b.invoice, "Bond in") ? "Held" : "", costs: of(db.expenses, b.invoice)
     });
@@ -406,7 +408,9 @@ function demoServer(fn, arg) {
     payments: db.payments.map((p, i) => Object.assign({ row: 5 + i, client: who(p.invoice) }, p)),
     expenses: db.expenses.map((x, i) => Object.assign({ row: 5 + i, client: who(x.invoice) }, x)),
     reports: { income, expenses: spent, profit: income - spent, expected: bookings.reduce((s, b) => s + b.owing, 0), bondsHeld: held, bank: income - spent + held },
-    lists: db.lists, packages: db.packs.map(p => ({ name: p[0], price: p[2] === "" ? null : p[2] })), prices, packing: PACKING, videosFolder: db.videosFolder || "", problems: []
+    lists: db.lists, packages: db.packs.map(p => ({ name: p[0], price: p[2] === "" ? null : p[2] })), prices, packing: PACKING, videosFolder: db.videosFolder || "",
+    pay: db.pay || { bank: "Sample Bank", accountName: "Sample Name", accountNumber: "00-0000-0000000-00", signedBy: "Sample Name" },      /* version 39: made up; the real ones are only ever on the tracker's Settings tab */
+    problems: []
   };
   /* the real back end takes a moment, and so does this one, so the screens can be checked the way they will really feel */
   return new Promise(done => setTimeout(() => done(Object.assign({ id, row, invoice, data: copy(data) }, more)), 350));

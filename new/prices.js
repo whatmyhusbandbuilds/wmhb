@@ -25,7 +25,9 @@ SCREENS.prices = {
     const w = cfWheel("prices", PRICE_CARDS.length, 0);
     return "<p class=\"lede vlede\" data-screen=\"prices\">Your " + PRICE_CARDS.length + " price cards. Swipe either way, or tap one to see it full size.</p>" +
       "<div class=\"cf\" id=\"pc-wheel\">" + PRICE_CARDS.map((name, i) => "<button type=\"button\" class=\"pcard\" data-cfi=\"" + i + "\" data-do=\"pc-open\" data-i=\"" + i + "\" data-fid=\"pc-card-" + i + "\" aria-label=\"Open " + esc(name) + "\" style=\"" + cfPaint(w, i) + "\"><span aria-hidden=\"true\" class=\"pcpic\" style=\"background-image:url(" + cardFile(i) + ")\"></span></button>").join("") + "</div>" +
-      "<div class=\"plist stg\">" + PRICE_CARDS.map((name, i) => "<button type=\"button\" class=\"k k-dark prow2\" data-do=\"pc-row\" data-i=\"" + i + "\" data-fid=\"pc-row-" + i + "\"><span class=\"pnum\" aria-hidden=\"true\">" + (i + 1) + "</span><span class=\"pname\">" + esc(name) + "</span><span aria-hidden=\"true\" class=\"pchev\">›</span></button>").join("") + "</div>";
+      "<div class=\"plist stg\">" + PRICE_CARDS.map((name, i) => "<button type=\"button\" class=\"k k-dark prow2\" data-do=\"pc-row\" data-i=\"" + i + "\" data-fid=\"pc-row-" + i + "\"><span class=\"pnum\" aria-hidden=\"true\">" + (i + 1) + "</span><span class=\"pname\">" + esc(name) + "</span><span aria-hidden=\"true\" class=\"pchev\">›</span></button>").join("") + "</div>" +
+      /* version 39: each kind of event's hire agreement, blank (pdf.js) */
+      "<h2 class=\"pd-h\">Hire agreements</h2><div class=\"plist\">" + KEEN_KIND_WORDS.map((k, i) => "<button type=\"button\" class=\"k k-dark prow2\" data-do=\"pd-blank\" data-i=\"" + i + "\" data-fid=\"pd-blank-" + i + "\" aria-haspopup=\"dialog\" aria-label=\"Hire agreement, " + esc(k[1]) + "\"><span class=\"pd-chip\" aria-hidden=\"true\">PDF</span><span class=\"pname\">" + esc(k[1]) + "</span><span aria-hidden=\"true\" class=\"pchev\">›</span></button>").join("") + "</div>";
   },
   fill(first) {
     if (!first) return;                            /* nothing here comes from the tracker */

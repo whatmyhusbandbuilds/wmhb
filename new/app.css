@@ -1819,3 +1819,22 @@ p.ds-warn{margin:8px 2px 0;font-size:13.5px;font-weight:700;line-height:1.4;text
 /* from the touch that starts a hold until the finger lifts: nothing but a text box can be selected, and no callout */
 body.hq-on,body.hq-on *:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 body.hq-on input,body.hq-on textarea{-webkit-user-select:text;user-select:text}      /* browsers pass the none down: text boxes stay selectable and editable */
+
+/* ======================================================================
+   Version 39 (Aadil, 3 Dec 2026): the invoice and the hire agreement as PDFs
+   ====================================================================== */
+/* the card's Invoice and agreement: a wide, short button under Design, Money and Checklist */
+.facts.fthree .fdoc{grid-column:1/-1;flex-direction:row;gap:10px;height:48px;font-size:15px}
+/* the sheet: a row for each PDF, its chip and file name, then Open and Share (Download on a laptop) */
+.pd-row{margin-top:12px;padding:12px;border-radius:16px}
+.pd-top{display:flex;align-items:center;gap:10px}
+.pd-chip{flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;min-width:38px;height:24px;padding:0 6px;box-sizing:border-box;border-radius:6px;background:#C94A3D;color:#fff;font:900 11px/1 var(--font);letter-spacing:.04em;text-shadow:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
+.pd-name{flex:1;min-width:0;font-size:14px;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
+.pd-two{margin-top:10px}
+.pd-two .btn{display:flex;align-items:center;justify-content:center;text-decoration:none}
+.pd-wait{margin:10px 0 0;font-size:14px;color:var(--mute)}
+.pd-stop,.pd-older{margin-top:10px}
+/* Prices: the Hire agreements heading over its rows */
+.pd-h{margin:28px 20px 12px;font-size:18px;font-weight:800;letter-spacing:-.01em}
+.view.narrow .pd-h{margin-left:0;margin-right:0}
+
