@@ -175,16 +175,19 @@ function moneyOf(b) {
   const bond = said === "returned" || (bondBack > 0 && bondBack >= bondIn) ? "back" : said === "held" || bondIn > bondBack ? "held" : pkg && pkg.bond ? "due" : "none";
   const invNo = /^INV-(\d+)$/.exec(txt(b.invoice));
   const dueDays = invNo && T.oldTo && T.oldDays && +invNo[1] <= T.oldTo ? T.oldDays : pkg ? pkg.dueDays : null;
-  const balanceDue = date && dueDays != null ? addDays(date, -dueDays) : null;
+  /* version 40: once the booking email has gone (Money "Invoice sent"), the deposit is due 48 hours later; for an event closer than its
+     terms allow, the balance and bond take that same date (Aadil, 2 Dec). Before it goes, the deposit is "within 48 hours" */
+  const termsDue = date && dueDays != null ? addDays(date, -dueDays) : null, sent = /^\d{4}-\d{2}-\d{2}$/.test(txt(b.invoiceSent)) ? b.invoiceSent : null;
+  const depositDue = sent ? addDays(sent, 2) : null, closeIn = !!sent && !!termsDue && termsDue <= sent, balanceDue = closeIn ? depositDue : termsDue;
   const written = dateIn(b.nextStep, date || today);
   const left = whole == null ? null : Math.max(0, Math.min(whole - received, owing));        /* what is left of the deposit */
   const depositNext = stage === "waiting";
   /* A deposit is due 48 hours after its invoice is sent. The tracker has no invoice-sent date yet, so it shows with no date. */
-  const next = owing <= 0 ? null : depositNext ? { what: received > 0 ? "Rest of deposit" : "Deposit", amount: left, due: written } : { what: "Balance", amount: owing, due: written || balanceDue };
+  const next = owing <= 0 ? null : depositNext ? { what: received > 0 ? "Rest of deposit" : "Deposit", amount: left, due: written || depositDue } : { what: "Balance", amount: owing, due: written || balanceDue };
   const plan = [];
-  if (owing > 0 && depositNext && left) { plan.push({ amount: left, due: written || today }); if (owing > left) plan.push({ amount: owing - left, due: balanceDue || date }); }
+  if (owing > 0 && depositNext && left) { plan.push({ amount: left, due: written || depositDue || today }); if (owing > left) plan.push({ amount: owing - left, due: balanceDue || date }); }
   else if (owing > 0) plan.push({ amount: owing, due: written || balanceDue || date });
-  return { stage, done: stage === "done", past: !!date && date < today, cancelled, date, total, received, owing, deposit: whole, next, plan, balanceDue, bond, bondAmount: T.bond,
+  return { stage, done: stage === "done", past: !!date && date < today, cancelled, date, total, received, owing, deposit: whole, next, plan, balanceDue, termsDue, depositDue, closeIn, bond, bondAmount: T.bond,
     bondHeld: bond === "held" ? (bondIn - bondBack > 0 ? bondIn - bondBack : num(T.bond)) : 0 };
 }
 const live = b => txt(b.client) && txt(b.status) !== "Cancelled" && txt(b.cancelled) !== "Yes";

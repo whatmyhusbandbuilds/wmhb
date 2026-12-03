@@ -154,8 +154,8 @@ function pdfLinesOff(b) {
 }
 /** When the balance is due: the date Money shows (moneyOf), or the form's; and whether the event is closer than its terms allow. */
 function pdfDue(b, p) {
-  const due = moneyOf(b).balanceDue || p.due;
-  return { due, closeIn: !!due && due <= todayIso() };
+  const f = moneyOf(b), terms = f.termsDue || p.due, closeIn = !!terms && terms <= (f.depositDue ? txt(b.invoiceSent) : todayIso());      /* version 40: by the day the email went, once it has */
+  return { due: closeIn ? f.depositDue : terms, closeIn, depositDue: f.depositDue };
 }
 
 /**
@@ -163,22 +163,22 @@ function pdfDue(b, p) {
  * is no Updated line yet). An event closer than its terms allow (Aadil, 2 Dec): everything is due with the deposit, within 48 hours.
  */
 function invoiceOf(b) {
-  const p = keenPay(pdfValues(b), true), f = moneyOf(b), pay = S.data.pay || {}, { due, closeIn } = pdfDue(b, p);
+  const p = keenPay(pdfValues(b), true), f = moneyOf(b), pay = S.data.pay || {}, { due, closeIn, depositDue } = pdfDue(b, p);
   const total = num(b.total), received = f.received, deposit = f.deposit != null ? f.deposit : p.deposit, bondPaid = f.bond === "held" || f.bond === "back";
   const lines = p.rows.map(r => ({ title: r.key === "package" ? r.label + (b.date ? " (" + pdfLong(b.date) + ")" : "") : r.key === "Custom board and screen" ? "Custom board design" : r.label,
     note: PDF_NOTES[r.key] || "", amount: r.amount }));
-  const by = closeIn || !due ? PDF_WORDS.within : pdfDay(due).replace(/^(\w{3})\w*/, "$1"), rows = [];
+  const words = iso => pdfDay(iso).replace(/^(\w{3})\w*/, "$1"), by = due ? words(due) : PDF_WORDS.within, rows = [];      /* due: version 40's sent date + 48 hours when close in */
   if (received > 0) rows.push({ what: "Paid so far", note: ", " + (received >= total ? "in full" : deposit != null && received > deposit ? "your deposit and part of the balance" : deposit != null && received < deposit ? "part of your deposit" : "your deposit"), due: "Paid, thank you", amount: received, paid: true });
   const depositLeft = deposit == null ? 0 : Math.max(0, Math.min(deposit, total) - received), balance = Math.max(0, total - Math.max(received, deposit == null ? 0 : Math.min(deposit, total)));
-  if (depositLeft > 0) rows.push({ what: received > 0 ? "Rest of the deposit" : "Deposit", note: "", due: PDF_WORDS.within, amount: depositLeft });
+  if (depositLeft > 0) rows.push({ what: received > 0 ? "Rest of the deposit" : "Deposit", note: "", due: depositDue ? words(depositDue) : PDF_WORDS.within, amount: depositLeft });
   if (balance > 0) rows.push({ what: "Balance remaining", note: "", due: by, amount: balance });
   if (p.bond != null) rows.push({ what: "Refundable bond", note: ", returned within 7 days of your event", due: bondPaid ? "Paid, thank you" : by, amount: p.bond, paid: bondPaid });
   const dueTotal = rows.filter(r => !r.paid).reduce((s, r) => s + r.amount, 0), later = balance > 0 || (p.bond != null && !bondPaid);
-  const dueLabel = !dueTotal ? "Nothing to pay" : closeIn || !due || !later ? "Due within 48 hours" : "Due by " + pdfShort(due);
+  const soon = depositDue || (later && due), dueLabel = !dueTotal ? "Nothing to pay" : later && due ? "Due by " + pdfShort(due) : soon ? "Due by " + pdfShort(soon) : "Due within 48 hours";
   const owed = balance > 0 && p.bond != null && !bondPaid ? "the balance and bond" : balance > 0 ? "the balance" : p.bond != null && !bondPaid ? "the bond" : "";
   const steps = [depositLeft > 0 || (deposit == null && !received) ? "Pay your deposit within 48 hours to lock in your date." : "Deposit received: your date is locked in.",
     "Tell us the venue and if there’s power nearby.",
-    !owed ? "Everything is paid, thank you." : "Pay " + owed + (closeIn || !due ? " within 48 hours." : " by " + pdfShort(due) + ".")];
+    !owed ? "Everything is paid, thank you." : "Pay " + owed + (due ? " by " + pdfShort(due) + "." : " within 48 hours.")];
   return { number: txt(b.invoice), client: txt(b.client), email: txt(b.email), type: typeShown(b) || "", day: b.date ? pdfDay(b.date) : "Date to be confirmed", venue: pdfVenue(b) || "Venue to be confirmed",
     issued: pdfShort(todayIso(), true), lines, total, rows, dueLabel, dueTotal, steps, closeIn,
     pay: { bank: txt(pay.bank), name: txt(pay.accountName), number: txt(pay.accountNumber) }, file: pdfInvoiceName(b) };
@@ -353,7 +353,7 @@ function pdHtml() {
       "<div class=\"ds-two pd-two\"><a class=\"btn big pd-open\" href=\"" + it.url + "\" target=\"_blank\" rel=\"noopener\" data-fid=\"pd-open-" + it.key + "\" aria-label=\"Open " + esc(it.name) + "\">Open</a>" +
       "<button class=\"btn big pd-share\" type=\"button\" data-do=\"pd-share\" data-i=\"" + i + "\" data-fid=\"pd-share-" + it.key + "\" aria-label=\"" + (pdCanShare() ? "Share " : "Download ") + esc(it.name) + "\">" + (pdCanShare() ? "Share" : "Download") + "</button></div>") + "</div>";
   return "<h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">" + esc(pd.title) + "</h2><p class=\"sub\">" + esc(pd.sub) + "</p>" +
-    (pd.older ? "<p class=\"warn soft pd-older\">" + PDF_WORDS.older + "</p>" : "") + pd.items.map(row).join("") + (pd.note ? "<p class=\"dnote left\">" + pd.note + "</p>" : "") +
+    (pd.older ? "<p class=\"warn soft pd-older\">" + PDF_WORDS.older + "</p>" : "") + (pd.head ? pd.head() : "") + pd.items.map(row).join("") + (pd.foot ? pd.foot() : "") + (pd.note ? "<p class=\"dnote left\">" + pd.note + "</p>" : "") +      /* head, foot: the booking email's parts (version 40, email.js) */
     "<p class=\"err\" id=\"err\" role=\"alert\"></p>";
 }
 function pdDraw() { if (!pd) return; if (dlg.open && sheetKind === "docs") keepFocus(() => show("docs", pdHtml())); else { show("docs", pdHtml()); focusQuietly($("#dlg-title", dlg)); } dlg.setAttribute("aria-label", pd.title); }

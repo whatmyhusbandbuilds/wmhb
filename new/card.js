@@ -48,8 +48,8 @@ const CARD_CHIP = { booked: "Booked", deposit: "Deposit in", waiting: "Waiting o
 /* a booking's three (version 32, Aadil's layout C): the Design tile, tall on the left over both rows, then Money and
    Checklist on the right. Details reads Checklist on its card (version 24), since it opens the checklist; an enquiry's keeps Details */
 const CARD_ACTS = [["design", "Design"], ["money", "Money"], ["details", "Checklist"]];
-/* Invoice and agreement (version 39): a wide button under the three, for the two PDFs (pdf.js) */
-const DOC_ICON = "<path d=\"M7 3h7l5 5v13H7z\"/><path d=\"M14 3v5h5\"/><path d=\"M10 13h6M10 17h6\"/>";
+/* Booking email (version 40; Invoice and agreement in version 39): a wide button under the three, for the email and its two PDFs (email.js) */
+const DOC_ICON = "<path d=\"M3.5 6.5h17v11h-17z\"/><path d=\"M4 7.5l8 5.5 8-5.5\"/>";
 const PIN = '<path d="M12 21s-6.5-6.1-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 14.9 12 21 12 21z"/><circle cx="12" cy="9.8" r="2.3"/>';
 const CARD_ICONS = {
   contact: '<path d="M4 5.5h16v10H9l-4 3.5v-3.5H4z"/><path d="M8 9.5h8M8 12.5h5"/>',
@@ -157,11 +157,12 @@ function cardFace(item) {
     "<button type=\"button\" class=\"fdet\" data-act=\"client\" data-fid=\"fc-client\" aria-label=\"" + esc(b.client + "’s details. " + lines.filter(Boolean).join(". ")) + "\">" +
     /* no start time yet: red writing on a white pill, the way Late shows beside the shield, so it stands out on every card colour (version 28) */
     "<span class=\"fbm\">" + (times ? esc(lines[0]) : "<span class=\"fnotime\">" + esc(lines[0]) + "</span>") + "</span>" +
+    (emailPill(b) ? "<span class=\"fbm fpillrow\"><span class=\"fnotime\">" + esc(emailPill(b)) + "</span></span>" : "") +      /* where the booking email is up to (version 40) */
     "<span class=\"fbm2\">" + esc(lines[1]) + "</span>" +
     "<span class=\"fbm2 floc\">" + cardIcon(PIN, 15) + "<span>" + esc(lines[2]) + "</span></span></button></div>" +
     (leaf ? leafHtml(item, leaf) : "") +
     "<div class=\"facts fthree\">" + CARD_ACTS.map(a => a[0] === "details" ? checklistBtn(b) : a[0] === "design" ? designTile(b) : "<button type=\"button\" class=\"fact\" data-act=\"" + a[0] + "\" data-fid=\"fc-" + a[0] + "\" aria-label=\"" + a[1] + ", " + esc(b.client) + "\">" + cardIcon(QUICK_ICON[a[0]], 26) + "<span>" + a[1] + "</span></button>").join("") +
-      "<button type=\"button\" class=\"fact fdoc\" data-act=\"docs\" data-fid=\"fc-docs\" aria-haspopup=\"dialog\" aria-label=\"Invoice and agreement, " + esc(b.client) + "\">" + cardIcon(DOC_ICON, 22) + "<span>Invoice and agreement</span></button></div>" +
+      "<button type=\"button\" class=\"fact fdoc\" data-act=\"docs\" data-fid=\"fc-docs\" aria-haspopup=\"dialog\" aria-label=\"Booking email, " + esc(b.client) + "\">" + cardIcon(DOC_ICON, 22) + "<span>Booking email</span></button></div>" +
     /* along the bottom (version 26): the invoice number, and the swipe's Cancel as "Cancel or change date" */
     "<div class=\"fbot\"><span class=\"finv\">" + esc(txt(b.invoice)) + "</span><button type=\"button\" class=\"fcx\" data-act=\"cancel\" data-fid=\"fc-cancel\" aria-haspopup=\"dialog\" aria-label=\"Cancel or change date, " + esc(b.client) + "\">Cancel or change date</button></div></div>";
 }
@@ -265,7 +266,7 @@ function fcAct(act) {
   else if (act === "client") openSheet("b" + row);                              /* the client's details, as a tap on them in the list (version 24) */
   else if (act === "bond") openBond(row);
   else if (act === "cancel") openCancel(row);                                    /* the same sheet as the swipe's Cancel (version 26) */
-  else if (act === "docs") openDocs(row);                                        /* the invoice and the hire agreement as PDFs (version 39) */
+  else if (act === "docs") openBookingEmail(row);                                /* the booking email and its two PDFs (version 40, email.js) */
   else openDetails(row);
 }
 /** The Money sheet with its bond in view and focused, where the bond is ticked as paid (version 24). */

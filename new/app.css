@@ -1838,3 +1838,21 @@ body.hq-on input,body.hq-on textarea{-webkit-user-select:text;user-select:text} 
 .pd-h{margin:28px 20px 12px;font-size:18px;font-weight:800;letter-spacing:-.01em}
 @media (min-width:1000px){.view.narrow .pd-h{margin-left:0;margin-right:0}}      /* as the rows under it (version 22's narrow view) */
 
+/* ======================================================================
+   Version 40 (Aadil, 3 Dec 2026): the booking email in Gmail drafts
+   ====================================================================== */
+/* To and Subject, then the email as it will read on a light card (booking-email.png) */
+.em-head{margin-top:14px;padding:4px 14px;border-radius:16px}
+.em-kv{display:flex;gap:14px;padding:10px 0;font-size:15px;line-height:1.35}
+.em-kv+.em-kv{border-top:1px solid rgba(255,255,255,.14)}
+.em-kv span{flex:0 0 64px;color:var(--mute);font-weight:700}
+.em-kv b{flex:1;min-width:0;font-weight:800;overflow-wrap:anywhere}
+.em-card{margin-top:12px;padding:16px;border-radius:16px;background:#FAFAF7;color:#1C1B15;text-shadow:none;overflow-wrap:anywhere}
+.em-card div{max-width:none !important}
+.em-go{width:100%;margin-top:16px}
+.em-under{margin-top:8px}
+.em-ask{margin:16px 0 0;font-size:15px;font-weight:700;line-height:1.4}
+.em-stop{margin-top:14px}
+/* the card's pill, under the time: the same white pill as "Time not set yet" */
+.fpillrow{display:block;margin-top:4px}
+
