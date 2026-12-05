@@ -558,9 +558,9 @@ function drawList() {
   const refunds = S.refunds.length ? sec("Refunds to send", S.refunds.map(refundRow).join("")) : "";
   if (!phone()) { $("#list").innerHTML = sec("Everything that matches", shown.map(rowHtml).join("") || "<p class=\"empty\">Nothing matches these filters.</p>") + refunds; return; }
   /* the phone (version 26): no month's list, since a tap on a day opens its card; only what the calendar can't show, each
-     section only when it has rows: clients with no date yet (enquiries first), and refunds to send */
-  const undated = shown.filter(i => !i.date && !i.booking).concat(shown.filter(i => !i.date && i.booking));
-  $("#list").innerHTML = (undated.length ? sec("Not on the calendar yet", undated.map(rowHtml).join("")) : "") + refunds;
+     section only when it has rows. Version 42: every enquiry in its own section (enquiries.js); bookings with no date yet; refunds to send */
+  const undated = shown.filter(i => !i.date && i.booking);
+  $("#list").innerHTML = enquiriesHtml() + (undated.length ? sec("Not on the calendar yet", undated.map(rowHtml).join("")) : "") + refunds;
 }
 
 /* ---------- the date step when an enquiry becomes a booking ---------- */

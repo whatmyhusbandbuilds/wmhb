@@ -1856,3 +1856,42 @@ body.hq-on input,body.hq-on textarea{-webkit-user-select:text;user-select:text} 
 /* the card's pill, under the time: the same white pill as "Time not set yet" */
 .fpillrow{display:block;margin-top:4px}
 
+/* ======================================================================
+   Version 42 (Aadil, 5 Dec 2026): every enquiry under the calendar (look C)
+   ====================================================================== */
+.eq{margin-top:22px;padding:0 20px}
+.eq-head{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.eq-title{margin:0;font-size:22px;font-weight:900;letter-spacing:-.02em;color:var(--text)}
+.eq-sortw{position:relative}
+.eq-sortb{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 16px;border:1.5px solid rgba(250,250,247,.4);border-radius:999px;background:none;color:var(--text);font:800 15px var(--font);box-shadow:none;text-shadow:none}
+.eq-chev,.eq-tick{fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+/* the sort menu floats over the list; it doesn't push it down */
+.eq-menu{position:absolute;right:0;top:calc(100% + 10px);z-index:30;width:230px;padding:8px;border:1.5px solid rgba(250,250,247,.25);border-radius:18px;background:#242427;box-shadow:0 18px 40px rgba(0,0,0,.6)}
+.eq-mh{margin:6px 10px 6px;font-size:13px;font-weight:800;color:var(--mute)}
+.eq-mi{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;padding:0 10px;border:0;border-radius:10px;background:none;box-shadow:none;color:var(--text);font:800 16px var(--font);text-align:left;text-shadow:none}
+.eq-mi.on{background:rgba(255,255,255,.1)}
+/* the status chips: one row, sideways if it must */
+.eq-chips{display:flex;gap:8px;margin:14px -20px 0;padding:2px 20px 4px;overflow-x:auto;scrollbar-width:none}
+.eq-chips::-webkit-scrollbar{display:none}
+.eq-chip{flex-shrink:0;display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 14px;border:1.5px solid rgba(250,250,247,.4);border-radius:999px;background:none;box-shadow:none;color:var(--text);font:800 15px var(--font);text-shadow:none}
+.eq-chip span{color:var(--mute)}
+.eq-chip.on{border-color:#fff;background:#FAFAF7;color:#1C1B15}
+.eq-chip.on span{color:#6B6A62}
+/* a card for each enquiry: the countdown in a dashed box, the name and its lines, the status */
+.eq-list{display:flex;flex-direction:column;gap:12px;margin-top:14px}
+.eq-card{display:flex;align-items:center;gap:14px;width:100%;min-height:84px;padding:12px 14px;border:1px solid rgba(250,250,247,.12);border-radius:18px;background:#1E1F22;box-shadow:none;color:var(--text);font:inherit;text-align:left;text-shadow:none}
+.eq-when{flex:0 0 78px;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:54px;padding:4px 2px;box-sizing:border-box;border:2px dashed rgba(250,250,247,.5);border-radius:12px;line-height:1.15;text-align:center}
+.eq-when b{font-size:17px;font-weight:900;white-space:nowrap}
+.eq-when small{font-size:11.5px;font-weight:700;color:var(--mute);white-space:nowrap}
+.eq-when.none b{font-size:14px}
+.eq-when.past{border-color:#E8867A}
+.eq-when.past b,.eq-when.past small{color:#F2A398}
+.eq-mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.eq-n{font-size:17px;font-weight:900;letter-spacing:-.01em;overflow-wrap:anywhere}
+.eq-s,.eq-a{font-size:14px;font-weight:600;color:var(--mute);line-height:1.3}
+.eq-st{flex-shrink:0;padding:4px 10px;border-radius:999px;font-size:13px;font-weight:800;white-space:nowrap}
+.eq-st.eq-new{background:#FAFAF7;color:#1C1B15}
+.eq-st.eq-waiting{border:2px dashed #FAFAF7;color:var(--text)}
+.eq-st.eq-cancelled{border:1.5px solid rgba(250,250,247,.25);color:var(--mute)}
+.eq-st.eq-booked{background:var(--st-green-w);color:#fff}
+
