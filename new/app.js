@@ -313,7 +313,27 @@ function drawMenu() {
       (n ? "<span class=\"count\">" + n + (t.id === "clients" ? " to answer" : " to chase") + "</span>" : "") + "</button>";
   };
   $("#menuList").innerHTML = "<div class=\"m-grp\">" + TABS.filter(t => !t.group && !t.end).map(row).join("") + "</div><h2 class=\"m-h\">Business</h2><div class=\"m-grp\">" + TABS.filter(t => t.group).map(row).join("") + "</div>";
-  $("#menuEnd").innerHTML = "<div class=\"m-grp\">" + TABS.filter(t => t.end).map(row).join("") + "</div>";
+  $("#menuEnd").innerHTML = "<div class=\"m-grp\">" + TABS.filter(t => t.end).map(row).join("") + phoneHtml("m-row", 22, "phone-note-l") + "</div>";
+}
+/* ---------- Set up another phone (version 43) ----------
+   The key no longer stays in the home-screen app's address, so it can't be copied from there. This sends the full private
+   link, made from the key this device holds, through the phone's share sheet (a text to Sara), or copies it when there is
+   no share sheet. Only shown when this device has the key. The key is never shown, logged or kept anywhere else. */
+const PHONE_NOTE = "Send this only to people who should see every booking. They open it in Safari, then Share > Add to Home Screen.";
+const PHONE_ICON = '<rect x="6.5" y="2.5" width="11" height="19" rx="2.2"/><path d="M10.5 18.5h3"/>';
+const phoneHtml = (cls, px, note) => !KEY ? "" : "<button type=\"button\" class=\"" + cls + " phone-share\" data-do=\"phone-share\" data-fid=\"phone-share\" aria-describedby=\"" + note + "\">" +
+  "<svg aria-hidden=\"true\" width=\"" + px + "\" height=\"" + px + "\" viewBox=\"0 0 24 24\">" + PHONE_ICON + "</svg><span class=\"lab\">Set up another phone</span></button><p class=\"phone-note\" id=\"" + note + "\">" + esc(PHONE_NOTE) + "</p>";
+/** The app's address with this device's key: the app's own page, without ?demo or anything else after it. */
+const appLink = () => location.origin + location.pathname + "#k=" + KEY;
+async function sharePhone() {
+  if (!KEY) return;
+  const url = appLink(), done = msg => { if (dlg.open && sheetKind === "more") hide(); if (msg) toast(msg); };
+  if (navigator.share) {
+    try { await navigator.share({ title: "wmhb app", url }); done(""); return; }
+    catch (e) { if (e && e.name === "AbortError") return; }            /* closed without sending: nothing to do */
+  }
+  try { await navigator.clipboard.writeText(url); done("The private link is copied. Paste it into a text."); }
+  catch (e) { done("Couldn’t share or copy the link on this device."); }
 }
 function menu(open) {
   $("#menu").classList.toggle("open", open); $("#scrim").classList.toggle("on", open);
@@ -688,6 +708,7 @@ const TAPS = {
   "close": () => closeSheet(),
   "discard": () => backOrHide(),
   "keep-editing": () => keepEditing(),
+  "phone-share": () => sharePhone(),
   "refresh": () => { if (!S.data) { S.trouble = ""; go(S.tab); } load(true); }
 };
 document.addEventListener("click", e => {

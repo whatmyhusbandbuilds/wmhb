@@ -158,6 +158,12 @@ h1{margin:16px 0 0;font-size:36px;font-weight:900;letter-spacing:-.05em;line-hei
 .count{padding:2px 8px;border:1.5px solid var(--text);border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap}
 .m-h{padding:22px 20px 6px;font-size:14px;font-weight:800;color:var(--mute)}
 .m-end{margin-top:auto;padding-top:12px;border-top:1.5px solid var(--line)}
+/* version 43: Set up another phone, with its line under it (the laptop menu here, the phone's More sheet with .morerow) */
+.phone-note{margin:0;font:600 13px/1.4 var(--font);color:var(--mute)}
+.m-end .phone-note{padding:2px 12px 12px 20px}
+.morephone{border-top:1px solid rgba(255,255,255,.1);padding:2px 0 6px}
+.morephone .morerow{border-bottom:0}
+.morephone .phone-note{padding:0 4px 6px 44px;color:#A9ADB3}
 .scrim{position:fixed;inset:0;z-index:40;width:100%;height:100%;padding:0;border:0;background:rgba(28,27,21,.45);opacity:0;pointer-events:none;transition:opacity 260ms ease!important}
 .scrim.on{opacity:1;pointer-events:auto}
 .wm-root .scrim:active{transform:none}

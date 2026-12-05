@@ -93,7 +93,7 @@ let moreChosen = false;
 function openMore() {
   moreChosen = false;
   show("more", "<h2 id=\"dlg-title\" class=\"sr\">More</h2><div class=\"morelist\">" + MORE_ROWS.map(r => "<button type=\"button\" class=\"morerow\" data-do=\"more-go\" data-tab=\"" + r[0] + "\" data-fid=\"more-" + r[0] + "\"" + (moreOn(r[0]) ? " aria-current=\"page\"" : "") + ">" +
-    "<svg aria-hidden=\"true\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\">" + (ICON[r[0]] || TB_ICONS[r[0]][0]) + "</svg><span>" + r[1] + "<small>" + r[2] + "</small></span></button>").join("") + "</div>", "moresheet");
+    "<svg aria-hidden=\"true\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\">" + (ICON[r[0]] || TB_ICONS[r[0]][0]) + "</svg><span>" + r[1] + "<small>" + r[2] + "</small></span></button>").join("") + "</div>" + (KEY ? "<div class=\"morephone\">" + phoneHtml("morerow", 24, "phone-note-m") + "</div>" : ""), "moresheet");
 }
 SHEETS.more = { closed() { if (!moreChosen) focusQuietly($(".bar.ph [data-do=more-open]")); moreChosen = false; } };      /* closed without choosing: focus back on More */
 
