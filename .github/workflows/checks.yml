@@ -1,0 +1,63 @@
+# Version 43: checks on every pull request to main. Small, and pinned to fixed versions.
+#  1. A secret scan of the pull request's own commits with the gitleaks command line tool (not gitleaks-action),
+#     a fixed release whose download is checked against its published checksum.
+#  2. The sample data check: new/sample.js may hold only made-up contacts.
+# Neither prints what it found: this repository and its logs are public, so a finding is named by its file and line only.
+name: Checks
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks 8.21.2
+        run: |
+          curl -sSfL -o gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz
+          echo "5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+      - name: Scan this pull request's commits
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: ./gitleaks git --log-opts="$BASE..$HEAD" --redact --no-banner --verbose --exit-code 1 .
+
+  sample:
+    name: Sample data is made up
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Check new/sample.js
+        run: |
+          node - <<'JS'
+          const fs = require("fs"), file = "new/sample.js";
+          const lines = fs.readFileSync(file, "utf8").split("\n"), bad = [];
+          /* phone numbers: only made-up ones, 0x or 0xx then 555 then four digits (021 555 0100) */
+          const phone = /(?<![\w.#-])(?:\+\s?64[\s-]?\(?0?|\(?0)\d{1,2}\)?[\s-]?\d{3}[\s-]?\d{3,4}(?![\w-])/g, fakePhone = /^0\d{1,2} 555 \d{4}$/;
+          /* emails: only @example.com */
+          const email = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g, fakeEmail = /@example\.com$/i;
+          /* bank account numbers: only the zero one */
+          const bank = /(?<![\w-])\d{2}[\s-]?\d{4}[\s-]?\d{7}[\s-]?\d{2,3}(?![\w-])/g, fakeBank = "00-0000-0000000-00";
+          lines.forEach((text, i) => {
+            for (const m of text.match(phone) || []) if (!fakePhone.test(m)) bad.push([i + 1, "a phone number that isn't a made-up 555 one"]);
+            for (const m of text.match(email) || []) if (!fakeEmail.test(m)) bad.push([i + 1, "an email address that isn't @example.com"]);
+            for (const m of text.match(bank) || []) if (m !== fakeBank) bad.push([i + 1, "a bank account number that isn't " + fakeBank]);
+          });
+          if (bad.length) {
+            bad.forEach(([line, what]) => console.log("::error file=" + file + ",line=" + line + "::" + file + " line " + line + " has " + what + "."));
+            console.log("\nThe sample data must be made up. It may hold only phone numbers like 021 555 0100, emails ending @example.com, and the bank number " + fakeBank + ". Change the lines above (what was found isn't printed, as this log is public).");
+            process.exit(1);
+          }
+          console.log(file + ": every phone number, email and bank number in it is made up.");
+          JS

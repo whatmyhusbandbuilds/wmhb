@@ -163,6 +163,33 @@ function setUp() {
   checkTracker();
 }
 
+/*
+ * Version 43: a weekly copy of the tracker (SHEET_ID, never the old "wmhb business tracker"), in "01 Client Base" > "Backups"
+ * (made if missing), named "wmhb tracker backup YYYY-MM-DD". The newest 8 are kept; older ones go to the bin.
+ */
+const BACKUPS = { base: '01 Client Base', folder: 'Backups', name: 'wmhb tracker backup ', keep: 8 };
+function backupTracker() {
+  const bases = DriveApp.getFoldersByName(BACKUPS.base);
+  if (!bases.hasNext()) throw new Error('Couldn’t find the "' + BACKUPS.base + '" folder in Drive, so no backup was made.');
+  const base = bases.next(), found = base.getFoldersByName(BACKUPS.folder), folder = found.hasNext() ? found.next() : base.createFolder(BACKUPS.folder);
+  const name = BACKUPS.name + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  DriveApp.getFileById(SHEET_ID).makeCopy(name, folder);
+  const files = folder.getFiles(), backups = [];
+  while (files.hasNext()) { const f = files.next(); if (!f.isTrashed() && f.getName().indexOf(BACKUPS.name) === 0) backups.push(f); }
+  backups.sort((a, b) => b.getDateCreated().getTime() - a.getDateCreated().getTime());
+  backups.slice(BACKUPS.keep).forEach(f => f.setTrashed(true));
+  console.log('Backed up the tracker as "' + name + '". Backups kept: ' + Math.min(backups.length, BACKUPS.keep) + '.');
+  return name;
+}
+/** Run once from the editor after deploying version 43: a weekly timer for backupTracker. Running it again makes no second one. */
+function setUpBackups() {
+  const there = ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'backupTracker');
+  if (!there) ScriptApp.newTrigger('backupTracker').timeBased().everyWeeks(1).onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(3).create();
+  const said = there ? 'The weekly tracker backup was already set up.' : 'The weekly tracker backup is set up: every Sunday, about 3am.';
+  console.log(said);
+  return said;
+}
+
 /** Run this to lock out an old link. It makes a new key and shows it in the Execution log. */
 function newKey() {
   PropertiesService.getScriptProperties().deleteProperty('KEY');
@@ -242,7 +269,28 @@ function json_(body) {
 function requireKey_(given) {
   const key = PropertiesService.getScriptProperties().getProperty('KEY');
   if (!key) throw new Error('The back end has no key yet. Run setUp in the Apps Script editor.');
-  if (typeof given !== 'string' || given !== key) throw new Error('This link has been replaced. Ask for the current wmhb link.');
+  if (typeof given !== 'string' || given !== key) { noteWrongKey_(); throw new Error('This link has been replaced. Ask for the current wmhb link.'); }
+}
+
+/*
+ * Version 43: wrong keys are counted for each hour. From the 20th in an hour, the business account is emailed, at most once a
+ * day. There is no lockout: Apps Script can't tell who is calling, so a lockout would let a stranger lock Aadil out, and the key
+ * is far too long to guess. The key that was tried is never kept, logged or emailed.
+ */
+const WRONG_KEYS = { alertAt: 20 };
+function noteWrongKey_() {
+  try {
+    const cache = CacheService.getScriptCache(), now = new Date(), zone = Session.getScriptTimeZone();
+    const slot = 'wrongKeys ' + Utilities.formatDate(now, zone, 'yyyy-MM-dd HH'), count = Number(cache.get(slot) || 0) + 1;
+    cache.put(slot, String(count), 3900);
+    if (count < WRONG_KEYS.alertAt) return;
+    const props = PropertiesService.getScriptProperties(), today = Utilities.formatDate(now, zone, 'yyyy-MM-dd');
+    if (props.getProperty('WRONG_KEY_ALERTED') === today) return;
+    props.setProperty('WRONG_KEY_ALERTED', today);
+    MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'wmhb app: the wrong key was tried',
+      'Someone has tried the wmhb app link with the wrong key ' + count + ' times this hour. If that wasn’t you or an old phone, ask Claude for a new key.',
+      { name: 'wmhb app' });
+  } catch (err) { /* the refusal stands, whatever happens here */ }
 }
 
 /** One writer at a time, so two taps can't land in the same row or take the same booking ID. */
