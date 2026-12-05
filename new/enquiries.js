@@ -78,11 +78,12 @@ function enquiriesHtml() {
     EQ_SORTS.map(([k, w]) => "<button type=\"button\" class=\"eq-mi" + (k === S.eq.sort ? " on" : "") + "\" role=\"menuitemradio\" aria-checked=\"" + (k === S.eq.sort) + "\" data-do=\"eq-pick\" data-sort=\"" + k + "\" data-fid=\"eq-pick-" + k + "\">" + w + (k === S.eq.sort ? EQ_TICK : "") + "</button>").join("") + "</div>" : "";
   const card = e => {
     const c = eqCountdown(e), p = e.day ? dParts(e.day) : e.month ? dParts(e.month) : null;
-    const line = [txt(e.q.type), e.venue].filter(Boolean).join(", ") + (p ? (txt(e.q.type) || e.venue ? " · " : "") + (e.day ? p.d + " " + p.mo : p.mo + " " + p.y) : "");
+    const what = [txt(e.q.type), e.venue].filter(Boolean).join(", "), when = p ? (e.day ? p.d + " " + p.mo : p.mo + " " + p.y) : "";
+    const line = esc(what) + (when ? (what ? " · " : "") + "<span class=\"nw\">" + esc(when) + "</span>" : "");      /* the day stays whole */
     const pill = e.kind === "booked" && e.booking && txt(e.booking.invoice) ? txt(e.booking.invoice) : EQ_PILL[e.kind];
     return "<button type=\"button\" class=\"eq-card\" data-do=\"eq-open\" data-row=\"" + e.q.row + "\" data-fid=\"eq-" + e.q.row + "\" aria-haspopup=\"dialog\">" +
       "<span class=\"eq-when" + (c.past ? " past" : "") + (c.none ? " none" : "") + "\"><b>" + esc(c.big) + "</b>" + (c.small ? "<small>" + esc(c.small) + "</small>" : "") + "</span>" +
-      "<span class=\"eq-mid\"><span class=\"eq-n\">" + esc(e.name) + "</span>" + (line ? "<span class=\"eq-s\">" + esc(line) + "</span>" : "") + (eqAsked(e) ? "<span class=\"eq-a\">" + eqAsked(e) + "</span>" : "") + "</span>" +
+      "<span class=\"eq-mid\"><span class=\"eq-n\">" + esc(e.name) + "</span>" + (line ? "<span class=\"eq-s\">" + line + "</span>" : "") + (eqAsked(e) ? "<span class=\"eq-a\">" + eqAsked(e) + "</span>" : "") + "</span>" +
       "<span class=\"eq-st eq-" + e.kind + "\">" + esc(pill) + "</span></button>";
   };
   return "<section class=\"eq\" aria-labelledby=\"eq-h\"><div class=\"eq-head\"><h3 class=\"eq-title\" id=\"eq-h\">Enquiries</h3>" +
