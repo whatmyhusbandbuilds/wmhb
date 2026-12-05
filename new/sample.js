@@ -84,6 +84,9 @@ function demoServer(fn, arg) {
         eq(4, "Daniel Marsh", "Phone 022 555 0177", "Birthday", long(at(4)), "Venue: Rooftop Bar", "New", "", "", "Website form"),
         eq(5, "Lani Tuala", "Phone 021 555 0190", "Wedding", long(at(10)), "Venue: Garden Venue", "Waiting on response"),
         eq(6, "Jess", "Instagram, example only", "Birthday", long(at(17)), "", "New"),
+        /* version 42: two far out, so the Enquiries list shows months apart: one waiting on response, one with a month and no day */
+        eq(8, "Sione Fifita", "Phone 021 555 0133", "Wedding", long(at(125)), "Venue: Sample Lodge", "Waiting on response"),
+        eq(9, "Ella Morgan", "Instagram @sample.ella", "Birthday", MONTHS[dParts(at(245)).m] + " " + dParts(at(245)).y, "", "New"),
         eq(7, "Hannah Reid", "Phone 021 555 0123", "Wedding", long(at(108)), "Venue: Waikato", "Waiting on deposit", "Moved to bookings", "B-0006")
       ],
       payments: [
