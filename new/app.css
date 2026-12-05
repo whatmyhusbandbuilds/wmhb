@@ -1,3 +1,5 @@
+/* version 43: was an inline <style> in index.html. A copy of the data is on this device: no loading screen while the app starts from it */
+.hascopy #view .wait{visibility:hidden}
 /* wmhb app. Dark theme, the only theme.
    The first three blocks come from the design kit (sections 3, 4 and 5), with the kit's grainy look replaced by the app's
    material, polished chrome version L (design/MATERIAL.md in wmhb-design, picked by Aadil on 27 Nov 2026). The rest of the

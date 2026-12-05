@@ -9,6 +9,16 @@ const DEMO = !API || /[?&]demo\b/.test(location.search);
 /* The key comes from the page address (#k=...) and is kept on this device only. It is never written in this file. */
 let KEY = (/[#&]k=([^&]+)/.exec(location.hash) || [])[1] || "";
 try { if (KEY) localStorage.setItem("wmhb2.k", KEY); else KEY = localStorage.getItem("wmhb2.k") || ""; } catch (e) {}
+/* Version 43: the key leaves the address once this phone has it, but only in the app opened from the home screen. On an iPhone
+   the home-screen app keeps its own storage and is made from Safari's address, so in Safari the key must stay in the address
+   until Add to Home Screen. The home-screen app always starts from the address it was added with, so it never loses the key. */
+try {
+  const installed = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+  if (installed && /[#&]k=/.test(location.hash) && localStorage.getItem("wmhb2.k") === KEY) {
+    const rest = location.hash.replace(/^#/, "").split("&").filter(p => !/^k=/.test(p)).join("&");
+    history.replaceState(history.state, "", location.pathname + location.search + (rest ? "#" + rest : ""));
+  }
+} catch (e) { /* the address stays as it was */ }
 
 /* ---------- small helpers ---------- */
 const DAY = 864e5;
