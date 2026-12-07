@@ -991,8 +991,6 @@ function setEnquiryStatus_(arg) {
 
   const booking = status === 'Waiting on deposit' ? newBooking_(bookingFromEnquiry_(cell, arg.eventDate, lists), lists) : { id: '', row: 0, invoice: '' };
   closeEnquiry_(tab, row, status, booking.id);
-  /* version 44: Waiting on response means a reply went out, so it is the day they were last reached out to */
-  if (status === 'Waiting on response' && tab.col[REACHED]) writeValue_({ cell: sheet.getRange(row, tab.col[REACHED]), type: 'date', text: today_() });
   SpreadsheetApp.flush();
   return { id: booking.id, row: booking.row, invoice: booking.invoice, data: read_(lists) };
 }
@@ -1064,6 +1062,8 @@ function closeEnquiry_(tab, row, status, bookingId) {
   tab.sheet.getRange(row, tab.col['Status']).setValue(status);
   tab.sheet.getRange(row, tab.col['What happened']).setValue(what);
   tab.sheet.getRange(row, tab.col['Booking ID']).setNumberFormat('@').setValue(bookingId);
+  /* version 44: Waiting on response means a reply went out, so today is the day they were last reached out to */
+  if (status === 'Waiting on response' && tab.col[REACHED]) writeValue_({ cell: tab.sheet.getRange(row, tab.col[REACHED]), type: 'date', text: today_() });
 }
 
 /**
