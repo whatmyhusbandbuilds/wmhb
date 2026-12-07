@@ -959,7 +959,7 @@ function emailAlert_(enquiry) {
       'Date: ' + (date || 'not given')
     ];
     if (enquiry['Message']) lines.push('Message: ' + enquiry['Message']);
-    lines.push('', 'It is in the wmhb app on the Clients screen, and on the Enquiries tab of the tracker.');
+    lines.push('', 'Reply from the wmhb app: tap Enquiries. It is also on the Enquiries tab of the tracker.');   // version 45: enquiries have their own tab since version 44
     MailApp.sendEmail(to, 'New enquiry: ' + [name, type, date].filter(Boolean).join(', '), lines.join('\n'), { name: 'wmhb enquiries' });
   } catch (err) {
     console.error('Enquiry alert not sent: ' + err);
