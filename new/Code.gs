@@ -9,7 +9,8 @@
  *   - Payments and Expenses tabs: a new row in the next empty row, and the "Removed" cell of a row
  *     (a date marks the row removed; every total skips it; no row is ever deleted).
  *   - Enquiries tab: a new row from the public form or from the app's add-an-enquiry sheet (addEnquiry,
- *     version 28), and the Status, What happened, Booking ID, Got in touch by and Handle or number cells.
+ *     version 28), and the Status, What happened, Booking ID, Got in touch by, Handle or number and
+ *     Last reached out cells (version 44: the day a reply, call, text or email went out).
  *   - Google Drive: a brief photo, into the client's own folder inside the designs folder
  *     ("07 Client Designs", script property DESIGNS_FOLDER). The client's folder is named like the
  *     invoice folders, "005, Ruby", and is made the first time a photo is added.
@@ -79,7 +80,7 @@ const HEADINGS = {
     'Referred by', 'Event type', 'Venue', 'Suburb', 'Region', 'Package', 'Cancelled', 'Notes', 'Got in touch by', 'Handle or number',
     'Cancel reason', 'Refund', 'Refund sent'],
   'Enquiries': ['Received', 'Name', 'Instagram or phone', 'Event type', 'Event date', 'Message', 'Status', 'What happened', 'Booking ID',
-    'Got in touch by', 'Handle or number'],
+    'Got in touch by', 'Handle or number', 'Last reached out'],
   'Money': ['Booking ID', 'Custom price', 'Highlight reel', 'Custom board and screen', 'No power point', 'Second event', 'Host hours',
     'Extra hours', 'Extra days', 'Travel fee', 'Discount', 'Package price', 'Extras', 'Total', 'Deposit', 'Received', 'Owing', 'Invoice no.',
     'Bond', 'Costs logged', 'Other costs', 'Profit'],
@@ -106,6 +107,10 @@ const DETAIL_FIELDS = ['Client name', 'Phone', 'Email', 'Instagram', 'Event type
 const TIME_FIELDS = ['Setup time', 'Start time'];
 /* Columns added on 27 Nov 2026. A booking still saves on a tracker that doesn't have them yet; it just leaves them out. */
 const NEWER_CLIENT_FIELDS = ['Got in touch by', 'Handle or number'];
+/* Version 44: the day an enquiry was last replied to, texted, called or emailed. The app reads and saves without it; the 3-day
+   follow-up then counts from the day the enquiry came in, and only marking a follow-up asks for the heading. */
+const REACHED = 'Last reached out';
+const NEWER_ENQUIRY_FIELDS = NEWER_CLIENT_FIELDS.concat([REACHED]);
 /* Cancelling a booking from the app (version 20): the Cancelled tick, why, the refund the app worked out, and the day it was sent. */
 const CANCEL_FIELDS = { 'Cancelled': 'yes', 'Cancel reason': 'text', 'Refund': 'num', 'Refund sent': 'tick' };
 /* Adding an enquiry from the app (version 28): the Enquiries columns its sheet may fill on a new row, and what each accepts.
@@ -225,6 +230,7 @@ const READS = {
 };
 const CHANGES = {
   setEnquiryStatus: arg => setEnquiryStatus_(arg),
+  reachedOut: arg => reachedOut_(arg),                      // version 44
   addBooking: arg => addBooking_(arg),
   addEnquiry: arg => addEnquiry_(arg),
   addPayment: arg => addPayment_(arg),
@@ -362,7 +368,7 @@ function listTab_(name) {
 
 function enquiryTab_() {
   const tab = headed_(TAB.enquiries, ['Received', 'Name']);
-  HEADINGS['Enquiries'].filter(heading => !NEWER_CLIENT_FIELDS.includes(heading)).forEach(heading => {
+  HEADINGS['Enquiries'].filter(heading => !NEWER_ENQUIRY_FIELDS.includes(heading)).forEach(heading => {
     if (!tab.col[heading]) throw new Error('The Enquiries tab is missing its "' + heading + '" heading. Tell Aadil.');
   });
   return tab;
@@ -787,7 +793,7 @@ function links_(tab, heading, firstRow, count) {
 
 function readEnquiries_(day, problems) {
   const tab = enquiryTab_(), last = tab.sheet.getLastRow();
-  NEWER_CLIENT_FIELDS.forEach(heading => { if (!tab.col[heading] && problems) problems.push('The Enquiries tab is missing its "' + heading + '" heading.'); });
+  NEWER_ENQUIRY_FIELDS.forEach(heading => { if (!tab.col[heading] && problems) problems.push('The Enquiries tab is missing its "' + heading + '" heading.'); });
   if (last < 2) return [];
   const enquiries = [];
   tab.sheet.getRange(2, 1, last - 1, tab.width).getValues().forEach((row, i) => {
@@ -807,7 +813,8 @@ function readEnquiries_(day, problems) {
       what: String(cell('What happened')),
       bookingId: String(cell('Booking ID')),
       gotInTouch: String(cell('Got in touch by')).trim(),
-      handle: String(cell('Handle or number')).trim()
+      handle: String(cell('Handle or number')).trim(),
+      lastReached: day(cell(REACHED))                       // version 44: '' when empty, or not a date
     });
   });
   return enquiries;
@@ -984,8 +991,31 @@ function setEnquiryStatus_(arg) {
 
   const booking = status === 'Waiting on deposit' ? newBooking_(bookingFromEnquiry_(cell, arg.eventDate, lists), lists) : { id: '', row: 0, invoice: '' };
   closeEnquiry_(tab, row, status, booking.id);
+  /* version 44: Waiting on response means a reply went out, so it is the day they were last reached out to */
+  if (status === 'Waiting on response' && tab.col[REACHED]) writeValue_({ cell: sheet.getRange(row, tab.col[REACHED]), type: 'date', text: today_() });
   SpreadsheetApp.flush();
   return { id: booking.id, row: booking.row, invoice: booking.invoice, data: read_(lists) };
+}
+
+/**
+ * Version 44: an open enquiry was reached out to today (Call, Text or Email tapped in the app, or "I've followed up"):
+ * arg = {row, name}. Undo puts back what was there before: arg = {row, name, restore: 'yyyy-mm-dd' or ''}. Gives back
+ * {lastReached, was, data}. Call with the lock held.
+ */
+function reachedOut_(arg) {
+  const tab = enquiryTab_(), sheet = tab.sheet, row = Number(arg.row), column = need_(tab, REACHED);
+  if (!(row > 1 && row <= sheet.getLastRow())) throw new Error('That enquiry is no longer there. Press Refresh.');
+  const line = sheet.getRange(row, 1, 1, tab.width), values = line.getValues()[0], formulas = line.getFormulas()[0];
+  const cell = heading => values[tab.col[heading] - 1];
+  if (String(cell('Name')).trim() !== String(arg.name).trim()) throw new Error('The enquiries have moved. Press Refresh and try again.');
+  if (formulas[column - 1]) throw new Error(REACHED + ' on the Enquiries tab holds a formula, so nothing was changed.');
+  const restoring = has_(arg, 'restore'), text = restoring ? String(arg.restore == null ? '' : arg.restore).trim() : today_();
+  if (!restoring && (String(cell('What happened')).trim() || String(cell('Booking ID')).trim())) throw new Error('This enquiry is closed, so there is no one to follow up.');
+  if (text !== '') checkValue_(REACHED, 'date', text, {});
+  const before = cell(REACHED), was = isDate_(before) ? Utilities.formatDate(before, book_().getSpreadsheetTimeZone(), 'yyyy-MM-dd') : '';
+  writeValue_({ cell: sheet.getRange(row, column), type: 'date', text: text });
+  SpreadsheetApp.flush();
+  return { lastReached: text, was: was, data: read_() };
 }
 
 /**
