@@ -50,7 +50,7 @@ function demoServer(fn, arg) {
       phone: "", email: "", insta: "", source: "", referredBy: "", hostHours: 0, noPowerPoint: "", eventDay: Object.assign({}, day), videos: {}, designs: Object.assign({}, design, { files: { screen: "", sticker: "", top: "", bottom: "" } })      /* each its own: the design's file ids (version 33: the screen and the sticker page; version 32's top and bottom empty) */
     }, more || {});
     const on = (b, eventDay, designs) => { Object.assign(b.eventDay, eventDay || {}); Object.assign(b.designs, designs || {}); return b; };
-    const eq = (row, name, contact, type, date, message, status, what, bookingId, gotInTouch, handle) => ({ row, received: at(-row), name, contact, type, date, message, status, what: what || "", bookingId: bookingId || "", gotInTouch: gotInTouch || "", handle: handle || "" });
+    const eq = (row, name, contact, type, date, message, status, what, bookingId, gotInTouch, handle, lastReached) => ({ row, received: at(-row), name, contact, type, date, message, status, what: what || "", bookingId: bookingId || "", gotInTouch: gotInTouch || "", handle: handle || "", lastReached: lastReached || "" });
     const pay = (days, inv, amount, what) => ({ date: at(days), invoice: ref("INV", inv), amount, what, note: "", removed: "" });
     const cost = (days, what, type, amount, inv) => ({ date: at(days), what, type, amount, invoice: inv ? ref("INV", inv) : "", notes: "", removed: "" });
     demoDb = {
@@ -82,17 +82,18 @@ function demoServer(fn, arg) {
         eq(2, "Rangi", "Instagram @sample.rangi", "Wedding", "", "", "Cancelled", "Cancelled"),
         eq(3, "Tane", "Phone 021 555 0142", "Birthday", MONTHS[far.m] + " " + far.y, "Venue: Henderson", "New"),
         eq(4, "Daniel Marsh", "Phone 022 555 0177", "Birthday", long(at(4)), "Venue: Rooftop Bar", "New", "", "", "Website form"),
-        eq(5, "Lani Tuala", "Phone 021 555 0190", "Wedding", long(at(10)), "Venue: Garden Venue", "Waiting on response"),
+        /* version 44: Lani was last reached out to 5 days ago, so her follow-up is due (red); Sione yesterday, so his isn't */
+        eq(5, "Lani Tuala", "Phone 021 555 0190", "Wedding", long(at(10)), "Venue: Garden Venue", "Waiting on response", "", "", "", "", at(-5)),
         eq(6, "Jess", "Instagram, example only", "Birthday", long(at(17)), "", "New"),
         /* version 42: two far out, so the Enquiries list shows months apart: one waiting on response, one with a month and no day */
-        eq(8, "Sione Fifita", "Phone 021 555 0133", "Wedding", long(at(125)), "Venue: Sample Lodge", "Waiting on response"),
+        eq(8, "Sione Fifita", "Phone 021 555 0133", "Wedding", long(at(125)), "Venue: Sample Lodge", "Waiting on response", "", "", "", "", at(-1)),
         eq(9, "Ella Morgan", "Instagram @sample.ella", "Birthday", MONTHS[dParts(at(245)).m] + " " + dParts(at(245)).y, "", "New"),
         eq(7, "Hannah Reid", "Phone 021 555 0123", "Wedding", long(at(108)), "Venue: Waikato", "Waiting on deposit", "Moved to bookings", "B-0006")
       ],
       payments: [
         pay(-45, 5, 240, "Hire"), pay(-40, 2, 240, "Hire"), pay(-36, 1, 250, "Hire"), pay(-30, 4, 240, "Hire"),
         pay(-20, 2, 670, "Hire"), pay(-20, 2, 250, "Bond in"), pay(-12, 3, 240, "Hire"), pay(-9, 4, 670, "Hire"), pay(-9, 4, 250, "Bond in"),
-        pay(-8, 2, 250, "Bond back"), pay(-7, 6, 240, "Hire"), pay(-5, 5, 1030, "Hire")
+        pay(-7, 6, 240, "Hire"),      /* version 44: Olivia's bond hasn't gone back yet, so her past day shows the red ! */ pay(-5, 5, 1030, "Hire")
       ],
       expenses: [
         cost(-60, "Cable box", "Equipment", 250), cost(-52, "Monitor arm", "Equipment", 95), cost(-38, "Host for the day", "Contractor", 240),
@@ -189,12 +190,20 @@ function demoServer(fn, arg) {
   if (fn === "setEnquiryStatus") {
     const q = db.enquiries.find(x => x.row === arg.row && x.name === arg.name); if (!q) throw told("That enquiry is no longer there. Press Refresh.");
     if (q.what === "Moved to bookings" || q.bookingId) throw told("This enquiry is already booking " + (q.bookingId || "on the Clients tab") + ". Change it on the Clients tab.");
-    q.status = arg.status; q.what = arg.status === "Cancelled" ? "Cancelled" : ""; q.bookingId = "";
+    q.status = arg.status; q.what = arg.status === "Cancelled" ? "Cancelled" : ""; q.bookingId = ""; if (arg.status === "Waiting on response") q.lastReached = t;      /* version 44: a reply went out today */
     if (arg.status === "Waiting on deposit") {
       const from = enquirySource(q);
       book({ client: q.name, date: arg.eventDate || parseLoose(q.date) || "", phone: (/^Phone\s+(.+)/.exec(q.contact) || [])[1] || "", insta: (/^Instagram\s+(.+)/.exec(q.contact) || [])[1] || "", type: q.type, venue: ((/venue:\s*([^\n]+)/i.exec(q.message) || [])[1] || "").trim(), gotInTouch: from.source, handle: from.handle });
       q.what = "Moved to bookings"; q.bookingId = id;
     }
+  } else if (fn === "reachedOut") {
+    /* as reachedOut_ in Code.gs (version 44): today, or with restore, what was there before (Undo) */
+    const q = db.enquiries.find(x => x.row === arg.row); if (!q) throw told("That enquiry is no longer there. Press Refresh.");
+    if (q.name !== arg.name) throw told("The enquiries have moved. Press Refresh and try again.");
+    const restoring = "restore" in arg, text = restoring ? String(arg.restore || "") : t;
+    if (!restoring && (q.what || q.bookingId)) throw told("This enquiry is closed, so there is no one to follow up.");
+    if (text && !/^\d{4}-\d{2}-\d{2}$/.test(text)) throw told("Last reached out needs a date.");
+    more = { lastReached: text, was: q.lastReached || "" }; q.lastReached = text;
   } else if (fn === "addBooking") {
     const f = arg.fields || arg, q = arg.fields && arg.enquiry ? db.enquiries.find(x => x.row === arg.enquiry.row && x.name === arg.enquiry.name) : null;
     if (arg.fields && arg.enquiry && !q) throw told("The enquiries have moved. Press Refresh and try again.");
@@ -269,7 +278,7 @@ function demoServer(fn, arg) {
       if (!arg.status && !arg.source) throw told("There is nothing to save.");
       if (arg.source) { q.gotInTouch = arg.source.source || ""; q.handle = String(arg.source.handle || "").trim(); }
       if (arg.status) {
-        q.status = arg.status; q.what = arg.status === "Cancelled" ? "Cancelled" : ""; q.bookingId = "";
+        q.status = arg.status; q.what = arg.status === "Cancelled" ? "Cancelled" : ""; q.bookingId = ""; if (arg.status === "Waiting on response") q.lastReached = t;      /* version 44: a reply went out today */
         if (arg.status === "Waiting on deposit") {
           const from = enquirySource(q);
           book({ client: q.name, date: arg.eventDate || parseLoose(q.date) || "", phone: (/^Phone\s+(.+)/.exec(q.contact) || [])[1] || "", insta: (/^Instagram\s+(.+)/.exec(q.contact) || [])[1] || "", type: q.type, venue: ((/venue:\s*([^\n]+)/i.exec(q.message) || [])[1] || "").trim(), gotInTouch: from.source, handle: from.handle });

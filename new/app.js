@@ -282,6 +282,7 @@ const DOLLAR = '<path d="M15.6 8.3c-.5-1.3-1.9-2.1-3.6-2.1-2.1 0-3.6 1.1-3.6 2.8
 const ICON = {
   clients: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   money: DOLLAR,                                           /* a dollar sign since version 27, not the banknote */
+  enquiries: '<path d="M5 4.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-4.5 3.5v-3.5H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z"/>',      /* a speech bubble (version 44) */
   eventday: '<rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9 3h6v3H9zM8.5 12.8l2.2 2.2 4.8-4.8"/>',
   videos: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.2v5.6l4.8-2.8z"/>',
   designs: '<path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 3L8 18.5zM13.5 7l3 3"/>',
@@ -292,6 +293,7 @@ const ICON = {
 /* next = a tab that is not designed yet (Partners and Settings): it shows what it will have. Every other tab has its screen in SCREENS. */
 const TABS = [
   { id: "clients", label: "Calendar" },                    /* "Clients" until version 26; the id stays */
+  { id: "enquiries", label: "Enquiries" },                 /* version 44: its own tab, second (enquiries.js) */
   { id: "money", label: "Money" },
   { id: "eventday", label: "Event day" },
   { id: "videos", label: "Videos" },
@@ -308,9 +310,10 @@ const SCREENS = {};
 
 function drawMenu() {
   const row = t => {
-    const n = t.id === "clients" ? S.toAnswer : t.id === "money" ? S.toChase : 0;
-    return "<button type=\"button\" class=\"m-row\" data-do=\"tab\" data-tab=\"" + t.id + "\" data-fid=\"m-" + t.id + "\"" + (S.tab === t.id ? " aria-current=\"page\"" : "") + "><svg aria-hidden=\"true\" width=\"22\" height=\"22\" viewBox=\"0 0 24 24\">" + ICON[t.id] + "</svg><span class=\"lab\">" + t.label + "</span>" +
-      (n ? "<span class=\"count\">" + n + (t.id === "clients" ? " to answer" : " to chase") + "</span>" : "") + "</button>";
+    const n = t.id === "enquiries" ? S.toAnswer + S.toFollow : t.id === "money" ? S.toChase : 0;
+    return "<button type=\"button\" class=\"m-row\" data-do=\"tab\" data-tab=\"" + t.id + "\" data-fid=\"m-" + t.id + "\"" + (S.tab === t.id ? " aria-current=\"page\"" : "") +
+      (t.id === "enquiries" && n ? " aria-label=\"Enquiries, " + enquiryWords() + "\"" : "") + "><svg aria-hidden=\"true\" width=\"22\" height=\"22\" viewBox=\"0 0 24 24\">" + ICON[t.id] + "</svg><span class=\"lab\">" + t.label + "</span>" +
+      (n ? "<span class=\"count\">" + n + (t.id === "enquiries" ? " to do" : " to chase") + "</span>" : "") + "</button>";
   };
   $("#menuList").innerHTML = "<div class=\"m-grp\">" + TABS.filter(t => !t.group && !t.end).map(row).join("") + "</div><h2 class=\"m-h\">Business</h2><div class=\"m-grp\">" + TABS.filter(t => t.group).map(row).join("") + "</div>";
   $("#menuEnd").innerHTML = "<div class=\"m-grp\">" + TABS.filter(t => t.end).map(row).join("") + phoneHtml("m-row", 22, "phone-note-l") + "</div>";
@@ -335,6 +338,8 @@ async function sharePhone() {
   try { await navigator.clipboard.writeText(url); done("The private link is copied. Paste it into a text."); }
   catch (e) { done("Couldn’t share or copy the link on this device."); }
 }
+/** Version 44: what the Enquiries count is made of, new ones to answer and follow-ups due: "3 to answer and 1 to follow up". */
+const enquiryWords = join => [S.toAnswer ? S.toAnswer + " to answer" : "", S.toFollow ? S.toFollow + " to follow up" : ""].filter(Boolean).join(join || " and ");
 function menu(open) {
   $("#menu").classList.toggle("open", open); $("#scrim").classList.toggle("on", open);
   $$("[data-do=menu-open]").forEach(b => b.setAttribute("aria-expanded", open));
@@ -363,7 +368,7 @@ const barHtml = () => "<div class=\"bar ph\"><button class=\"kb kfind\" type=\"b
  * right = a button for right of the title on a laptop. side = what sits right of the title on a laptop instead, if given.
  * cls = a class for a screen whose design has a different gap under the title.
  */
-const SECTION_TABS = ["clients", "money", "designs", "prices"];      /* the toolbar's five sections (Designs is Screen and Board) */
+const SECTION_TABS = ["clients", "enquiries", "money", "designs", "prices"];      /* the toolbar's five sections (Designs is Screen and Board) */
 function headHtml(title, right, side, cls) {
   /* on a phone the lit icon says where you are, so a section's title is for screen readers only (version 27); the screens
      behind More keep theirs, since nothing in the toolbar is lit there */

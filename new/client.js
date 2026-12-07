@@ -17,7 +17,6 @@ const enquiryAt = row => (S.data.enquiries || []).find(q => q.row === row);
 const whoOf = id => !S.data || !id ? null : id[0] === "b" ? bookingAt(+id.slice(1)) : enquiryAt(+id.slice(1));
 /* A booking's statuses, in their colours. They follow the hire money, so the client sheet only shows the one it is at. */
 const BOOKING_KEYS = [["waiting", "Waiting on deposit"], ["deposit", "Deposit received"], ["booked", "Booked"], ["done", "Done"]];
-const ENQUIRY_KEYS = [["New", "New"], ["Waiting on response", "Waiting on response"], ["Waiting on deposit", "Waiting on deposit"], ["Cancelled", "Cancelled"]];
 const dayMon = iso => iso ? dParts(iso).d + " " + dParts(iso).mo : "";
 /**
  * What the sheet holds until Confirm. pay = the amount typed in. bond = the bond tick as it now is (null: not touched).
@@ -51,17 +50,17 @@ function openPayment(row, amount) {
  */
 function openSheet(id, keep, said, part) {
   const x = whoOf(id); if (!x) { hide(); return; }
-  if (!keep || !held || held.id !== id) { held = freshHeld(id); histOpen = false; sheetPart = part || ""; }
+  if (!keep || !held || held.id !== id) { held = freshHeld(id); histOpen = false; sheetPart = part || ""; laSaid = null; }
   const again = sheetKind === "client" && sheetFor === id;
   const slotSaid = again && $("#said", dlg) ? $("#said", dlg).textContent : "", slotErr = again && $("#err", dlg) ? $("#err", dlg).textContent : "";
   sheetFor = id;
   const booking = id[0] === "b", f = booking ? moneyOf(x) : null;
   const money = booking && sheetPart === "money", info = booking && !money, editing = info && !!held.edit;
-  const body = !booking ? enquiryHeadOf(x) + statusPart(x) + contactPart(x, true) + keenPart(x)
+  const body = !booking ? lookAHtml(x)                    /* version 44: look A (enquiries.js), each tap saved as it is made */
     : money ? bookingHead(x) + (f.cancelled ? cancelledPart(x) : payPart(x) + bondPart(x)) + historyPart(x)
     : editing ? infoEdit(x) : infoView(x);
   /* the info sheet's view has nothing to confirm (version 30): only what was saved, when there is something to say */
-  show("client", body + (info && !editing ? infoFoot(said || slotSaid, said ? "" : slotErr)
+  show("client", body + (!booking ? laFoot(id, said ? "" : slotErr) : info && !editing ? infoFoot(said || slotSaid, said ? "" : slotErr)
     : sheetFoot("<button class=\"btn big confirm\" type=\"button\" data-do=\"cs-confirm\" data-fid=\"cs-confirm\"" + (held.saving ? " disabled" : "") + ">" + (held.saving ? "Saving…" : "Confirm") + "</button>", said || slotSaid, said ? "" : slotErr)));
   dlg.setAttribute("aria-label", !booking ? "Enquiry" : money ? "Money" : editing ? "Edit details" : "Client");
   if (money && !f.cancelled) growBar(id, f);
@@ -103,12 +102,6 @@ function addOnsOf(b) {
   if (n(b.travelFee) > 0) out.push("Travel " + money(n(b.travelFee)));
   if (n(b.discount) > 0) out.push("Discount " + money(n(b.discount)));
   return out;
-}
-/** An enquiry's four status keys: they pick its status, held until Confirm. */
-function statusPart(x) {
-  const now = holding().status || txt(x.status) || "New";
-  return "<h3 class=\"sh\">Status</h3><div class=\"cskeys wm-track\" role=\"group\" aria-label=\"Status\">" + ENQUIRY_KEYS.map(k =>
-    "<button class=\"wm-seg\" type=\"button\" data-do=\"cs-status\" data-status=\"" + k[0] + "\" data-fid=\"st-" + k[0] + "\" aria-pressed=\"" + (now === k[0]) + "\">" + esc(k[1]) + "</button>").join("") + "</div>";
 }
 /**
  * The money, as bar B: what is paid, big, and what is still to go; a line filled in the status colour, with a stop at the
@@ -200,18 +193,10 @@ function cancelledPart(b) {
     (refund == null ? "" : refund > 0 ? "<h3 class=\"sh\">Refund</h3><div class=\"refundbox\"><p class=\"rv\">" + (sentOn ? "Refund " + money(refund) + " sent" + (/^\d{4}-/.test(sentOn) ? " " + dayMon(sentOn) : "") : "Refund " + money(refund) + " to send") + "</p>" +
       "<button class=\"tickf\" type=\"button\" data-do=\"cs-refund\" data-fid=\"cs-refund\" aria-pressed=\"" + sentNow + "\"><span class=\"box\" aria-hidden=\"true\">" + CHECK + "</span>Refund sent</button></div>" : "<p class=\"none\">No refund to send.</p>");
 }
-/** Every way to reach an enquiry. (A booking's are on its info sheet, version 30; how they got in touch changes in its Edit.) */
-function contactPart(x, enquiry) {
-  const rows = contactRows(x, enquiry), tag = enquiry ? "" : "<div class=\"cstag\">" + sourceTag(holding().source || sourceOf(x, false), "b" + x.row) + "</div>";
-  return "<h3 class=\"sh\">Contact</h3>" + tag + (rows.length ? "<div class=\"crows\">" + contactHtml(rows) + "</div>" : "<p class=\"none\">No contact details yet.</p>");
-}
 function linksPart(b) {
   const onEventDay = live(b) && !moneyOf(b).past;
   return "<div class=\"cslinks\">" + (onEventDay ? "<button class=\"cardbtn wm-card\" type=\"button\" data-do=\"cs-event\" data-row=\"" + b.row + "\" data-fid=\"cs-event\">Event day details</button>" : "") +
     "<button class=\"cardbtn wm-card\" type=\"button\" data-do=\"cs-designs\" data-row=\"" + b.row + "\" data-fid=\"cs-designs\">Designs</button></div>";
-}
-function keenPart(q) {
-  return "<button class=\"k k-gold wide mt16\" type=\"button\" data-do=\"cs-keen\" data-who=\"q" + q.row + "\" data-fid=\"cs-keen\">Keen</button><p class=\"dnote center\">Opens Client is keen, filled in from the enquiry.</p>";
 }
 
 /* ---------- Confirm: everything held, saved in one call ---------- */
@@ -313,13 +298,15 @@ async function saveSource() {
   const id = srcFor, x = whoOf(id); if (!x) return;
   if (!srcPick) { $("#err", dlg).textContent = "Pick how they got in touch."; return; }
   const pick = { source: srcPick, handle: $("#src-handle", dlg).value.trim() };
-  if (srcBack) { if (!held || held.id !== id) held = freshHeld(id); held.source = pick; openSheet(id, true); return; }
   const enquiry = id[0] === "q";
+  if (srcBack && !enquiry) { if (!held || held.id !== id) held = freshHeld(id); held.source = pick; openSheet(id, true); return; }      /* a booking's Edit holds it until Confirm */
   const arg = Object.assign({ kind: enquiry ? "enquiry" : "booking", row: x.row, source: pick }, enquiry ? { name: x.name } : { id: x.id, invoice: x.invoice });
   const btn = $("[data-do=src-save]", dlg); if (btn) { btn.disabled = true; btn.textContent = "Saving…"; }
   const res = await save("saveClient", arg, data => { const y = (enquiry ? data.enquiries : data.bookings).find(r => r.row === x.row); if (y) { y.gotInTouch = pick.source; y.handle = pick.handle; } });
   if (sheetKind !== "source") return;
-  if (res) { hide(); toast("Got in touch by " + pick.source + (pick.handle ? ", " + pick.handle : "") + "."); }
+  const words = "Got in touch by " + pick.source + (pick.handle ? ", " + pick.handle : "") + ".";
+  if (res && srcBack) { laSaid = { id, text: words, undo: null }; openSheet(id, true); }        /* look A saves each change as it is made (version 44) */
+  else if (res) { hide(); toast(words); }
   else if (btn) { btn.disabled = false; btn.textContent = "Save"; }
 }
 
@@ -353,12 +340,6 @@ function designsFor(row, side) {
 Object.assign(TAPS, {
   "client": el => openMoney(+el.dataset.row),                  /* a Money card and the bonds list: the Money sheet (version 22) */
   "cs-confirm": () => confirmClient(),
-  "cs-status": el => {
-    if (!held || held.saving || sheetFor[0] !== "q") return;
-    const q = whoOf(sheetFor), now = txt(q.status) || "New";
-    held.status = el.dataset.status === now ? "" : el.dataset.status; held.eventDate = undefined;
-    $$("[data-do=cs-status]", dlg).forEach(k => k.setAttribute("aria-pressed", k.dataset.status === (held.status || now)));
-  },
   "cs-bond": () => {
     const b = whoOf(sheetFor), st = b && bondState_(b); if (!st || st.none || !held || held.saving) return;
     const on = !(held.bond == null ? !!st.was : held.bond);

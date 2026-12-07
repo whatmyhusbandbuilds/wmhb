@@ -29,13 +29,13 @@ const STATUS_KEYS = [["booked", "Booked", "Deposit in. Paid, or balance to pay"]
 /* How urgent each stage is, for a day with more than one booking: red over yellow over green, then grey. */
 const URGENT = { waiting: 0, deposit: 1, booked: 2, done: 3 };
 const TYPE_KEYS = ["Celebrations", "Weddings", "Corporate", "Markets"];
-Object.assign(S, { ym: null, yv: null, f: {}, acc: "status", items: [], refunds: [], gb: new Map(), toAnswer: 0, toChase: 0 });      /* yv: the year the year view shows; null in the month view */
+Object.assign(S, { ym: null, yv: null, f: {}, acc: "status", items: [], refunds: [], gb: new Map(), toAnswer: 0, toFollow: 0, toChase: 0 });      /* toFollow: follow-ups due (version 44) */      /* yv: the year the year view shows; null in the month view */
 STATUS_KEYS.forEach(k => S.f[k[0]] = true); TYPE_KEYS.forEach(k => S.f[k] = true);
 { const t = todayIso(); S.ym = [+t.slice(0, 4), +t.slice(5, 7) - 1]; }
 
 /** Turns what the tracker sent into the items the calendar and the list show, and counts the menu badges. */
 function build(data) {
-  const items = [], refunds = [], today = todayIso(); let toChase = 0, toAnswer = 0;
+  const items = [], refunds = [], today = todayIso(); let toChase = 0, toAnswer = 0, toFollow = 0;
   for (const b of data.bookings || []) {
     const name = txt(b.client); if (!name) continue;
     const f = moneyOf(b), date = f.date;
@@ -51,14 +51,15 @@ function build(data) {
     const name = txt(q.name), st = txt(q.status) || "New"; if (!name || txt(q.what)) continue;        /* anything in "What happened" is closed */
     if (st !== "New" && st !== "Waiting on response") continue;
     if (st === "New") toAnswer++;
+    const fu = followOf(q), due = !!(fu && fu.due); if (due) toFollow++;          /* version 44: waiting 3 days or more since they were last reached out to */
     const venue = (/venue:\s*([^\n]+)/i.exec(txt(q.message)) || [])[1] || "";
     items.push({ id: "q" + q.row, booking: false, kind: "enquiry", fkey: "enquiry", live: true, status: st, name, short: calendarName(name), date: parseLoose(q.date), dateText: txt(q.date),
-      type: txt(q.type), group: groupOf(q.type), venue: venue.trim(), contact: txt(q.contact), owing: 0, ref: q });
+      type: txt(q.type), group: groupOf(q.type), venue: venue.trim(), contact: txt(q.contact), owing: 0, due, ref: q });
   }
   const rank = { booked: 0, done: 0, deposit: 1, waiting: 2, enquiry: 3 };
   items.sort((a, b) => (a.date || "9") < (b.date || "9") ? -1 : (a.date || "9") > (b.date || "9") ? 1 : rank[a.kind] - rank[b.kind]);
   S.gb = guestbooks(items, today);
-  S.items = items; S.refunds = refunds; S.toAnswer = toAnswer; S.toChase = toChase;
+  S.items = items; S.refunds = refunds; S.toAnswer = toAnswer; S.toFollow = toFollow; S.toChase = toChase;
 }
 /* ---------- two guestbooks (version 37, Aadil) ----------
    There are two guestbooks, so two bookings on a day are fine, whatever their times. On a day with more than one booking
@@ -239,6 +240,8 @@ function tileDeco(its, bk, clash) {      /* clash: "over" or "full" (version 37:
     const on = f.bond === "held" || f.bond === "back";
     h += "<span class=\"bshield" + (on ? " on" : "") + "\" role=\"img\" aria-label=\"" + (on ? "Bond paid" : "Bond still to pay") + "\">" + SHIELD(on) + "</span>";
   }
+  /* version 44: a past event whose bond came in and hasn't gone back yet (not one never paid, not a package with no bond) */
+  if (bk && f && f.past && !f.cancelled && f.bond === "held") h += "<span class=\"bret\" role=\"img\" aria-label=\"bond to return\">!</span>";
   if (late) h += "<span class=\"ltag\" role=\"img\" aria-label=\"" + (late.now ? "An enquiry so close its payment would already be due" : late.what + " " + late.days + " day" + (late.days === 1 ? "" : "s") + " late") + "\">" +
     (late.now ? (P ? "now" : "pay now") : late.days + "d" + (P ? "" : " late")) + "</span>";
   if (clash) h += "<span class=\"bang\" role=\"img\" aria-label=\"" + (clash === "over" ? "More bookings than guestbooks" : "Both guestbooks are out") + "\">!</span>";
@@ -307,7 +310,7 @@ function monthGrid(y, m) {
     const iso = addDays(start, c), p = dParts(iso), out = p.m !== m;
     const its = (!out && byDay.get(iso)) || [], clash = !out && gbWarn(iso);
     /* the whole tile takes the colour of its booking, the most urgent one if there are more; a day with only enquiries keeps the dashed look */
-    const bk = its.filter(i => i.booking).sort((a, b) => URGENT[a.kind] - URGENT[b.kind])[0], tone = bk ? " st-" + bk.kind : its.length ? " st-enquiry" : "";
+    const bk = its.filter(i => i.booking).sort((a, b) => URGENT[a.kind] - URGENT[b.kind])[0], tone = bk ? " st-" + bk.kind : its.length ? " st-enquiry" + (its.some(i => i.due) ? " fu" : "") : "";      /* fu: a follow-up is due (version 44), its circle red */
     /* two bookings or more (version 37): the plain day, the date, and a chip for each guestbook in its booking's colour */
     const gbs = its.filter(i => i.booking && i.gb).sort((a, b) => a.gb < b.gb ? -1 : 1), gbDay = gbs.length > 1;
     const cls = (out ? " out" : "") + (iso === today ? " today" : "") + (!out && iso < today ? " past" : "") + (gbDay ? " gbday" : tone);      /* days already gone are dulled, with whatever is on them */
@@ -326,7 +329,7 @@ function monthGrid(y, m) {
       const plus = its.length && !out && iso >= today ? "<button type=\"button\" class=\"lcadd\" data-do=\"add-day\" data-fid=\"add-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"Add another booking or enquiry on " + fmt(iso) + "\">" + ADD_PLUS + "</button>" : "";
       h += "<div class=\"lc" + cls + (its.length ? " has" : "") + "\"" + (out ? "" : " data-iso=\"" + iso + "\"") + ">" + deco + "<div class=\"dn\">" + p.d + "</div>" +
         (!its.length && freeDay(iso, out) ? "<button type=\"button\" class=\"lce\" data-do=\"empty\" data-fid=\"c-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"" + fmt(iso) + ", nothing booked. Add a booking\"></button>" : "") + its.slice().sort((a, b) => (a.booking ? URGENT[a.kind] : 9) - (b.booking ? URGENT[b.kind] : 9)).map(i =>
-        "<button type=\"button\" class=\"pill " + i.kind + (i.booking && its.filter(o => o.booking).length > 1 ? " multi" : "") + "\" data-do=\"item\" data-item=\"" + i.id + "\" data-fid=\"c-" + i.id + "\" aria-haspopup=\"dialog\" aria-label=\"Open " + esc(i.name) + (gbDay && i.booking ? ", " + gbSaid(i) : "") + ", " + word(i) + ", " + fmt(iso) + "\">" + (gbDay && i.gb ? "<b class=\"gbl\" aria-hidden=\"true\">" + i.gb + "</b>" : "") + esc(i.short) + "</button>").join("") + plus + "</div>";      /* the + after the names, so Tab reaches it after them */
+        "<button type=\"button\" class=\"pill " + i.kind + (i.due ? " fu" : "") + (i.booking && its.filter(o => o.booking).length > 1 ? " multi" : "") + "\" data-do=\"item\" data-item=\"" + i.id + "\" data-fid=\"c-" + i.id + "\" aria-haspopup=\"dialog\" aria-label=\"Open " + esc(i.name) + (gbDay && i.booking ? ", " + gbSaid(i) : "") + ", " + word(i) + ", " + fmt(iso) + "\">" + (gbDay && i.gb ? "<b class=\"gbl\" aria-hidden=\"true\">" + i.gb + "</b>" : "") + esc(i.short) + "</button>").join("") + plus + "</div>";      /* the + after the names, so Tab reaches it after them */
     }
   }
   return h;
@@ -560,7 +563,7 @@ function drawList() {
   /* the phone (version 26): no month's list, since a tap on a day opens its card; only what the calendar can't show, each
      section only when it has rows. Version 42: every enquiry in its own section (enquiries.js); bookings with no date yet; refunds to send */
   const undated = shown.filter(i => !i.date && i.booking);
-  $("#list").innerHTML = enquiriesHtml() + (undated.length ? sec("Not on the calendar yet", undated.map(rowHtml).join("")) : "") + refunds;
+  $("#list").innerHTML = (undated.length ? sec("Not on the calendar yet", undated.map(rowHtml).join("")) : "") + refunds;
 }
 
 /* ---------- the date step when an enquiry becomes a booking ---------- */
