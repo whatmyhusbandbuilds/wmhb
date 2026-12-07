@@ -1865,41 +1865,105 @@ body.hq-on input,body.hq-on textarea{-webkit-user-select:text;user-select:text} 
 .fpillrow{display:block;margin-top:4px}
 
 /* ======================================================================
-   Version 42 (Aadil, 5 Dec 2026): every enquiry under the calendar (look C)
+   Version 44 (Aadil, 7 Dec 2026): the Enquiries tab (the Timeline), look A, the 3-day follow-up, past events
    ====================================================================== */
-.eq{margin-top:22px;padding:0 20px}
-.eq-head{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px}
-.eq-title{margin:0;font-size:22px;font-weight:900;letter-spacing:-.02em;color:var(--text)}
-.eq-sortw{position:relative}
-.eq-sortb{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 16px;border:1.5px solid rgba(250,250,247,.4);border-radius:999px;background:none;color:var(--text);font:800 15px var(--font);box-shadow:none;text-shadow:none}
-.eq-chev,.eq-tick{fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
-/* the sort menu floats over the list; it doesn't push it down */
-.eq-menu{position:absolute;right:0;top:calc(100% + 10px);z-index:30;width:230px;padding:8px;border:1.5px solid rgba(250,250,247,.25);border-radius:18px;background:#242427;box-shadow:0 18px 40px rgba(0,0,0,.6)}
-.eq-mh{margin:6px 10px 6px;font-size:13px;font-weight:800;color:var(--mute)}
-.eq-mi{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;padding:0 10px;border:0;border-radius:10px;background:none;box-shadow:none;color:var(--text);font:800 16px var(--font);text-align:left;text-shadow:none}
-.eq-mi.on{background:rgba(255,255,255,.1)}
-/* the status chips: one row, sideways if it must */
-.eq-chips{display:flex;gap:8px;margin:14px -20px 0;padding:2px 20px 4px;overflow-x:auto;scrollbar-width:none}
-.eq-chips::-webkit-scrollbar{display:none}
-.eq-chip{flex-shrink:0;display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 14px;border:1.5px solid rgba(250,250,247,.4);border-radius:999px;background:none;box-shadow:none;color:var(--text);font:800 15px var(--font);text-shadow:none}
-.eq-chip span{color:var(--mute)}
-.eq-chip.on{border-color:#fff;background:#FAFAF7;color:#1C1B15}
-.eq-chip.on span{color:#6B6A62}
-/* a card for each enquiry: the countdown in a dashed box, the name and its lines, the status */
-.eq-list{display:flex;flex-direction:column;gap:12px;margin-top:14px}
-.eq-card{display:flex;align-items:center;gap:14px;width:100%;min-height:84px;padding:12px 14px;border:1px solid rgba(250,250,247,.12);border-radius:18px;background:#1E1F22;box-shadow:none;color:var(--text);font:inherit;text-align:left;text-shadow:none}
-.eq-when{flex:0 0 78px;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:54px;padding:4px 2px;box-sizing:border-box;border:2px dashed rgba(250,250,247,.5);border-radius:12px;line-height:1.15;text-align:center}
-.eq-when b{font-size:17px;font-weight:900;white-space:nowrap}
-.eq-when small{font-size:11.5px;font-weight:700;color:var(--mute);white-space:nowrap}
-.eq-when.none b{font-size:14px}
-.eq-when.past{border-color:#E8867A}
-.eq-when.past b,.eq-when.past small{color:#F2A398}
-.eq-mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.eq-n{font-size:17px;font-weight:900;letter-spacing:-.01em;overflow-wrap:anywhere}
-.eq-s,.eq-a{font-size:14px;font-weight:600;color:var(--mute);line-height:1.3}
-.eq-st{flex-shrink:0;padding:4px 10px;border-radius:999px;font-size:13px;font-weight:800;white-space:nowrap}
-.eq-st.eq-new{background:#FAFAF7;color:#1C1B15}
-.eq-st.eq-waiting{border:2px dashed #FAFAF7;color:var(--text)}
-.eq-st.eq-cancelled{border:1.5px solid rgba(250,250,247,.25);color:var(--mute)}
-.eq-st.eq-booked{background:var(--st-green-w);color:#fff}
+/* the toolbar has four sections: Calendar, Enquiries, Money, Prices, each about 80 px wide */
+.tbar{left:max(14px,calc(50% - 166px));right:max(14px,calc(50% - 166px))}
+.tbar .lens{width:calc((100% - 12px)/4)}
 
+/* the Timeline */
+.tlw{padding:0 20px}
+.tl-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:6px}
+.tl-title{margin:0;font-size:34px;font-weight:900;letter-spacing:-.03em;color:var(--text)}
+.tl-open{font-size:16px;font-weight:800;color:var(--mute);white-space:nowrap}
+.titlerow .tl-open{align-self:center}
+.tl-key{display:flex;flex-wrap:wrap;gap:6px 18px;margin:8px 0 0 34px;font-size:14px;font-weight:800}
+.tl-key span{display:inline-flex;align-items:center;gap:6px}
+.tl-key .ev,.tl-month h3{color:#F1C22D}
+.tl-key .in{color:var(--mute)}
+.tl-i{flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.tl-i.ev{color:#F1C22D}
+.tl-i.in{color:var(--mute)}
+/* the line from today down: each heading's mark sits on it, each card's small dot beside it */
+.tl{position:relative;margin:12px 0 0;padding:0 0 0 34px;list-style:none}
+.tl::before{content:"";position:absolute;left:10px;top:12px;bottom:12px;width:2px;border-radius:1px;background:rgba(250,250,247,.22)}
+.tl>li{position:relative}
+.tl-mk{position:absolute;left:-30px;border-radius:50%}
+.tl-mk.ring{top:1px;width:18px;height:18px;box-sizing:border-box;border:3px solid #FAFAF7;background:#141416}
+.tl-mk.dot{top:5px;left:-28px;width:14px;height:14px;background:#F1C22D}
+.tl-today{display:flex;align-items:center;min-height:22px;font-size:16px;font-weight:800;color:var(--text)}
+.tl-month{margin:20px 0 10px}
+.tl-month h3{margin:0;font-size:17px;font-weight:900}
+.tl-month.past h3{color:#F2A398}
+.tl-month.past .tl-mk.dot{background:#E8867A}
+.tl-gap{margin:14px 0 2px;font-size:14px;font-style:italic;font-weight:700;color:var(--mute)}
+.tl-it{margin-top:12px}
+.tl-it::before{content:"";position:absolute;left:-23px;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:rgba(250,250,247,.45)}
+/* a card: the dashed EVENT box, the name and its lines, and the status pill top right, so the date lines can use the full width */
+.tl-card{position:relative;display:flex;align-items:flex-start;gap:12px;width:100%;padding:12px 12px 13px;border:1px solid rgba(250,250,247,.12);border-radius:18px;background:#1E1F22;box-shadow:none;color:var(--text);font:inherit;text-align:left;text-shadow:none}
+.tl-box{flex:0 0 52px;display:flex;flex-direction:column;align-items:center;padding:5px 2px 6px;box-sizing:border-box;border:2px dashed rgba(250,250,247,.5);border-radius:12px;line-height:1.1;text-align:center}
+.tl-box small{font-size:10px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;color:#F1C22D}
+.tl-box b{font-size:22px;font-weight:900}
+.tl-box span{font-size:12px;font-weight:700;color:var(--mute)}
+.tl-mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.tl-n{min-height:24px;padding-right:86px;font-size:17px;font-weight:900;line-height:24px;letter-spacing:-.01em;overflow-wrap:anywhere}
+.tl-s{font-size:14px;font-weight:600;color:var(--mute);line-height:1.3}
+.tl-d{display:flex;align-items:flex-start;gap:7px;font-size:14.5px;font-weight:800;line-height:1.3}
+.tl-d .tl-i{margin-top:1px}
+.tl-d.in{color:var(--mute);font-weight:700}
+.tl-st{position:absolute;top:12px;right:12px;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:800;line-height:18px;white-space:nowrap}
+.eqc .tl-st{position:static;flex-shrink:0}
+.tl-st.tl-new{background:#FAFAF7;color:#1C1B15}
+.tl-st.tl-waiting{border:2px dashed #FAFAF7;padding:1px 8px;color:var(--text)}
+.tl-st.tl-cancelled{border:1.5px solid rgba(250,250,247,.25);color:var(--mute)}
+.tl-st.tl-booked{background:var(--st-green-w);color:#fff}
+/* a follow-up that is due: obviously red, with a red label */
+.tl-card.due{border:1.5px solid #E35346;background:linear-gradient(180deg,#7A2620,#5E1D19)}
+.tl-card.due .tl-s,.tl-card.due .tl-d.in,.tl-card.due .tl-box span{color:#F4D3CF}
+.tl-card.due .tl-box{border-color:rgba(255,236,233,.6)}
+.tl-due{align-self:flex-start;margin-top:5px;padding:4px 10px;border-radius:9px;background:#E8483A;color:#fff;font-size:13.5px;font-weight:900;line-height:1.3}
+.tl-ok,.la-ok{margin-top:4px;color:#7FD3A2;font-size:13.5px;font-weight:800;line-height:1.35}
+.tl-closed{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:48px;margin-top:22px;border:1.5px solid rgba(250,250,247,.25);border-radius:14px;background:none;box-shadow:none;color:var(--text);font:800 15px var(--font);text-shadow:none}
+/* the plain list of cancelled and booked ones */
+.eqc{display:flex;flex-direction:column}
+.eqc-row{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:8px 2px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;box-shadow:none;color:var(--text);font:inherit;text-align:left;text-shadow:none}
+.eqc-row:last-child{border-bottom:0}
+.eqc-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.eqc-n{font-size:16px;font-weight:900}
+.eqc-s{font-size:14px;font-weight:600;color:var(--mute)}
+
+/* look A */
+.la-dates{display:flex;flex-direction:column;gap:4px;margin:8px 0 0}
+.la-d{display:flex;align-items:flex-start;gap:7px;font-size:15px;font-weight:800;line-height:1.3}
+.la-d .tl-i{margin-top:2px}
+.la-d.in{color:var(--mute);font-weight:700}
+.la-how{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:10px}
+.la-c{font-size:15px;font-weight:700;color:var(--text);overflow-wrap:anywhere}
+.la-due{margin-top:14px;padding:14px 14px 10px;border:1.5px solid #E35346;border-radius:16px;background:linear-gradient(180deg,#7A2620,#5E1D19)}
+.la-due-h{margin:0;font-size:18px;font-weight:900;color:#fff}
+.la-due-p{margin:4px 0 0;font-size:14.5px;font-weight:700;color:#F4D3CF;line-height:1.35}
+.la-follow{display:block;width:100%;min-height:48px;margin-top:12px;border:0;border-radius:12px;background:linear-gradient(180deg,#F0675A,#E0483A);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 2px 0 #8A2219;color:#fff;font:900 16px var(--font);text-shadow:0 -1px 0 rgba(0,0,0,.25)}
+.la-due-n{margin:7px 0 0;text-align:center;font-size:13px;font-weight:700;color:#F4D3CF}
+.la-acts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}
+.la-acts.n1{grid-template-columns:1fr}
+.la-acts.n2{grid-template-columns:repeat(2,1fr)}
+.la-act{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:64px;border-radius:14px;color:var(--text);font-size:14px;font-weight:800;text-decoration:none}
+.la-act svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.la-keys{grid-template-columns:repeat(3,1fr)}
+.la-foot:has(#said:empty):has(#err:empty){display:none}
+.la-foot .said:empty{display:none}
+.la-undo{min-height:32px;margin-left:6px;padding:0 12px;border:1.5px solid rgba(250,250,247,.5);border-radius:999px;background:none;box-shadow:none;color:var(--text);font:800 14px var(--font);text-shadow:none}
+
+/* the calendar: an enquiry whose follow-up is due has a red dashed circle (phone) or outline (laptop) */
+.pc.st-enquiry.fu .num{border-color:#FF6B5E}
+.lc .pill.enquiry.fu{border-color:#FF6B5E;color:#FFB4AC}
+/* past events: dull green at full strength, not the dimmed grey of any past day (plain past days stay dim) */
+:root{--st-past:linear-gradient(180deg,#5F7E69,#46604F)}
+.pc.past.st-done,.lc.past.st-done{opacity:1;filter:none;background:var(--st-glint) padding-box,var(--st-past) padding-box,var(--st-rim) border-box}
+.caltile .pc.past.st-done,.caltile .lc.past.st-done{background:var(--st-glint),var(--st-past)}
+.pc.past.st-done .pcb,.lc.past.st-done{color:#F2F7F3}
+.dot.done,.skey.st-done{background:var(--st-past)}
+.lc .pill.multi.done::before{background:#46604F}
+/* a red ! top right while the bond is still to give back */
+.bret{position:absolute;z-index:6;top:-5px;right:-5px;width:17px;height:17px;border-radius:50%;background:#E8483A;color:#fff;font:900 11.5px/17px var(--font);text-align:center;text-shadow:none;box-shadow:0 0 0 1.5px #fff,0 1px 3px rgba(0,0,0,.6)}
+@media (min-width:1000px){.lc .bret{top:6px;right:7px}}

@@ -4,13 +4,14 @@
    month arrows and its Refresh button, so none of this shows there. */
 
 /* ---------- the toolbar ----------
-   Three sections since version 32 (Calendar, Money, Prices), icons only: an outline when off, filled when on (the paths
+   Four sections since version 44 (Calendar, Enquiries, Money, Prices; three in version 32), icons only: an outline when off, filled when on (the paths
    from Aadil's reference). Screen and Board, the two sides of the old Designs, moved into More. A screen opened from More
    lights none of them. */
 const TB_ICONS = {
   clients: ["<rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4\"/>",
     "<path d=\"M3.5 9.1V7a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v2.1zM3.5 10.9h17V18a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z\"/><path d=\"M8 3v3.2M16 3v3.2\" fill=\"none\" stroke-width=\"1.9\"/>"],
   money: [DOLLAR, DOLLAR.replace("stroke-width=\"2.3\"", "fill=\"none\" stroke-width=\"3\"")],
+  enquiries: [ICON.enquiries, ICON.enquiries],                /* version 44: a speech bubble, filled when on (svg.f fills it) */
   screen: [QUICK_ICON.screen,                                /* a plain screen and stand, nothing inside (version 27) */
     "<path d=\"M4.5 4.5h15a2 2 0 0 1 2 2V15a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2z\"/><path d=\"M9 20.5h6M12 17.3v3.2\" fill=\"none\" stroke-width=\"1.9\"/>"],
   board: ["<rect x=\"6\" y=\"2.5\" width=\"12\" height=\"19\" rx=\"2\"/><rect x=\"8.6\" y=\"8.2\" width=\"6.8\" height=\"5.2\" rx=\".9\"/><path d=\"M9.2 5.3h5.6M9.2 16.4h5.6M10.4 18.7h3.2\"/>",
@@ -18,7 +19,7 @@ const TB_ICONS = {
   prices: ["<path d=\"M3.5 12.2V4.5h7.7l9.3 9.3-7.7 7.7z\"/><circle cx=\"8\" cy=\"9\" r=\"1.4\"/>",
     "<path d=\"M3.5 12.2V4.5h7.7l9.3 9.3-7.7 7.7zM8 7.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3z\"/>"]
 };
-const SECTIONS = [["clients", "Calendar"], ["money", "Money"], ["prices", "Prices"]];
+const SECTIONS = [["clients", "Calendar"], ["enquiries", "Enquiries"], ["money", "Money"], ["prices", "Prices"]];      /* version 44: Enquiries second */
 /** The section that is on; none on a screen from More (Screen and Board too, since version 32). */
 const sectionNow = () => SECTIONS.some(s => s[0] === S.tab) ? S.tab : "";
 let lensAt = -1;                          /* the section the lens is under (its place), or -1 while it is faded out */
@@ -29,11 +30,11 @@ function drawBar() {
     "<svg class=\"o\" aria-hidden=\"true\" viewBox=\"0 0 24 24\">" + TB_ICONS[s[0]][0] + "</svg><svg class=\"f\" aria-hidden=\"true\" viewBox=\"0 0 24 24\">" + TB_ICONS[s[0]][1] + "</svg><b aria-hidden=\"true\" hidden></b></button>").join("");
   const sec = sectionNow(), at = SECTIONS.findIndex(s => s[0] === sec), lens = $(".lens", bar);
   SECTIONS.forEach((s, k) => {
-    const btn = $("[data-sec=" + s[0] + "]", bar), on = k === at, n = s[0] === "clients" ? S.toAnswer : s[0] === "money" ? S.toChase : 0, pill = $("b", btn);
+    const btn = $("[data-sec=" + s[0] + "]", bar), on = k === at, n = s[0] === "enquiries" ? S.toAnswer + S.toFollow : s[0] === "money" ? S.toChase : 0, pill = $("b", btn);
     btn.classList.toggle("on", on);
     if (on) btn.setAttribute("aria-current", "page"); else btn.removeAttribute("aria-current");
     pill.hidden = !n; pill.textContent = n ? String(n) : "";
-    btn.setAttribute("aria-label", s[1] + (n ? ", " + n + (s[0] === "clients" ? " to answer" : " to chase") : ""));      /* the spoken label keeps the words */
+    btn.setAttribute("aria-label", s[1] + (n ? ", " + (s[0] === "enquiries" ? enquiryWords() : n + " to chase") : ""));      /* "Enquiries, 3 to answer and 1 to follow up" */      /* the spoken label keeps the words */
   });
   if (at < 0) { lens.classList.add("off"); lensAt = -1; return; }          /* a screen from More: no section is on */
   if (lensAt < 0) {                                                        /* back from one: it shows where it belongs, without a slide */
