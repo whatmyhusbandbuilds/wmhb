@@ -311,8 +311,9 @@ const SCREENS = {};
 function drawMenu() {
   const row = t => {
     const n = t.id === "enquiries" ? S.toAnswer + S.toFollow : t.id === "money" ? S.toChase : 0;
-    return "<button type=\"button\" class=\"m-row\" data-do=\"tab\" data-tab=\"" + t.id + "\" data-fid=\"m-" + t.id + "\"" + (S.tab === t.id ? " aria-current=\"page\"" : "") + "><svg aria-hidden=\"true\" width=\"22\" height=\"22\" viewBox=\"0 0 24 24\">" + ICON[t.id] + "</svg><span class=\"lab\">" + t.label + "</span>" +
-      (n ? "<span class=\"count\">" + (t.id === "enquiries" ? enquiryWords(" · ") : n + " to chase") + "</span>" : "") + "</button>";
+    return "<button type=\"button\" class=\"m-row\" data-do=\"tab\" data-tab=\"" + t.id + "\" data-fid=\"m-" + t.id + "\"" + (S.tab === t.id ? " aria-current=\"page\"" : "") +
+      (t.id === "enquiries" && n ? " aria-label=\"Enquiries, " + enquiryWords() + "\"" : "") + "><svg aria-hidden=\"true\" width=\"22\" height=\"22\" viewBox=\"0 0 24 24\">" + ICON[t.id] + "</svg><span class=\"lab\">" + t.label + "</span>" +
+      (n ? "<span class=\"count\">" + n + (t.id === "enquiries" ? " to do" : " to chase") + "</span>" : "") + "</button>";
   };
   $("#menuList").innerHTML = "<div class=\"m-grp\">" + TABS.filter(t => !t.group && !t.end).map(row).join("") + "</div><h2 class=\"m-h\">Business</h2><div class=\"m-grp\">" + TABS.filter(t => t.group).map(row).join("") + "</div>";
   $("#menuEnd").innerHTML = "<div class=\"m-grp\">" + TABS.filter(t => t.end).map(row).join("") + phoneHtml("m-row", 22, "phone-note-l") + "</div>";

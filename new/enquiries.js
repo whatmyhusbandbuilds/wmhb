@@ -71,19 +71,20 @@ const eqCameWords = e => { if (!e.asked) return ""; const p = dParts(e.asked), n
 const EQ_CAL = "<svg class=\"tl-i ev\" aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4\"/></svg>";
 const EQ_INBOX = "<svg class=\"tl-i in\" aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\"><path d=\"M3.5 13.5l2.6-7.2a1.5 1.5 0 0 1 1.4-1h9a1.5 1.5 0 0 1 1.4 1l2.6 7.2V18a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 3.5 18zM3.5 13.5h4.6l1.4 2.2h5l1.4-2.2h4.6\"/></svg>";
 const eqDateLines = (e, cls) => "<span class=\"" + cls + " ev\">" + EQ_CAL + "<span>" + esc(eqEventWords(e)) + "</span></span>" +
-  (eqCameWords(e) ? "<span class=\"" + cls + " in\">" + EQ_INBOX + "<span>" + esc(eqCameWords(e)) + "</span></span>" : "");
+  (eqCameWords(e) ? " <span class=\"" + cls + " in\">" + EQ_INBOX + "<span>" + esc(eqCameWords(e)) + "</span></span>" : "");
 
 /* ---------- the Timeline ---------- */
 const monthNo = iso => +iso.slice(0, 4) * 12 + +iso.slice(5, 7) - 1;
 const gapWords = n => n + " " + eqPlural(n, "month") + " with no enquiries";
 function eqCard(e) {
   const f = e.follow, due = !!(f && f.due), ok = followOkWords(f), what = [txt(e.q.type), e.venue].filter(Boolean).join(", ");
-  const box = e.day ? "<b>" + dParts(e.day).d + "</b><span>" + dParts(e.day).mo + "</span>" : e.month ? "<b>?</b><span>no day</span>" : "<b>?</b><span>no date</span>";
+  /* spaces between the parts: a flex layout ignores them, and the card is read as words ("Event 6 Dec"), not "Event6Dec" */
+  const box = e.day ? "<b>" + dParts(e.day).d + "</b> <span>" + dParts(e.day).mo + "</span>" : e.month ? "<b>?</b> <span>no day</span>" : "<b>?</b> <span>no date</span>";
   return "<li class=\"tl-it\"><button type=\"button\" class=\"tl-card" + (due ? " due" : "") + "\" data-do=\"tl-open\" data-row=\"" + e.q.row + "\" data-fid=\"tl-" + e.q.row + "\" aria-haspopup=\"dialog\">" +
-    "<span class=\"tl-box\"><small>Event</small>" + box + "</span>" +
-    "<span class=\"tl-mid\"><span class=\"tl-n\">" + esc(e.name) + "</span>" + (what ? "<span class=\"tl-s\">" + esc(what) + "</span>" : "") +
+    "<span class=\"tl-box\"><small>Event</small> " + box + "</span> " +
+    "<span class=\"tl-mid\"><span class=\"tl-n\">" + esc(e.name) + "</span> " + (what ? "<span class=\"tl-s\">" + esc(what) + "</span> " : "") +
     eqDateLines(e, "tl-d") +
-    (due ? "<span class=\"tl-due\">⚠ Follow up: no reply for " + f.days + " " + eqPlural(f.days, "day") + "</span>" : ok ? "<span class=\"tl-ok\">✓ " + esc(ok) + "</span>" : "") + "</span>" +
+    (due ? " <span class=\"tl-due\">⚠ Follow up: no reply for " + f.days + " " + eqPlural(f.days, "day") + "</span>" : ok ? " <span class=\"tl-ok\">✓ " + esc(ok) + "</span>" : "") + "</span> " +
     "<span class=\"tl-st tl-" + e.kind + "\">" + EQ_PILL[e.kind] + "</span></button></li>";
 }
 function timelineHtml() {
@@ -105,7 +106,7 @@ function timelineHtml() {
   if (!open.length) h += "<li class=\"tl-gap\">No open enquiries.</li>";
   const n = k => all.filter(e => e.kind === k).length, closed = [["cancelled", "Cancelled"], ["booked", "Booked"]].filter(([k]) => n(k)).map(([k, w]) => w + " " + n(k));
   return "<div class=\"tl-head ph\"><h2 class=\"tl-title\">Enquiries</h2><span class=\"tl-open\">" + open.length + " open</span></div>" +
-    "<p class=\"tl-key\"><span class=\"ev\">" + EQ_CAL + "Event</span><span class=\"in\">" + EQ_INBOX + "Enquiry came in</span></p>" +
+    "<p class=\"tl-key\"><span class=\"ev\">" + EQ_CAL + "Event</span> <span class=\"in\">" + EQ_INBOX + "Enquiry came in</span></p>" +
     "<ol class=\"tl\" aria-label=\"Open enquiries, soonest event first\">" + h + "</ol>" +
     (closed.length ? "<button type=\"button\" class=\"tl-closed\" data-do=\"tl-closed\" data-fid=\"tl-closed\" aria-haspopup=\"dialog\">" + closed.join(" · ") + " <span aria-hidden=\"true\">›</span></button>" : "");
 }
@@ -120,8 +121,8 @@ SCREENS.enquiries = {
 function openClosed() {
   const all = eqAll(), row = e => {
     const pill = e.kind === "booked" && e.booking && txt(e.booking.invoice) ? txt(e.booking.invoice) : EQ_PILL[e.kind];
-    return "<button type=\"button\" class=\"eqc-row\" data-do=\"eqc-open\" data-row=\"" + e.q.row + "\" data-fid=\"eqc-" + e.q.row + "\" aria-haspopup=\"dialog\"><span class=\"eqc-t\"><span class=\"eqc-n\">" + esc(e.name) + "</span>" +
-      "<span class=\"eqc-s\">" + esc([txt(e.q.type), e.day ? fmt(e.day) : e.month ? dParts(e.month).mo + " " + dParts(e.month).y : ""].filter(Boolean).join(", ")) + "</span></span><span class=\"tl-st tl-" + e.kind + "\">" + esc(pill) + "</span></button>";
+    return "<button type=\"button\" class=\"eqc-row\" data-do=\"eqc-open\" data-row=\"" + e.q.row + "\" data-fid=\"eqc-" + e.q.row + "\" aria-haspopup=\"dialog\"><span class=\"eqc-t\"><span class=\"eqc-n\">" + esc(e.name) + "</span> " +
+      "<span class=\"eqc-s\">" + esc([txt(e.q.type), e.day ? fmt(e.day) : e.month ? dParts(e.month).mo + " " + dParts(e.month).y : ""].filter(Boolean).join(", ")) + "</span></span> <span class=\"tl-st tl-" + e.kind + "\">" + esc(pill) + "</span></button>";
   };
   const part = (k, w) => { const list = all.filter(e => e.kind === k).sort((a, b) => (b.asked || "") < (a.asked || "") ? -1 : 1); return list.length ? "<h3 class=\"sh\">" + w + "</h3><div class=\"eqc\">" + list.map(row).join("") + "</div>" : ""; };
   show("eqclosed", "<h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">Cancelled and booked</h2><p class=\"sub\">A cancelled enquiry can be set back to New from its sheet.</p>" + part("cancelled", "Cancelled") + part("booked", "Booked"));
@@ -167,7 +168,7 @@ function lookAHtml(q) {
   const ok = followOkWords(f);
   return "<div class=\"pk-k\">Enquiry</div><h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">" + esc(q.name) + "</h2>" + (what ? "<p class=\"sub\">" + esc(what) + "</p>" : "") +
     "<p class=\"la-dates\">" + eqDateLines(e, "la-d") + "</p>" +
-    "<div class=\"la-how\">" + sourceTag(src, "q" + q.row) + (r.shown && r.shown !== src.source ? "<span class=\"la-c\">" + esc(r.shown) + "</span>" : "") + "</div>" +
+    "<div class=\"la-how\">" + sourceTag(src, "q" + q.row) + (r.shown && r.shown !== src.source ? " <span class=\"la-c\">" + esc(r.shown) + "</span>" : "") + "</div>" +
     (full ? "<div class=\"warn\">Both guestbooks are out on " + fmt(e.day) + ". Check before booking " + esc(withoutBrackets(q.name)) + ".</div>" : "") +
     dueBox + (ok ? "<p class=\"la-ok\">✓ " + esc(ok) + "</p>" : "") + reachButtons(q) +
     "<h3 class=\"sh\">Status</h3><div class=\"cskeys la-keys wm-track\" role=\"group\" aria-label=\"Status\">" + LA_KEYS.map(k =>
