@@ -24,7 +24,7 @@ const EMAIL_WORDS = {
 const EMAIL_EVENT = { "Wedding": "wedding", "Engagement party": "engagement party", "Birthday": "birthday", "Anniversary": "anniversary", "Baby shower": "baby shower",
   "Other celebration": "celebration", "Brand / corporate": "event", "Expo / show": "show", "Market / fair": "market" };
 /** The card's pill: where the booking email is up to (card-pill.png). */
-const emailPill = b => bookedOffered(b) ? (/^\d{4}-\d{2}-\d{2}$/.test(txt(b.bookedSent)) ? BOOKED_WORDS.pillSent(b.bookedSent) : txt(b.bookedDraft) ? BOOKED_WORDS.pillDraft : BOOKED_WORDS.pillReady)      /* version 41 */
+const emailPill = b => isFree(b) ? "" : bookedOffered(b) ? (/^\d{4}-\d{2}-\d{2}$/.test(txt(b.bookedSent)) ? BOOKED_WORDS.pillSent(b.bookedSent) : txt(b.bookedDraft) ? BOOKED_WORDS.pillDraft : BOOKED_WORDS.pillReady)      /* version 41 */
   : /^\d{4}-\d{2}-\d{2}$/.test(txt(b.invoiceSent)) ? EMAIL_WORDS.pillSent(b.invoiceSent) : txt(b.emailDraft) ? EMAIL_WORDS.pillDraft : "";
 const emMoney = n => Number.isInteger(n) ? money(n) : pdfMoney(n);
 
@@ -83,7 +83,7 @@ const BOOKED_WORDS = {
   pillSent: iso => "You’re booked: sent " + dParts(iso).d + " " + dParts(iso).mo
 };
 /** You're booked is offered once the deposit is in (the booking has moved on from Waiting on deposit), while the event is to come. */
-const bookedOffered = b => { const f = moneyOf(b); return !f.cancelled && f.stage !== "waiting" && !f.past; };
+const bookedOffered = b => { const f = moneyOf(b); return !f.free && !f.cancelled && f.stage !== "waiting" && !f.past; };      /* a free event has no emails (version 46) */
 /** The You're booked email: {to, subject, html, plain, first}. Paid in full: "you're all paid up", and the bond only if still owed. */
 function bookedEmail(b) {
   const p = keenPay(pdfValues(b), true), f = moneyOf(b), pay = S.data.pay || {}, total = num(b.total), received = f.received;

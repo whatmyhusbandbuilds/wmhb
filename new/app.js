@@ -126,6 +126,9 @@ const EVENT_KINDS = [
   { names: ["Corporate (30% deposit)", "Corporate"], types: ["Brand / corporate"] },
   { names: ["Markets & fairs", "Markets"], types: ["Expo / show", "Market / fair"] }
 ];
+/* Version 46: a free event. On the calendar as Booked, with no invoice, no money and no bond. The Clients tab's Package says "Free event". */
+const FREE_EVENT = "Free event";
+const isFree = b => !!b && txt(b.pkg).toLowerCase() === FREE_EVENT.toLowerCase();
 const sameWords = (a, b) => { const tidy = v => txt(v).toLowerCase().replace(/\band\b/g, "&").replace(/\s+/g, " "); return tidy(a) === tidy(b); };
 const kindOfType = type => EVENT_KINDS.find(k => k.types.some(t => sameWords(t, type))) || null;
 const kindOfPackage = p => EVENT_KINDS.find(k => k.names.some(n => sameWords(n, p.for))) || null;
@@ -177,6 +180,11 @@ const STAGE_STATUS = { waiting: "Waiting on deposit", deposit: "Deposit received
 function moneyOf(b) {
   const T = S.T || readTerms(null), today = todayIso(), pkg = T.packages[txt(b.pkg)];
   const date = /^\d{4}-\d{2}-\d{2}$/.test(txt(b.date)) ? b.date : null;
+  if (isFree(b)) {                         /* version 46: Booked (Done once it has been), $0, nothing to pay, no bond, whatever the tracker's formulas say */
+    const off = txt(b.cancelled) === "Yes" || txt(b.status) === "Cancelled", stage = off ? "cancelled" : date && date < today ? "done" : "booked";
+    return { free: true, stage, done: stage === "done", past: !!date && date < today, cancelled: off, date, total: 0, received: 0, owing: 0, deposit: null, next: null, plan: [],
+      balanceDue: null, termsDue: null, depositDue: null, closeIn: false, bond: "none", bondAmount: T.bond, bondHeld: 0 };
+  }
   const total = num(b.total), received = num(b.received), owing = Math.max(0, num(b.owing));
   const cancelled = txt(b.cancelled) === "Yes" || txt(b.status) === "Cancelled", whole = depositFor(b, T, total);
   const stage = cancelled ? "cancelled" : stageOf(received, whole, total, date, today);

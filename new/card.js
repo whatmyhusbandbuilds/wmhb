@@ -111,6 +111,7 @@ function cardChip(item) {
    deposit's, so the full payment's is the event date less the package's days, the second step of its payment plan. Past it
    and still owing: Late. Paid in full: Paid. No date to be had: no leaf. */
 function dueLeaf(item) {
+  if (isFree(item.ref)) return { band: "Free" };                    /* version 46: a free event's leaf, "Free ✓ $0" */
   if (item.kind === "booked" || item.kind === "done") return { band: "Paid" };
   const f = moneyOf(item.ref), iso = f.stage === "deposit" ? f.next && f.next.due : f.stage === "waiting" ? f.balanceDue : null;
   return iso ? { band: iso < todayIso() ? "Late" : "Due", iso } : null;
@@ -130,6 +131,7 @@ function enquiryLeaf(q) {
 }
 function leafHtml(item, l) {
   const who = esc(item.ref.client);
+  if (l.band === "Free") return "<button type=\"button\" class=\"fleaf\" data-act=\"money\" data-fid=\"fc-leaf\" aria-label=\"Free event, $0. Open Money, " + who + "\"><span class=\"flt\">Free</span><b class=\"fltick\" aria-hidden=\"true\">✓</b><span class=\"fls\">$0</span></button>";
   if (l.band === "Paid") return "<button type=\"button\" class=\"fleaf\" data-act=\"money\" data-fid=\"fc-leaf\" aria-label=\"Paid in full. Open Money, " + who + "\"><span class=\"flt\">Paid</span><b class=\"fltick\" aria-hidden=\"true\">✓</b><span class=\"fls\">in full</span></button>";
   const p = dParts(l.iso), late = l.band === "Late";
   return "<button type=\"button\" class=\"fleaf" + (late ? " late" : "") + "\" data-act=\"money\" data-fid=\"fc-leaf\" aria-label=\"Full payment " + (late ? "late, it was due " : "due ") + fmt(l.iso) + ". Open Money, " + who + "\">" +
@@ -148,7 +150,7 @@ function cardFace(item) {
   const bsaid = paid ? "Bond paid" : "Bond still to pay" + (bdue ? (blate ? ", it was due " : ", due ") + fmt(bdue) : "");
   const shield = item.kind === "booked" && f.bond !== "none" ? "<button type=\"button\" class=\"fshb" + (bdue ? " hasdue" : "") + "\" data-act=\"bond\" data-fid=\"fc-bond\" aria-label=\"" + bsaid + ". Open the bond, " + esc(b.client) + "\">" + btag + SHIELD(paid).replace("width=\"15\" height=\"17\"", "width=\"18\" height=\"20\"") + "</button>" : "";
   const dp = f.date && dParts(f.date);
-  const lines = [times || "Time not set yet", [txt(b.type), txt(b.pkg)].filter(Boolean).join(", "), where || "Venue not set yet"];
+  const lines = [times || "Time not set yet", [txt(b.type), f.free ? "free event" : txt(b.pkg)].filter(Boolean).join(", "), where || "Venue not set yet"];
   return "<div class=\"fbk s-" + item.kind + (leaf ? " hasleaf" : "") + "\">" +
     "<div class=\"finfo\"><div class=\"fbt\"><span class=\"fbd\"" + (dp ? " data-short=\"" + dp.d + " " + dp.mo + "\"" : "") + ">" + esc(f.date ? fmt(f.date) : "No date yet") + "</span><span class=\"fchip" + (lateOf(b) ? " late" : "") + "\">" + esc(cardChip(item)) + "</span>" + shield + "</div>" +
     "<h2 class=\"fbn\" id=\"fc-name\" tabindex=\"-1\">" + esc(b.client) + "</h2>" +
@@ -162,11 +164,11 @@ function cardFace(item) {
     "<span class=\"fbm2 floc\">" + cardIcon(PIN, 15) + "<span>" + esc(lines[2]) + "</span></span></button></div>" +
     (leaf ? leafHtml(item, leaf) : "") +
     "<div class=\"facts fthree\">" + CARD_ACTS.map(a => a[0] === "details" ? checklistBtn(b) : a[0] === "design" ? designTile(b) : "<button type=\"button\" class=\"fact\" data-act=\"" + a[0] + "\" data-fid=\"fc-" + a[0] + "\" aria-label=\"" + a[1] + ", " + esc(b.client) + "\">" + cardIcon(QUICK_ICON[a[0]], 26) + "<span>" + a[1] + "</span></button>").join("") +
-      /* once the deposit is in, the You're booked email takes its place (version 41) */
-      (bookedOffered(b) ? "<button type=\"button\" class=\"fact fdoc\" data-act=\"booked\" data-fid=\"fc-booked\" aria-haspopup=\"dialog\" aria-label=\"" + BOOKED_WORDS.action + ", " + esc(b.client) + "\">" + cardIcon(DOC_ICON, 22) + "<span>" + BOOKED_WORDS.action + "</span></button></div>"
+      /* once the deposit is in, the You're booked email takes its place (version 41); a free event has neither (version 46) */
+      (f.free ? "</div>" : bookedOffered(b) ? "<button type=\"button\" class=\"fact fdoc\" data-act=\"booked\" data-fid=\"fc-booked\" aria-haspopup=\"dialog\" aria-label=\"" + BOOKED_WORDS.action + ", " + esc(b.client) + "\">" + cardIcon(DOC_ICON, 22) + "<span>" + BOOKED_WORDS.action + "</span></button></div>"
         : "<button type=\"button\" class=\"fact fdoc\" data-act=\"docs\" data-fid=\"fc-docs\" aria-haspopup=\"dialog\" aria-label=\"Booking email, " + esc(b.client) + "\">" + cardIcon(DOC_ICON, 22) + "<span>Booking email</span></button></div>") +
     /* along the bottom (version 26): the invoice number, and the swipe's Cancel as "Cancel or change date" */
-    "<div class=\"fbot\"><span class=\"finv\">" + esc(txt(b.invoice)) + "</span><button type=\"button\" class=\"fcx\" data-act=\"cancel\" data-fid=\"fc-cancel\" aria-haspopup=\"dialog\" aria-label=\"Cancel or change date, " + esc(b.client) + "\">Cancel or change date</button></div></div>";
+    "<div class=\"fbot\"><span class=\"finv\">" + esc(f.free ? "Free event, no invoice" : txt(b.invoice)) + "</span><button type=\"button\" class=\"fcx\" data-act=\"cancel\" data-fid=\"fc-cancel\" aria-haspopup=\"dialog\" aria-label=\"Cancel or change date, " + esc(b.client) + "\">Cancel or change date</button></div></div>";
 }
 
 /**
@@ -309,7 +311,8 @@ function enquiryAct(act, item) {
   if (act === "book") { fcEnd(true); keen(q); return; }                                  /* Keen: Add a booking, filled in from the enquiry */
   if (act === "details") { fcEnd(true); openSheet(item.id); return; }
   if (act === "nope") {                                                                    /* asks first, as the sheet's Discard does */
-    cardPanel("<p class=\"fask\">Mark " + esc(item.name) + " as not going ahead?</p><button type=\"button\" class=\"fact fyes\" data-act=\"nope-yes\">Yes, not going ahead</button><button type=\"button\" class=\"fact fback2\" data-act=\"back\">Keep it</button>");
+    /* the same question as the enquiry sheet's Cancelled (version 46) */
+    cardPanel("<p class=\"fask\">Cancel " + esc(item.name) + "’s enquiry?</p><p class=\"fask fasksub\">It leaves the Timeline and goes into Cancelled. You can set it back to New any time.</p><button type=\"button\" class=\"fact fyes\" data-act=\"nope-yes\">Yes, cancel</button><button type=\"button\" class=\"fact fback2\" data-act=\"back\">Keep it</button>");
     return;
   }
   if (act === "nope-yes") { saveNotGoingAhead(item); return; }
@@ -320,7 +323,7 @@ async function saveNotGoingAhead(item) {
   const q = item.ref;
   closeDayCard();
   const res = await save("saveClient", { kind: "enquiry", row: q.row, name: q.name, status: "Cancelled" }, data => { const e = data.enquiries.find(r => r.row === q.row); if (e) { e.status = "Cancelled"; e.what = "Cancelled"; } });
-  if (res) toast(item.name + ": not going ahead.");
+  if (res) toast(item.name + "’s enquiry is cancelled. You can set it back to New from Enquiries.");
 }
 /** The calendar was drawn again while the card was out: its day stays empty. */
 function cardRedrawn() {

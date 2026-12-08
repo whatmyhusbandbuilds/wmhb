@@ -75,11 +75,13 @@ function autoOf(key, x) {
   if (key === "start") return !!txt(e.startTime);
   return false;
 }
+/* version 46: a free event has no money steps (deposit, full payment, bond); design, the event day and videos stay */
+const FREE_SKIPS = ["deposit", "fee", "bond"];
 /** The checklist rows, in order: green when the app knows it is done, or when it was ticked by hand, each with its short
     answer. Deposit and Bond have no tick by hand: the bond follows the bond tick on the Money sheet (version 20). Battery
     only shows for a booking that needs the power station. */
 function readyOf(x) {
-  return Object.keys(TICKS).filter(key => key !== "battery" || needsBattery(x.b)).map(key => {
+  return Object.keys(TICKS).filter(key => (key !== "battery" || needsBattery(x.b)) && !(x.f.free && FREE_SKIPS.includes(key))).map(key => {
     const t = TICKS[key], hand = key === "bond" || key === "deposit" ? "" : handOf((x.b[t[1]] || {})[t[2]]), auto = autoOf(key, x);
     const r = { key, label: t[3], auto, hand, done: auto || !!hand };
     r.answer = answerOf(key, x, r);

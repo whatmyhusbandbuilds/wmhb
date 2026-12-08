@@ -37,7 +37,13 @@ const KEEN_WORDS = {
   emailHint: "The invoice and agreement go here.",
   needs: "A new booking needs a name on the invoice, an event date and a package.",
   badEmail: "That email doesn’t look right.",
-  saveNote: "Saved with the next invoice number. Nothing is sent to the client."
+  saveNote: "Saved with the next invoice number. Nothing is sent to the client.",
+  /* version 46: a free event (Paid booking | Free event at the top) */
+  freeSub: "An event you do for free. It goes on the calendar as Booked.",
+  freeEmailHint: "Only for sending the videos afterwards.",
+  freeCost: ["No invoice and no invoice number", "No hire agreement or booking email", "No deposit, balance or bond"],
+  freeNeeds: "A free event needs a name and an event date.",
+  freeNote: "Goes on the calendar as Booked. Nothing is sent to anyone."
 };
 /* For "Worked out for you: a celebration's deposit is $200 ...": each kind of event (EVENT_KINDS, in its order) as the line
    names it, and as the package list's first group is headed. */
@@ -173,17 +179,17 @@ const kfWarn = () => newWarn(form.values["Event date"], form.enquiry ? "q" + for
  * Opens the form. values: filled in (from an enquiry by keen(), the day from the add card, or after a save failed, so nothing
  * typed is lost). problem: why the last save failed. enquiry = {row, name} when it comes from an enquiry.
  */
-function openNew(values, problem, enquiry) {
+function openNew(values, problem, enquiry, opts) {
   if (!S.data) return;
-  form = { kind: "keen", values: Object.assign({}, values || {}), enquiry: enquiry || null };
+  form = { kind: "keen", values: Object.assign({}, values || {}), enquiry: enquiry || null, free: !!(opts && opts.free) };      /* free: a free event (version 46) */
+  if (form.free) { openFree(problem); return; }
   const v = form.values;
   if (kfNum(v["Host hours"])) v["Host"] = "Yes";
   form.more = KEEN_MORE.some(m => kfNum(v[m.key])) || v["Second event"] === "Yes";          /* More opens by itself when one of them holds a value */
   const L = S.data.lists || {}, warn = kfWarn(), q = form.enquiry, p = keenPay(v);
   const types = "<option value=\"\">Choose</option>" + (L["Event type"] || []).map(o => "<option" + (o === v["Event type"] ? " selected" : "") + ">" + esc(o) + "</option>").join("");
   form.total = p.ready ? p.total : null;
-  show("new", "<div class=\"ci-h\"><div class=\"t\"><h2 id=\"dlg-title\" tabindex=\"-1\" data-fid=\"kf-title\">" + (q ? "Client is keen" : "New booking") + "</h2><p class=\"ci-s\"><span>" +
-      (q ? "From " + esc(q.name) + "’s enquiry. Check what goes on the invoice." : "Fill in what goes on the invoice.") + "</span></p></div></div>" +
+  show("new", kfHead(q ? "From " + esc(q.name) + "’s enquiry. Check what goes on the invoice." : "Fill in what goes on the invoice.") +
     "<form id=\"frm\" class=\"kf-form\" novalidate><div class=\"kf-main\">" +
       "<div class=\"fields kf-f\">" + kfBox("Client name", "Name on the invoice", "text") +
         kfBox("Email", "Email", "email", { under: "<small>" + KEEN_WORDS.emailHint + "</small><small class=\"kf-soft\" id=\"kf-noemail\"" + (txt(v["Email"]) ? " hidden" : "") + ">" + KEEN_WORDS.noEmail + "</small>" }) + "</div>" +
@@ -205,6 +211,32 @@ function openNew(values, problem, enquiry) {
   dlg.setAttribute("aria-label", q ? "Client is keen" : "New booking");
   focusQuietly($("#dlg-title", dlg));
 }
+/* ---------- Paid booking | Free event (version 46, Aadil's pick) ---------- */
+/** The title, its line, and the two-way switch under them (Money's look, two columns). */
+function kfHead(line) {
+  const q = form.enquiry, on = form.free;
+  return "<div class=\"ci-h\"><div class=\"t\"><h2 id=\"dlg-title\" tabindex=\"-1\" data-fid=\"kf-title\">" + (q ? "Client is keen" : "New booking") + "</h2><p class=\"ci-s\"><span>" + line + "</span></p></div></div>" +
+    "<div class=\"segs wm-track kf-mode\" role=\"group\" aria-label=\"Paid booking or free event\">" + [["paid", "Paid booking", !on], ["free", "Free event", on]].map(m =>
+      "<button type=\"button\" class=\"wm-seg\" data-do=\"kf-mode\" data-mode=\"" + m[0] + "\" data-fid=\"kf-" + m[0] + "\" aria-pressed=\"" + m[2] + "\">" + m[1] + "</button>").join("") + "</div>";
+}
+/** The form with Free event picked: a name, an optional email, the event's type, date, time and venue; no package or extras. */
+function openFree(problem) {
+  const v = form.values, L = S.data.lists || {}, warn = kfWarn();
+  const types = "<option value=\"\">Choose</option>" + (L["Event type"] || []).map(o => "<option" + (o === v["Event type"] ? " selected" : "") + ">" + esc(o) + "</option>").join("");
+  show("new", kfHead(KEEN_WORDS.freeSub) +
+    "<form id=\"frm\" class=\"kf-form kf-isfree\" novalidate><div class=\"kf-main\">" +
+      "<div class=\"fields kf-f\">" + kfBox("Client name", "Name", "text") + kfBox("Email", "Email (optional)", "email", { under: "<small>" + KEEN_WORDS.freeEmailHint + "</small>" }) + "</div>" +
+      "<div class=\"fields two kf-f\">" + kfBox("Event type", "Event type", "pick", { options: types }) + kfBox("Event date", "Event date", "date") +
+        kfBox("Start time", "Start time", "time") + kfBox("Venue", "Venue", "text") + "</div>" +
+    "</div><div class=\"kf-side\">" +
+      "<h3 class=\"fh\">What it costs</h3><div class=\"wm-card kf-pay kf-free\"><p class=\"kf-fz\">Free, $0</p>" + KEEN_WORDS.freeCost.map(w => "<p class=\"kf-fl\">" + w + "</p>").join("") + "</div>" +
+      "<div class=\"warn" + (warn && warn.hard ? "" : " soft") + "\" id=\"newwarn\" role=\"status\"" + (warn ? "" : " hidden") + ">" + (warn ? warn.words : "") + "</div>" +
+      "<p class=\"err\" id=\"err\" role=\"alert\">" + esc(problem || "") + "</p>" +
+      "<button class=\"btn big save\" type=\"submit\" data-fid=\"kf-save\">Save free event</button><p class=\"dnote center\">" + KEEN_WORDS.freeNote + "</p>" +
+    "</div></form>", "wide kf");
+  dlg.setAttribute("aria-label", (form.enquiry ? "Client is keen" : "New booking") + ", free event");
+  focusQuietly($("#dlg-title", dlg));
+}
 /** After any change: the parts that follow it. key = the box that changed. */
 function kfFollow(key) {
   if (!form || sheetKind !== "new") return;
@@ -217,6 +249,7 @@ function kfFollow(key) {
   }
   if (key === "Event date") { const w = $("#newwarn", dlg), note = kfWarn(); if (w) { w.innerHTML = note ? note.words : ""; w.hidden = !note; w.classList.toggle("soft", !(note && note.hard)); } }
   if (key === "Email") { const soft = $("#kf-noemail", dlg); if (soft) soft.hidden = !!txt(v["Email"]); }
+  if (form.free) return;                                          /* a free event has nothing to pay */
   const p = keenPay(v), box = $("#kf-paybox", dlg); if (box) box.innerHTML = keenPayHtml(p, v["Event type"]);
   /* screen readers hear the total when it changes, not every row (a moment after the typing stops) */
   const total = p.ready ? p.total : null;
@@ -250,35 +283,51 @@ function keenFields(v) {
   KEEN_CARRIED.forEach(k => { if (txt(v[k])) out[k] = v[k]; });
   return out;
 }
+/** What a free event saves (version 46): no package, no price, no extras; what came from an enquiry goes across as before. */
+function freeFields(v) {
+  const out = {};
+  ["Client name", "Email", "Event type", "Event date", "Venue"].forEach(k => { if (txt(v[k])) out[k] = txt(v[k]); });
+  KEEN_CARRIED.forEach(k => { if (txt(v[k])) out[k] = v[k]; });
+  return out;
+}
 dlg.addEventListener("submit", async e => {
   if (!form || sheetKind !== "new") return;
   e.preventDefault();
   $$("[data-key]", dlg).forEach(el => { if (el.tagName !== "BUTTON") kfRead(el); });
-  const v = form.values, err = $("#err", dlg);
-  const missing = ["Client name", "Event date", "Package"].find(k => !txt(v[k]));
-  if (missing) { err.textContent = KEEN_WORDS.needs; focusQuietly($("#" + kfId(missing), dlg)); return; }
+  const v = form.values, err = $("#err", dlg), free = form.free;
+  const missing = (free ? ["Client name", "Event date"] : ["Client name", "Event date", "Package"]).find(k => !txt(v[k]));
+  if (missing) { err.textContent = free ? KEEN_WORDS.freeNeeds : KEEN_WORDS.needs; focusQuietly($("#" + kfId(missing), dlg)); return; }
   if (txt(v["Email"]) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(txt(v["Email"]))) { err.textContent = KEEN_WORDS.badEmail; focusQuietly($("#kf-email", dlg)); return; }
-  const out = keenFields(v), p = keenPay(v), from = form.enquiry, kept = Object.assign({}, v);
-  const arg = Object.assign({ fields: out }, from ? { enquiry: from } : {}, txt(v["Start time"]) ? { times: { "Start time": txt(v["Start time"]) } } : {});      /* the start time beside the fields: a script from before version 34 ignores it */
+  const out = free ? freeFields(v) : keenFields(v), p = free ? { total: 0 } : keenPay(v), from = form.enquiry, kept = Object.assign({}, v);
+  const arg = Object.assign({ fields: out }, from ? { enquiry: from } : {}, txt(v["Start time"]) ? { times: { "Start time": txt(v["Start time"]) } } : {}, free ? { free: true } : {});      /* the start time beside the fields: a script from before version 34 ignores it */
   hide();                                   /* closed before the save goes: a second tap can't make a second booking */
   const res = await save("addBooking", arg, data => {
-    data.bookings.push({ row: -Date.now(), client: out["Client name"], date: out["Event date"], status: "Waiting on deposit", type: out["Event type"] || "", venue: out["Venue"] || "", suburb: "", pkg: out["Package"], email: out["Email"] || "",
+    data.bookings.push({ row: -Date.now(), client: out["Client name"], date: out["Event date"], status: free ? "Booked" : "Waiting on deposit", type: out["Event type"] || "", venue: out["Venue"] || "", suburb: "", pkg: free ? FREE_EVENT : out["Package"], email: out["Email"] || "",
       cancelled: "", total: p.total, received: 0, owing: p.total, invoice: "", gotInTouch: out["Got in touch by"] || "", handle: out["Handle or number"] || "" });
     const q = from && data.enquiries.find(x => x.row === from.row); if (q) { q.status = "Waiting on deposit"; q.what = "Moved to bookings"; }
   });
   if (res) {
     /* the tracker works the total out itself: if it comes back different, he is told */
     const saved = res.invoice && res.data && (res.data.bookings || []).find(b => b.invoice === res.invoice), theirs = saved && txt(saved.total) !== "" ? num(saved.total) : null;
+    if (free) { toast("Added " + out["Client name"] + " as a free event." + (from ? " The enquiry is closed." : "")); return; }
     toast("Added " + out["Client name"] + (res.invoice ? " as " + res.invoice : "") + "." + (from ? " The enquiry is closed." : "") +
       (theirs != null && Math.abs(theirs - p.total) >= 0.005 ? " The tracker’s total is " + money(theirs) + ", not " + money(p.total) + ". Check the extras." : ""));
   } else {
     /* back with everything typed and the reason. A save that fails at once (offline) answers before the dialog's own close event
        has run, and that event would empty a form opened again too soon: wait for it first */
     for (let i = 0; i < 50 && closing; i++) await new Promise(res => setTimeout(res, 10));
-    if (!dlg.open) { const said = $("#toast").textContent; openNew(kept, said, from); }
+    if (!dlg.open) { const said = $("#toast").textContent; openNew(kept, said, from, { free }); }
   }
 });
 Object.assign(TAPS, {
+  /* Paid booking | Free event: the form drawn again, with everything typed kept (the paid boxes' values stay, hidden, until it is paid again) */
+  "kf-mode": el => {
+    if (!form || sheetKind !== "new") return;
+    const free = el.dataset.mode === "free"; if (free === form.free) return;
+    $$("[data-key]", dlg).forEach(x => { if (x.tagName !== "BUTTON") kfRead(x); });
+    openNew(form.values, "", form.enquiry, { free });
+    focusQuietly($("[data-fid=kf-" + (free ? "free" : "paid") + "]", dlg));
+  },
   "kf-tick": el => {
     if (!form || el.getAttribute("aria-disabled") === "true") return;          /* an extra the package includes stays ticked */
     const key = el.dataset.key, v = form.values, on = el.getAttribute("aria-pressed") !== "true";

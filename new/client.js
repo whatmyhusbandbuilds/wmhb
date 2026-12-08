@@ -50,14 +50,14 @@ function openPayment(row, amount) {
  */
 function openSheet(id, keep, said, part) {
   const x = whoOf(id); if (!x) { hide(); return; }
-  if (!keep || !held || held.id !== id) { held = freshHeld(id); histOpen = false; sheetPart = part || ""; laSaid = null; }
+  if (!keep || !held || held.id !== id) { held = freshHeld(id); histOpen = false; sheetPart = part || ""; laSaid = null; laAsk = 0; }
   const again = sheetKind === "client" && sheetFor === id;
   const slotSaid = again && $("#said", dlg) ? $("#said", dlg).textContent : "", slotErr = again && $("#err", dlg) ? $("#err", dlg).textContent : "";
   sheetFor = id;
   const booking = id[0] === "b", f = booking ? moneyOf(x) : null;
   const money = booking && sheetPart === "money", info = booking && !money, editing = info && !!held.edit;
   const body = !booking ? lookAHtml(x)                    /* version 44: look A (enquiries.js), each tap saved as it is made */
-    : money ? bookingHead(x) + (f.cancelled ? cancelledPart(x) : payPart(x) + bondPart(x)) + historyPart(x)
+    : money ? bookingHead(x) + (f.cancelled ? cancelledPart(x) : f.free ? "<p class=\"none\">A free event: nothing to pay, and no bond.</p>" : payPart(x) + bondPart(x)) + historyPart(x)
     : editing ? infoEdit(x) : infoView(x);
   /* the info sheet's view has nothing to confirm (version 30): only what was saved, when there is something to say */
   show("client", body + (!booking ? laFoot(id, said ? "" : slotErr) : info && !editing ? infoFoot(said || slotSaid, said ? "" : slotErr)
@@ -409,7 +409,9 @@ function refundOf(b) {
 }
 function cancelPane(b) {
   const r = refundOf(b), line = (words, amount, cls) => "<div class=\"rl" + (cls ? " " + cls : "") + "\"><span>" + words + "</span><span>" + amount + "</span></div>";
-  return "<div class=\"fld cxfld\"><label for=\"cx-reason\">Reason for cancelling</label><textarea class=\"inp long wm-card\" id=\"cx-reason\" rows=\"3\" maxlength=\"300\" data-fid=\"cx-reason\">" + esc(cx.reason) + "</textarea></div>" +
+  const reason = "<div class=\"fld cxfld\"><label for=\"cx-reason\">Reason for cancelling</label><textarea class=\"inp long wm-card\" id=\"cx-reason\" rows=\"3\" maxlength=\"300\" data-fid=\"cx-reason\">" + esc(cx.reason) + "</textarea></div>";
+  if (isFree(b)) return reason + "<p class=\"cxnote\">A free event: nothing was paid, so there is nothing to refund. Confirm marks it cancelled.</p>";      /* version 46 */
+  return reason +
     "<h3 class=\"sh\">The refund</h3><div class=\"rlines\">" + line("Hire paid so far", money(r.paid)) +
     (r.late ? line("Kept: it’s past the balance due date", r.kept ? "−" + money(r.kept) : money(0)) : line("Minus the deposit (non-refundable)", r.kept ? "−" + money(r.kept) : money(0))) +
     (r.bond ? line("Plus the bond", money(r.bond)) : "") + line("Refund", money(r.total), "sum") + "</div>" +
