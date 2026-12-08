@@ -111,6 +111,11 @@ const NEWER_CLIENT_FIELDS = ['Got in touch by', 'Handle or number'];
    follow-up then counts from the day the enquiry came in, and only marking a follow-up asks for the heading. */
 const REACHED = 'Last reached out';
 const NEWER_ENQUIRY_FIELDS = NEWER_CLIENT_FIELDS.concat([REACHED]);
+/* Version 46: a free event. On the calendar like any booking, with its Booking ID and its rows on every booking tab, but no
+   invoice number and nothing typed on the Money tab. The Clients tab's Package cell says "Free event": that is how the app,
+   and the tracker's own formulas, tell it apart. */
+const FREE_EVENT = 'Free event';
+const isFree_ = value => String(value == null ? '' : value).trim().toLowerCase() === FREE_EVENT.toLowerCase();
 /* Cancelling a booking from the app (version 20): the Cancelled tick, why, the refund the app worked out, and the day it was sent. */
 const CANCEL_FIELDS = { 'Cancelled': 'yes', 'Cancel reason': 'text', 'Refund': 'num', 'Refund sent': 'tick' };
 /* Adding an enquiry from the app (version 28): the Enquiries columns its sheet may fill on a new row, and what each accepts.
@@ -1142,6 +1147,7 @@ function bookingFromEnquiry_(cell, askedDate, lists) {
  * got in touch carries over if the form didn't say. Call with the lock held.
  * Since version 34 arg may also hold times: {'Start time': '18:00'}, written on the Event day tab as Edit writes it (saveClient);
  * an empty time is left out. It sits beside fields, not in them, so a script from before version 34 simply ignores it.
+ * Version 46: arg.free = true makes a free event (see FREE_EVENT): no invoice number, the Package "Free event", no money fields.
  */
 function addBooking_(arg) {
   const lists = lists_(), fields = Object.assign({}, arg && arg.fields ? arg.fields : arg);
@@ -1151,7 +1157,7 @@ function addBooking_(arg) {
     if (!String(fields['Got in touch by'] || '').trim() && source.source) fields['Got in touch by'] = source.source;
     if (!String(fields['Handle or number'] || '').trim() && source.handle) fields['Handle or number'] = source.handle;
   }
-  const booking = newBooking_(fields, lists, arg && arg.fields && arg.times);
+  const booking = newBooking_(fields, lists, arg && arg.fields && arg.times, !!(arg && arg.fields && arg.free));
   if (from) closeEnquiry_(from.tab, from.row, 'Waiting on deposit', booking.id);
   SpreadsheetApp.flush();
   return { id: booking.id, row: booking.row, invoice: booking.invoice, data: read_(lists) };
@@ -1170,8 +1176,14 @@ function nextNumber_(prefix, used, shown) {
  * Writes one booking into the first empty row, with the next booking ID and invoice number. Nothing is written until every value
  * has passed. times = {'Start time': 'HH:MM'} for the Event day tab (version 34), or nothing.
  */
-function newBooking_(fields, lists, times) {
+function newBooking_(fields, lists, times, free) {
   if (!String(fields['Client name'] || '').trim()) throw new Error('A booking needs a client name.');
+  if (free) {                                                 // version 46: no price, no extras, no package to pick
+    if (Object.keys(fields).some(heading => has_(MONEY_FIELDS, heading) && String(fields[heading] == null ? '' : fields[heading]).trim() !== '')) throw new Error('A free event has no price or extras.');
+    if (String(fields['Package'] || '').trim() && !isFree_(fields['Package'])) throw new Error('A free event has no package.');
+    if (!String(fields['Event date'] || '').trim()) throw new Error('A free event needs its date.');
+    fields = Object.assign({}, fields); delete fields['Package']; Object.keys(MONEY_FIELDS).forEach(heading => delete fields[heading]);
+  }
   if (String(fields['Custom price'] == null ? '' : fields['Custom price']).trim() !== '' && !/^custom$/i.test(String(fields['Package'] || '').trim())) {
     throw new Error('A custom price is only for the Custom package.');
   }
@@ -1202,13 +1214,13 @@ function newBooking_(fields, lists, times) {
 
   const settings = tab_(TAB.settings);
   const id = nextNumber_('B', existing.map(line => line[clients.col['Booking ID'] - 1]), settings.getRange(NEXT_BOOKING_ID_CELL).getDisplayValue());
-  const invoice = nextNumber_('INV', invoices, settings.getRange(NEXT_INVOICE_CELL).getDisplayValue());
+  const invoice = free ? '' : nextNumber_('INV', invoices, settings.getRange(NEXT_INVOICE_CELL).getDisplayValue());      // a free event uses no number
 
   // Check everything first, then write.
   const typed = (rules, more) => Object.keys(rules).filter(heading => String(fields[heading] == null ? '' : fields[heading]).trim() !== '')
     .map(heading => ({ heading: heading, type: rules[heading], text: String(fields[heading]).trim() })).concat(more);
-  const onClients = checked_(clients, row, typed(CLIENT_FIELDS, [{ heading: 'Booking ID', type: 'text', text: id }]), lists);
-  const onMoney = checked_(money, row, typed(MONEY_FIELDS, [{ heading: 'Invoice no.', type: 'text', text: invoice }]), lists);
+  const onClients = checked_(clients, row, typed(CLIENT_FIELDS, [{ heading: 'Booking ID', type: 'text', text: id }].concat(free ? [{ heading: 'Package', type: 'text', text: FREE_EVENT }] : [])), lists);
+  const onMoney = free ? [] : checked_(money, row, typed(MONEY_FIELDS, [{ heading: 'Invoice no.', type: 'text', text: invoice }]), lists);
   const timed = times ? Object.keys(times).map(heading => {
     if (!TIME_FIELDS.includes(heading)) throw new Error('"' + heading + '" is not a time this app may change.');
     return { heading: heading, type: EVENT_FIELDS[heading], text: String(times[heading] == null ? '' : times[heading]).trim() };
@@ -1681,6 +1693,11 @@ function clientFolderName_(row) {
   const client = tidy_(clients.sheet.getRange(row, need_(clients, 'Client name')).getDisplayValue(), 80).replace(/[\\/]/g, ' ');
   const invoice = String(money.sheet.getRange(row, need_(money, 'Invoice no.')).getDisplayValue()).trim();
   const number = /^INV-(\d+)$/.exec(invoice);
+  if (!number && clients.col['Package'] && isFree_(clients.sheet.getRange(row, clients.col['Package']).getDisplayValue())) {
+    /* version 46: a free event has no invoice number, so its folder takes its booking ID's: "Free 012, Hope Trust" */
+    const id = /^B-(\d+)$/.exec(String(clients.sheet.getRange(row, need_(clients, 'Booking ID')).getDisplayValue()).trim());
+    if (id) return 'Free ' + id[1].slice(-3) + ', ' + client;
+  }
   if (!number) throw new Error('This booking has no invoice number yet, so its designs folder can’t be named. Add it on the Money tab, then try again.');
   return number[1].slice(-3) + ', ' + client;
 }
