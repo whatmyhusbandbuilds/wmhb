@@ -50,7 +50,7 @@ function openPayment(row, amount) {
  */
 function openSheet(id, keep, said, part) {
   const x = whoOf(id); if (!x) { hide(); return; }
-  if (!keep || !held || held.id !== id) { held = freshHeld(id); histOpen = false; sheetPart = part || ""; laSaid = null; }
+  if (!keep || !held || held.id !== id) { held = freshHeld(id); histOpen = false; sheetPart = part || ""; laSaid = null; laAsk = 0; }
   const again = sheetKind === "client" && sheetFor === id;
   const slotSaid = again && $("#said", dlg) ? $("#said", dlg).textContent : "", slotErr = again && $("#err", dlg) ? $("#err", dlg).textContent : "";
   sheetFor = id;

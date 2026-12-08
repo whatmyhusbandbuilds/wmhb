@@ -973,7 +973,8 @@ function emailAlert_(enquiry) {
 
 /* ---------- enquiries: the one-tap status picker ---------- */
 
-/** arg = {row, name, status, eventDate}. Waiting on deposit also creates the booking. Call with the lock held. */
+/** arg = {row, name, status, eventDate, keep}. Waiting on deposit also creates the booking. keep = true (version 46: an Undo putting a
+    status back) leaves Last reached out as it was. Call with the lock held. */
 function setEnquiryStatus_(arg) {
   const status = String(arg.status || '').trim(), row = Number(arg.row);
   const lists = lists_();
@@ -995,7 +996,7 @@ function setEnquiryStatus_(arg) {
   });
 
   const booking = status === 'Waiting on deposit' ? newBooking_(bookingFromEnquiry_(cell, arg.eventDate, lists), lists) : { id: '', row: 0, invoice: '' };
-  closeEnquiry_(tab, row, status, booking.id);
+  closeEnquiry_(tab, row, status, booking.id, arg.keep === true);
   SpreadsheetApp.flush();
   return { id: booking.id, row: booking.row, invoice: booking.invoice, data: read_(lists) };
 }
@@ -1062,13 +1063,13 @@ function addEnquiry_(arg) {
 }
 
 /** Sets an enquiry's Status, What happened and Booking ID cells. */
-function closeEnquiry_(tab, row, status, bookingId) {
+function closeEnquiry_(tab, row, status, bookingId, keepReached) {
   const what = status === 'Waiting on deposit' ? 'Moved to bookings' : status === 'Cancelled' ? 'Cancelled' : '';
   tab.sheet.getRange(row, tab.col['Status']).setValue(status);
   tab.sheet.getRange(row, tab.col['What happened']).setValue(what);
   tab.sheet.getRange(row, tab.col['Booking ID']).setNumberFormat('@').setValue(bookingId);
   /* version 44: Waiting on response means a reply went out, so today is the day they were last reached out to */
-  if (status === 'Waiting on response' && tab.col[REACHED]) writeValue_({ cell: tab.sheet.getRange(row, tab.col[REACHED]), type: 'date', text: today_() });
+  if (status === 'Waiting on response' && tab.col[REACHED] && !keepReached) writeValue_({ cell: tab.sheet.getRange(row, tab.col[REACHED]), type: 'date', text: today_() });
 }
 
 /**

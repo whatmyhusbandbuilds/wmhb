@@ -311,7 +311,8 @@ function enquiryAct(act, item) {
   if (act === "book") { fcEnd(true); keen(q); return; }                                  /* Keen: Add a booking, filled in from the enquiry */
   if (act === "details") { fcEnd(true); openSheet(item.id); return; }
   if (act === "nope") {                                                                    /* asks first, as the sheet's Discard does */
-    cardPanel("<p class=\"fask\">Mark " + esc(item.name) + " as not going ahead?</p><button type=\"button\" class=\"fact fyes\" data-act=\"nope-yes\">Yes, not going ahead</button><button type=\"button\" class=\"fact fback2\" data-act=\"back\">Keep it</button>");
+    /* the same question as the enquiry sheet's Cancelled (version 46) */
+    cardPanel("<p class=\"fask\">Cancel " + esc(item.name) + "’s enquiry?</p><p class=\"fask fasksub\">It leaves the Timeline and goes into Cancelled. You can set it back to New any time.</p><button type=\"button\" class=\"fact fyes\" data-act=\"nope-yes\">Yes, cancel</button><button type=\"button\" class=\"fact fback2\" data-act=\"back\">Keep it</button>");
     return;
   }
   if (act === "nope-yes") { saveNotGoingAhead(item); return; }
@@ -322,7 +323,7 @@ async function saveNotGoingAhead(item) {
   const q = item.ref;
   closeDayCard();
   const res = await save("saveClient", { kind: "enquiry", row: q.row, name: q.name, status: "Cancelled" }, data => { const e = data.enquiries.find(r => r.row === q.row); if (e) { e.status = "Cancelled"; e.what = "Cancelled"; } });
-  if (res) toast(item.name + ": not going ahead.");
+  if (res) toast(item.name + "’s enquiry is cancelled. You can set it back to New from Enquiries.");
 }
 /** The calendar was drawn again while the card was out: its day stays empty. */
 function cardRedrawn() {

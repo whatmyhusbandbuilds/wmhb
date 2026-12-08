@@ -157,55 +157,110 @@ function reachButtons(q) {
   return btns.length ? "<div class=\"la-acts n" + btns.length + "\">" + btns.join("") + "</div>" : "<p class=\"none\">No number or email to reach them on yet.</p>";
 }
 const LA_KEYS = [["New", "New"], ["Waiting on response", "Waiting on response"], ["Cancelled", "Cancelled"]];
-let laSaid = null, laBusy = false;          /* laSaid = {id, text, undo}: the last thing saved, shown at the foot (undo: what to put back) */
+/* laSaid = {id, text, undo, kind}: the last thing done, shown at the foot (undo: what to put back; kind "reach" or "status").
+   laAsk = the enquiry row whose "Cancel …?" question is open (version 46). */
+let laSaid = null, laAsk = 0, laUndoTimer = 0;
+const LA_UNDO_MS = 10000;                   /* "Cancelled. Undo" stays about 10 seconds */
+const laFirst = q => calendarName(txt(q.name)) || txt(q.name);
 function lookAHtml(q) {
   const e = eqAll().find(x => x.q.row === q.row) || { q, kind: eqKind(q), day: parseLoose(q.date), month: eqMonth(q.date), asked: isoDay(q.received), venue: "", follow: followOf(q) };
-  const f = e.follow, what = [txt(q.type), e.venue].filter(Boolean).join(", "), r = reachOf(q), now = txt(q.status) || "New";
-  const gd = e.day && S.gb.get(e.day), full = !!gd && gd.live, src = sourceOf(q, true), openOne = e.kind === "new" || e.kind === "waiting";
+  const f = e.follow, what = [txt(q.type), e.venue].filter(Boolean).join(", "), r = reachOf(q), now = txt(q.status) || "New", at = Math.max(0, LA_KEYS.findIndex(k => k[0] === now));
+  const gd = e.day && S.gb.get(e.day), full = !!gd && gd.live, src = sourceOf(q, true), openOne = e.kind === "new" || e.kind === "waiting", asking = laAsk === q.row;
   const dueBox = f && f.due ? "<div class=\"la-due\" role=\"group\" aria-labelledby=\"la-due-h\"><p class=\"la-due-h\" id=\"la-due-h\">No reply for " + f.days + " " + eqPlural(f.days, "day") + "</p>" +
     "<p class=\"la-due-p\">" + (f.last ? "You last reached out on " + dParts(f.last).d + " " + dParts(f.last).mo : "It came in on " + dParts(f.base).d + " " + dParts(f.base).mo) + ". Time to follow up.</p>" +
-    "<button type=\"button\" class=\"la-follow\" data-do=\"la-follow\" data-row=\"" + q.row + "\" data-fid=\"la-follow\"" + (laBusy ? " disabled" : "") + ">I’ve followed up</button><p class=\"la-due-n\">Starts the 3 days again</p></div>" : "";
-  const ok = followOkWords(f);
+    "<button type=\"button\" class=\"la-follow\" data-do=\"la-follow\" data-row=\"" + q.row + "\" data-fid=\"la-follow\">I’ve followed up</button><p class=\"la-due-n\">Starts the 3 days again</p></div>" : "";
+  /* version 46: followed up today, the red box turns green: when it goes red again if there's no reply */
+  const doneBox = f && !f.due && f.last && f.days === 0 ? "<div class=\"la-done\" role=\"group\" aria-labelledby=\"la-done-h\"><p class=\"la-done-h\" id=\"la-done-h\">✓ Followed up today</p>" +
+    "<p class=\"la-done-p\">If " + esc(laFirst(q)) + " doesn’t reply, it goes red again on " + fmt(addDays(f.last, FOLLOW_DAYS)) + ".</p></div>" : "";
+  const ok = doneBox ? "" : followOkWords(f);
+  /* the question before Cancelled: nothing changes until Yes, cancel */
+  const ask = asking ? "<div class=\"la-ask\" id=\"la-ask\" role=\"alertdialog\" aria-labelledby=\"la-ask-h\" aria-describedby=\"la-ask-p\"><p class=\"la-ask-h\" id=\"la-ask-h\">Cancel " + esc(txt(q.name)) + "’s enquiry?</p>" +
+    "<p class=\"la-ask-p\" id=\"la-ask-p\">It leaves the Timeline and goes into Cancelled. You can set it back to New any time.</p>" +
+    "<div class=\"la-ask-b\"><button type=\"button\" class=\"btn la-keep\" data-do=\"la-keep\" data-fid=\"la-keep\">Keep it</button><button type=\"button\" class=\"la-yes\" data-do=\"la-yes\" data-fid=\"la-yes\">Yes, cancel</button></div></div>" : "";
   return "<div class=\"pk-k\">Enquiry</div><h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">" + esc(q.name) + "</h2>" + (what ? "<p class=\"sub\">" + esc(what) + "</p>" : "") +
     "<p class=\"la-dates\">" + eqDateLines(e, "la-d") + "</p>" +
     "<div class=\"la-how\">" + sourceTag(src, "q" + q.row) + (r.shown && r.shown !== src.source ? " <span class=\"la-c\">" + esc(r.shown) + "</span>" : "") + "</div>" +
     (full ? "<div class=\"warn\">Both guestbooks are out on " + fmt(e.day) + ". Check before booking " + esc(withoutBrackets(q.name)) + ".</div>" : "") +
-    dueBox + (ok ? "<p class=\"la-ok\">✓ " + esc(ok) + "</p>" : "") + reachButtons(q) +
-    "<h3 class=\"sh\">Status</h3><div class=\"cskeys la-keys wm-track\" role=\"group\" aria-label=\"Status\">" + LA_KEYS.map(k =>
-      "<button class=\"wm-seg\" type=\"button\" data-do=\"la-status\" data-status=\"" + k[0] + "\" data-fid=\"st-" + k[0] + "\" aria-pressed=\"" + (now === k[0]) + "\"" + (laBusy ? " disabled" : "") + ">" + esc(k[1]) + "</button>").join("") + "</div>" +
-    (openOne || e.kind === "cancelled" ? "<button class=\"k k-gold wide mt16\" type=\"button\" data-do=\"cs-keen\" data-who=\"q" + q.row + "\" data-fid=\"cs-keen\">Client is keen</button><p class=\"dnote center\">Fills in a booking from this enquiry</p>" : "");
+    dueBox + doneBox + (ok ? "<p class=\"la-ok\">✓ " + esc(ok) + "</p>" : "") + reachButtons(q) +
+    /* the pressed key's ivory is one thumb that slides under the keys, as the bottom bar's lens does */
+    "<h3 class=\"sh\">Status</h3><div class=\"cskeys la-keys wm-track\" role=\"group\" aria-label=\"Status\"><i class=\"la-thumb\" aria-hidden=\"true\" style=\"--i:" + at + "\"></i>" + LA_KEYS.map(k =>
+      "<button class=\"wm-seg\" type=\"button\" data-do=\"la-status\" data-status=\"" + k[0] + "\" data-fid=\"st-" + k[0] + "\" aria-pressed=\"" + (now === k[0]) + "\"" + (k[0] === "Cancelled" && asking ? " aria-expanded=\"true\" aria-controls=\"la-ask\"" : "") + ">" + esc(k[1]) + "</button>").join("") + "</div>" +
+    ask + (!asking && (openOne || e.kind === "cancelled") ? "<button class=\"k k-gold wide mt16\" type=\"button\" data-do=\"cs-keen\" data-who=\"q" + q.row + "\" data-fid=\"cs-keen\">Client is keen</button><p class=\"dnote center\">Fills in a booking from this enquiry</p>" : "");
 }
-/** The foot: what was saved (with Undo after a "reached out"), and anything that went wrong. */
-function laFoot(id, wrong) {
+/** The foot's line: what was done, with Undo while it can still be put back. */
+function laSaidHtml(id) {
   const s = laSaid && laSaid.id === id ? laSaid : null;
-  return "<div class=\"sfoot ci-vfoot la-foot\" id=\"sfoot\"><p class=\"said\" id=\"said\" role=\"status\">" + (s ? esc(s.text) + (s.undo != null ? " <button type=\"button\" class=\"la-undo\" data-do=\"la-undo\" data-fid=\"la-undo\">Undo</button>" : "") : "") + "</p>" +
-    "<p class=\"err\" id=\"err\" role=\"alert\">" + esc(wrong || "") + "</p></div>";
+  return s ? esc(s.text) + (s.undo != null ? " <button type=\"button\" class=\"la-undo\" data-do=\"la-undo\" data-fid=\"la-undo\">Undo</button>" : "") : "";
 }
-const laRedraw = id => { if (dlg.open && sheetKind === "client" && sheetFor === id && whoOf(id)) openSheet(id, true); };
+/** The foot: what was done, and anything that went wrong. */
+function laFoot(id, wrong) {
+  return "<div class=\"sfoot ci-vfoot la-foot\" id=\"sfoot\"><p class=\"said\" id=\"said\" role=\"status\">" + laSaidHtml(id) + "</p><p class=\"err\" id=\"err\" role=\"alert\">" + esc(wrong || "") + "</p></div>";
+}
+const laOpen = id => dlg.open && sheetKind === "client" && sheetFor === id && !!whoOf(id);
+const laRedraw = id => { if (laOpen(id)) openSheet(id, true); };
+function laSay(id, text, undo, kind) {
+  laSaid = { id, text, undo: undo === undefined ? null : undo, kind };
+  clearTimeout(laUndoTimer);
+  if (kind === "status" && undo != null) laUndoTimer = setTimeout(() => {          /* "Cancelled. Undo" for about 10 seconds, then just "Cancelled." */
+    if (!laSaid || laSaid.id !== id || laSaid.kind !== "status") return;
+    laSaid.undo = null; const slot = laOpen(id) && $("#said", dlg); if (slot) slot.innerHTML = laSaidHtml(id);
+  }, LA_UNDO_MS);
+}
+const laSoft = () => !matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** What is on screen just before a change, so the change can move from it: the thumb's place, and the red box's height. */
+function laSnap() {
+  const th = $("#dlg .la-thumb"), due = $("#dlg .la-due");
+  return { thumb: th ? getComputedStyle(th).transform : "", due: due ? due.offsetHeight : 0 };
+}
+/** After the sheet is drawn again: the thumb slides on from where it was, and a red box that turned green grows or shrinks to fit. */
+function laMove(id, snap) {
+  if (!snap || !laOpen(id) || !laSoft()) return;
+  const th = $("#dlg .la-thumb");
+  if (th && snap.thumb && snap.thumb !== "none") {
+    const to = getComputedStyle(th).transform;
+    if (to !== snap.thumb) { th.style.transition = "none"; th.style.transform = snap.thumb; void th.offsetWidth; th.style.transition = ""; th.style.transform = ""; }
+  }
+  const box = $("#dlg .la-done");
+  if (box && snap.due) {
+    const h = box.offsetHeight; box.classList.add("la-from"); box.style.height = snap.due + "px"; void box.offsetWidth;
+    box.classList.add("la-go"); box.classList.remove("la-from"); box.style.height = h + "px";
+    const end = () => { box.style.height = ""; box.classList.remove("la-go"); box.removeEventListener("transitionend", end); };
+    box.addEventListener("transitionend", end); setTimeout(end, 400);
+  }
+}
+/** Shows a change at once (save changes the copy, the sheet, the Timeline and the count straight away), then lets the answer confirm it quietly. */
+function laNow(id, start) {
+  const snap = laSnap(), done = start();
+  laRedraw(id); laMove(id, snap);
+  return done.then(ok => { if (ok === false) { if (laSaid && laSaid.id === id) laSaid = null; laRedraw(id); } return ok; });      /* didn't save: everything went back, and the foot says so */
+}
 /** Marks an open enquiry as reached out today (Call, Text, Email, Instagram, I've followed up), or puts back what was there (Undo). */
-async function laReach(row, how, restore) {
-  const q = enquiryAt(row), id = "q" + row; if (!q || laBusy) return;
+function laReach(row, how, restore) {
+  const q = enquiryAt(row), id = "q" + row; if (!q) return;
   const undoing = restore !== undefined; if (!undoing && !["new", "waiting"].includes(eqKind(q))) return;
   const was = isoDay(q.lastReached), to = undoing ? restore : todayIso();
-  laBusy = true; laSaid = null;
-  const res = await save("reachedOut", Object.assign({ row, name: txt(q.name) }, undoing ? { restore } : {}), data => { const x = data.enquiries.find(y => y.row === row); if (x) x.lastReached = to; });
-  laBusy = false;
-  if (res) laSaid = { id, text: undoing ? "Put back as it was." : how === "follow" ? "Marked as followed up today." : "Marked as reached out today.", undo: undoing ? null : was };
-  laRedraw(id);
-  if (res && !(dlg.open && sheetFor === id) && !undoing) toast(laSaid.text);
+  laSay(id, undoing ? "Put back as it was." : how === "follow" ? "Marked as followed up today." : "Marked as reached out today.", undoing ? null : was, "reach");
+  const get = () => isoDay((enquiryAt(row) || {}).lastReached), set = v => { const x = enquiryAt(row); if (x) x.lastReached = v; };
+  return laNow(id, () => saveLatest("reach" + row, "reachedOut", Object.assign({ row, name: txt(q.name) }, undoing ? { restore } : {}), to, get, set));
 }
-async function laStatus(status) {
-  const id = sheetFor, q = whoOf(id); if (!q || id[0] !== "q" || laBusy) return;
-  if ((txt(q.status) || "New") === status) return;
-  laBusy = true; laSaid = null;
-  const res = await save("setEnquiryStatus", { row: q.row, name: txt(q.name), status }, data => {
-    const x = data.enquiries.find(y => y.row === q.row); if (!x) return;
-    x.status = status; x.what = status === "Cancelled" ? "Cancelled" : ""; if (status === "Waiting on response") x.lastReached = todayIso();
-  });
-  laBusy = false;
-  if (res) laSaid = { id, text: status === "Waiting on response" ? "Waiting on response. Marked as reached out today." : "Status: " + status + ".", undo: null };
-  laRedraw(id);
+/** Sets an enquiry's status at once; a tap while one saves waits its turn, and the newest wins (saveLatest). keep = put back by Undo: Last reached out stays as it was. */
+function laStatus(row, status, keep) {
+  const q = enquiryAt(row), id = "q" + row; if (!q) return;
+  const before = { status: txt(q.status) || "New", what: txt(q.what), lastReached: txt(q.lastReached) };
+  const value = { status, what: status === "Cancelled" ? "Cancelled" : "", lastReached: status === "Waiting on response" && !keep ? todayIso() : before.lastReached };
+  const get = () => { const x = enquiryAt(row); return x ? { status: txt(x.status) || "New", what: txt(x.what), lastReached: txt(x.lastReached) } : before; };
+  const set = v => { const x = enquiryAt(row); if (x && v) { x.status = v.status; x.what = v.what; x.lastReached = v.lastReached; } };
+  return laNow(id, () => saveLatest("status" + row, "setEnquiryStatus", Object.assign({ row, name: txt(q.name), status }, keep ? { keep: true } : {}), value, get, set));
 }
+/** Closes the question; focus goes back to the Cancelled key. */
+function laKeep() {
+  const id = sheetFor; if (!laAsk) return;
+  laAsk = 0; laRedraw(id);
+  const key = $("#dlg [data-fid=st-Cancelled]"); if (key) focusQuietly(key);
+}
+/* Escape (or the back gesture) closes the question first, not the sheet */
+dlg.addEventListener("keydown", e => { if (e.key === "Escape" && laAsk && sheetKind === "client") { e.preventDefault(); e.stopPropagation(); laKeep(); } }, true);
+dlg.addEventListener("cancel", e => { if (laAsk && sheetKind === "client") { e.preventDefault(); laKeep(); } });
 Object.assign(TAPS, {
   "tl-open": el => openSheet("q" + el.dataset.row),
   "tl-closed": () => openClosed(),
@@ -216,6 +271,30 @@ Object.assign(TAPS, {
   },
   "la-reach": el => { laReach(+el.dataset.row, "reach"); },        /* the link itself opens the phone, Messages, email or Instagram */
   "la-follow": el => laReach(+el.dataset.row, "follow"),
-  "la-undo": () => { const s = laSaid; if (!s || s.undo == null) return; laReach(+s.id.slice(1), "undo", s.undo); },
-  "la-status": el => laStatus(el.dataset.status)
+  "la-undo": () => {
+    const s = laSaid; if (!s || s.undo == null) return;
+    if (s.kind === "status") { laSay(s.id, "Put back as it was.", null, "status"); laStatus(+s.id.slice(1), s.undo, true); }
+    else laReach(+s.id.slice(1), "undo", s.undo);
+  },
+  "la-status": el => {
+    const q = whoOf(sheetFor); if (!q || sheetFor[0] !== "q") return;
+    const status = el.dataset.status, now = txt(q.status) || "New";
+    if (status === "Cancelled" && now !== "Cancelled") {                 /* asks first (version 46) */
+      laAsk = q.row; laRedraw(sheetFor);
+      const keep = $("#dlg [data-fid=la-keep]"); if (keep) focusQuietly(keep);
+      return;
+    }
+    laAsk = 0;
+    if (status === now) { laRedraw(sheetFor); return; }
+    laSay(sheetFor, status === "Waiting on response" ? "Waiting on response. Marked as reached out today." : "Status: " + status + ".", null, "status");
+    laStatus(q.row, status);
+  },
+  "la-keep": () => laKeep(),
+  "la-yes": () => {
+    const id = sheetFor, q = whoOf(id); if (!q || !laAsk) return;
+    const was = txt(q.status) || "New"; laAsk = 0;
+    laSay(id, "Cancelled.", was, "status");
+    laStatus(q.row, "Cancelled");
+    const key = $("#dlg [data-fid=st-Cancelled]"); if (key) focusQuietly(key);
+  }
 });
