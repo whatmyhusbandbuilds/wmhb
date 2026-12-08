@@ -1998,3 +1998,4 @@ body.hq-on input,body.hq-on textarea{-webkit-user-select:text;user-select:text} 
 .la-yes{min-height:48px;border:0;border-radius:12px;background:linear-gradient(180deg,#F0675A,#E0483A);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 2px 0 #8A2219;color:#fff;font:900 16px var(--font);text-shadow:0 -1px 0 rgba(0,0,0,.25)}
 @media (prefers-reduced-motion:reduce){.la-thumb,.la-done.la-go{transition:none!important}}
 .fask.fasksub{margin-top:-4px;font-size:14px;font-weight:600;line-height:1.35;opacity:.9}
+.la-ask{scroll-margin-bottom:110px}

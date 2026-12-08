@@ -281,6 +281,7 @@ Object.assign(TAPS, {
     const status = el.dataset.status, now = txt(q.status) || "New";
     if (status === "Cancelled" && now !== "Cancelled") {                 /* asks first (version 46) */
       laAsk = q.row; laRedraw(sheetFor);
+      const box = $("#dlg .la-ask"); if (box) box.scrollIntoView({ block: "nearest", behavior: laSoft() ? "smooth" : "auto" });      /* clear of the pinned foot (scroll-margin) */
       const keep = $("#dlg [data-fid=la-keep]"); if (keep) focusQuietly(keep);
       return;
     }
