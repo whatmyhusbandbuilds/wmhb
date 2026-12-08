@@ -57,7 +57,7 @@ function openSheet(id, keep, said, part) {
   const booking = id[0] === "b", f = booking ? moneyOf(x) : null;
   const money = booking && sheetPart === "money", info = booking && !money, editing = info && !!held.edit;
   const body = !booking ? lookAHtml(x)                    /* version 44: look A (enquiries.js), each tap saved as it is made */
-    : money ? bookingHead(x) + (f.cancelled ? cancelledPart(x) : payPart(x) + bondPart(x)) + historyPart(x)
+    : money ? bookingHead(x) + (f.cancelled ? cancelledPart(x) : f.free ? "<p class=\"none\">A free event: nothing to pay, and no bond.</p>" : payPart(x) + bondPart(x)) + historyPart(x)
     : editing ? infoEdit(x) : infoView(x);
   /* the info sheet's view has nothing to confirm (version 30): only what was saved, when there is something to say */
   show("client", body + (!booking ? laFoot(id, said ? "" : slotErr) : info && !editing ? infoFoot(said || slotSaid, said ? "" : slotErr)

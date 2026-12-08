@@ -369,7 +369,7 @@ function pdDone() { if (pd) pd.items.forEach(it => { if (it.url) setTimeout(() =
 SHEETS.docs = { closed() { pdDone(); } };
 /** The card's Invoice and agreement: both PDFs for the booking, made as the sheet opens. */
 function openDocs(row) {
-  const b = bookingAt(row); if (!b) return;
+  const b = bookingAt(row); if (!b || isFree(b)) return;                 /* a free event has no invoice or agreement (version 46) */
   const pay = S.data.pay;
   pdOpen({ title: PDF_WORDS.sheet, sub: txt(b.client) + ", " + txt(b.invoice), older: pdfOlder(b), note: PDF_WORDS.next, items: [
     { key: "invoice", name: pdfInvoiceName(b), stop: !pay ? PDF_WORDS.oldScript : !txt(pay.accountNumber) ? PDF_WORDS.noAccount : pdfLinesOff(b), make: () => invoicePdf(invoiceOf(b)) },

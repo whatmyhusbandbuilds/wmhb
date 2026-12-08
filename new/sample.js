@@ -165,6 +165,7 @@ function demoServer(fn, arg) {
       per(b.extraHours, /^extra hours?\b/i, pk[7] !== "" && pk[7] != null ? num(pk[7]) : at(/^extra hours?\b/i)) + num(b.travelFee) - num(b.discount);
   }
   function formulaDeposit(b) {
+    if (/^free event$/i.test(b.pkg || "")) return 0;                /* version 46: a free event has no deposit (the tracker change asked for) */
     if (+b.invoice.slice(4) <= 8) return Number(db.terms.find(t => /smallest deposit/i.test(t[0]))[1].replace(/[^\d.]/g, ""));
     let words = (db.packs.find(p => p[0] === b.pkg) || [])[6];
     if (!words) { const kind = kindOfType(b.type), same = db.packs.filter(p => p[6] && kind && kindOfPackage({ for: p[1] }) === kind).map(p => p[6]).filter((w, i, a) => a.indexOf(w) === i); words = same.length === 1 ? same[0] : ""; }
@@ -175,7 +176,8 @@ function demoServer(fn, arg) {
      day), Deposit received once the deposit is in, otherwise Waiting on deposit */
   function formulaStatus(b) {
     const got = of(db.payments, b.invoice, "Hire"), total = price(b);
-    return b.cancelled === "Yes" ? "Cancelled" : !b.date ? "Date needed" : total > 0 && got >= total ? (b.date < t ? "Done" : "Booked")
+    return b.cancelled === "Yes" ? "Cancelled" : !b.date ? "Date needed" : /^free event$/i.test(b.pkg || "") ? (b.date < t ? "Done" : "Booked")      /* version 46: the tracker change asked for */
+      : total > 0 && got >= total ? (b.date < t ? "Done" : "Booked")
       : got > 0 && got >= (num(formulaDeposit(b)) || 0) ? "Deposit received" : "Waiting on deposit";
   }
 
@@ -208,6 +210,10 @@ function demoServer(fn, arg) {
     const f = arg.fields || arg, q = arg.fields && arg.enquiry ? db.enquiries.find(x => x.row === arg.enquiry.row && x.name === arg.enquiry.name) : null;
     if (arg.fields && arg.enquiry && !q) throw told("The enquiries have moved. Press Refresh and try again.");
     if (q && (q.what === "Moved to bookings" || q.bookingId)) throw told("This enquiry is already booking " + (q.bookingId || "on the Clients tab") + ".");
+    const free = !!(arg.fields && arg.free);                       /* version 46: as newBooking_ in Code.gs */
+    if (free && Object.keys(f).some(k => ["Custom price", "Highlight reel", "Custom board and screen", "No power point", "Second event", "Host hours", "Extra hours", "Extra days", "Travel fee", "Discount"].includes(k) && String(f[k]).trim())) throw told("A free event has no price or extras.");
+    if (free && f["Package"] && !/^free event$/i.test(f["Package"])) throw told("A free event has no package.");
+    if (free && !f["Event date"]) throw told("A free event needs its date.");
     if (f["Custom price"] && !/^custom$/i.test(f["Package"] || "")) throw told("A custom price is only for the Custom package.");
     const from = q ? enquirySource(q) : { source: "", handle: "" };
     const times = arg.fields && arg.times ? arg.times : {};
@@ -217,6 +223,7 @@ function demoServer(fn, arg) {
       /* version 34: the Money tab's extras, so its total is the tracker's own sum (formulaTotal), and the start time on Event day */
       priced: true, highlight: f["Highlight reel"] || "", customBoard: f["Custom board and screen"] || "", noPowerPoint: f["No power point"] || "", secondEvent: f["Second event"] || "",
       hostHours: num(f["Host hours"]), extraHours: num(f["Extra hours"]), extraDays: num(f["Extra days"]), travelFee: num(f["Travel fee"]), discount: num(f["Discount"]) });
+    if (free) { const made = db.bookings[db.bookings.length - 1]; made.pkg = "Free event"; made.invoice = ""; made.priced = false; invoice = ""; }      /* no invoice number used */
     if (times["Start time"]) { const tp = times["Start time"].split(":").map(Number); db.bookings[db.bookings.length - 1].eventDay.startTime = (tp[0] % 12 || 12) + ":" + String(tp[1]).padStart(2, "0") + (tp[0] < 12 ? " AM" : " PM"); }      /* as a sheet shows a time */
     if (q) { q.status = "Waiting on deposit"; q.what = "Moved to bookings"; q.bookingId = id; }
   } else if (fn === "createBookingDraft") {
