@@ -55,6 +55,9 @@ const kfTerms = () => S.T || readTerms(S.data);
 /** A row of the Prices tab's Extras table, by name, or null. */
 const kfExtra = re => kfTerms().extras.find(x => re.test(x.name)) || null;
 const kfPriceOf = re => { const x = kfExtra(re); return x ? x.price : null; };
+/** Is this extra offered on a new booking? The Prices tab's Extras table has an Offered? column (version 48): No hides it from the
+    form and the price (battery power, 9 Dec 2026); an empty cell, or an extra the table doesn't list, is offered. */
+const kfOffered = x => { const row = x.name ? kfExtra(x.name) : null; return !row || row.offered !== false; };
 /** Does the package already include this extra (a tick under its heading, H to N)? */
 const kfIncluded = (pkg, re) => !!pkg && (pkg.includes || []).some(h => re.test(h));
 const kfKind = (pkg, type) => (pkg && kindOfPackage(pkg)) || kindOfType(type);
@@ -81,19 +84,20 @@ function keenPay(v, made) {           /* made: a booking already made (the invoi
   const pkg = T.packages[name] || null, custom = sameWords(name, "Custom"), rows = [];
   const listed = (S.data.packages || []).find(p => p.name === name), price = custom || (made && kfNum(v["Custom price"])) ? kfNum(v["Custom price"]) : listed && listed.price != null ? listed.price : pkg && pkg.price != null ? pkg.price : 0;
   rows.push({ key: "package", label: custom ? "Custom" : name + (pkg && pkg.hours ? ", " + kfPlural(pkg.hours, "hour") : ""), amount: price });      /* key: what the invoice's line is (version 39) */
+  const off = x => !made && !kfOffered(x);          /* an extra not offered isn't charged on a new booking; a booking already made keeps what it has */
   KEEN_EXTRAS.forEach(x => {
-    if (kfIncluded(pkg, x.name)) return;
+    if (kfIncluded(pkg, x.name) || off(x)) return;
     const each = kfPriceOf(x.name);
     if (each == null) return;
     if (x.hourly) { const h = v["Host"] === "Yes" ? kfNum(v[x.key]) : 0; if (h) rows.push({ key: x.key, label: x.label + ", " + kfPlural(h, "hour"), amount: h * each }); }
     else if (v[x.key] === "Yes") rows.push({ key: x.key, label: x.label, amount: each });
   });
-  const hours = kfIncluded(pkg, KEEN_MORE[0].name) ? 0 : kfNum(v["Extra hours"]), hourly = pkg && pkg.extraHour != null ? pkg.extraHour : kfPriceOf(KEEN_MORE[0].name);
+  const hours = kfIncluded(pkg, KEEN_MORE[0].name) || off(KEEN_MORE[0]) ? 0 : kfNum(v["Extra hours"]), hourly = pkg && pkg.extraHour != null ? pkg.extraHour : kfPriceOf(KEEN_MORE[0].name);
   if (hours && hourly != null) rows.push({ key: "Extra hours", label: kfPlural(hours, "extra hour"), amount: hours * hourly });
-  const days = kfIncluded(pkg, KEEN_MORE[1].name) ? 0 : kfNum(v["Extra days"]), daily = kfPriceOf(KEEN_MORE[1].name);
+  const days = kfIncluded(pkg, KEEN_MORE[1].name) || off(KEEN_MORE[1]) ? 0 : kfNum(v["Extra days"]), daily = kfPriceOf(KEEN_MORE[1].name);
   if (days && daily != null) rows.push({ key: "Extra days", label: kfPlural(days, "extra day"), amount: days * daily });
   const second = kfPriceOf(KEEN_SECOND.name);
-  if (v["Second event"] === "Yes" && !kfIncluded(pkg, KEEN_SECOND.name) && second != null) rows.push({ key: "Second event", label: "Second event", amount: second });
+  if (v["Second event"] === "Yes" && !kfIncluded(pkg, KEEN_SECOND.name) && !off(KEEN_SECOND) && second != null) rows.push({ key: "Second event", label: "Second event", amount: second });
   if (kfNum(v["Travel fee"])) rows.push({ key: "Travel fee", label: "Travel fee", amount: kfNum(v["Travel fee"]) });
   if (kfNum(v["Discount"])) rows.push({ key: "Discount", label: "Discount", amount: -kfNum(v["Discount"]) });
   const total = Math.round(rows.reduce((s, r) => s + r.amount, 0) * 100) / 100;
@@ -103,19 +107,11 @@ function keenPay(v, made) {           /* made: a booking already made (the invoi
   return { ready: true, name, pkg, rows, total, deposit, balance: deposit == null ? null : Math.max(0, total - deposit), due, dueNow: !!due && due <= todayIso(), dueDays,
     bond: pkg && pkg.bond && T.bond != null ? T.bond : null, kind: kfKind(pkg, v["Event type"]) };
 }
-/** The deposit's own words, as depositOf reads them: the package's, or for Custom the ones its kind of event shares. */
-function kfDepositWords(p, type) {
-  const T = kfTerms(), own = p.pkg && txt(p.pkg.deposit);
-  if (own && (/%/.test(own) || firstNumber(own) != null)) return own;
-  const kind = kindOfType(type); if (!kind) return "";
-  const same = Object.keys(T.packages).map(n => T.packages[n]).filter(x => txt(x.deposit) && kindOfPackage(x) === kind).map(x => txt(x.deposit)).filter((d, i, a) => a.indexOf(d) === i);
-  return same.length === 1 ? same[0] : "";
-}
-/** The line under the box: where the numbers come from, in the Prices tab's own terms. */
+/** The line under the box: where the numbers come from. Version 48: the deposit is always said as its amount ($200, or $400 for
+    corporate), never as a share of the total. */
 function keenNote(p, type) {
   if (p.deposit == null) return KEEN_WORDS.noDeposit;
-  const words = kfDepositWords(p, type), share = /(\d+(?:\.\d+)?)\s*%/.exec(words);
-  const deposit = share ? share[1] + "% to the nearest " + money(DEPOSIT_ROUNDS_TO) : money(p.deposit);
+  const deposit = money(p.deposit);
   const who = p.kind ? KEEN_KIND_WORDS[EVENT_KINDS.indexOf(p.kind)][0] : "this package’s";
   if (p.dueDays == null) return "Worked out for you: " + who + " deposit is " + deposit + ".";
   const span = kfSpan(p.dueDays);
@@ -144,7 +140,8 @@ function kfPackageWords(name) {
 function kfPackageOptions(v) {
   const T = kfTerms(), names = (S.data.packages || []).map(p => p.name), kind = kindOfType(v["Event type"]), now = txt(v["Package"]);
   const opt = n => "<option value=\"" + esc(n) + "\"" + (n === now ? " selected" : "") + ">" + esc(kfPackageWords(n)) + "</option>";
-  const mine = kind ? names.filter(n => T.packages[n] && kindOfPackage(T.packages[n]) === kind) : [];
+  const priceOf = n => { const listed = (S.data.packages || []).find(p => p.name === n), pkg = T.packages[n]; return listed && listed.price != null ? listed.price : pkg && pkg.price != null ? pkg.price : Infinity; };
+  const mine = kind ? names.filter(n => T.packages[n] && kindOfPackage(T.packages[n]) === kind).sort((a, b) => priceOf(a) - priceOf(b)) : [];      /* by price (version 48), whatever their order on Prices */
   const blank = "<option value=\"\">Choose</option>";
   if (!mine.length) return blank + names.map(opt).join("");
   return blank + "<optgroup label=\"" + esc(KEEN_KIND_WORDS[EVENT_KINDS.indexOf(kind)][1]) + "\">" + mine.map(opt).join("") + "</optgroup><optgroup label=\"Other packages\">" + names.filter(n => !mine.includes(n)).map(opt).join("") + "</optgroup>";
@@ -171,8 +168,8 @@ function kfTick(x, pkgName) {
 }
 /** A More box's label: an extra hour or day the package includes says so, the way an included extra does. */
 const kfMoreLabel = (m, pkgName) => m.name && kfIncluded(kfTerms().packages[pkgName] || null, m.name) ? m.label + " (in " + pkgName + ")" : m.label;
-function kfTicksHtml() { const name = txt(form.values["Package"]); return KEEN_EXTRAS.map(x => kfTick(x, name)).join(""); }
-function kfSecondHtml() { return kfTick(KEEN_SECOND, txt(form.values["Package"])); }
+function kfTicksHtml() { const name = txt(form.values["Package"]); return KEEN_EXTRAS.filter(kfOffered).map(x => kfTick(x, name)).join(""); }      /* not offered: not shown (version 48) */
+function kfSecondHtml() { return kfOffered(KEEN_SECOND) ? kfTick(KEEN_SECOND, txt(form.values["Package"])) : ""; }
 /** The note about who is already on that day (newWarn in clients.js): {words, hard} or null. A new booking's invoice comes last. */
 const kfWarn = () => newWarn(form.values["Event date"], form.enquiry ? "q" + form.enquiry.row : "");
 /**
@@ -199,7 +196,7 @@ function openNew(values, problem, enquiry, opts) {
         kfBox("Custom price", "Custom price ($)", "num", { hidden: !sameWords(v["Package"], "Custom") }) + "</div>" +
       "<h3 class=\"fh\" id=\"kf-exh\">Extras</h3><div class=\"ticks kf-ticks\" id=\"kf-ticks\" role=\"group\" aria-labelledby=\"kf-exh\">" + kfTicksHtml() + "</div>" +
       "<button class=\"kf-more\" type=\"button\" data-do=\"kf-more\" data-fid=\"kf-more\" aria-expanded=\"" + form.more + "\" aria-controls=\"kf-morebox\"><span>More</span>" + CHEV + "</button>" +
-      "<div class=\"kf-morebox\" id=\"kf-morebox\"" + (form.more ? "" : " hidden") + "><div class=\"fields two kf-f\">" + KEEN_MORE.map(m => kfBox(m.key, kfMoreLabel(m, txt(v["Package"])), "num")).join("") + "</div>" +
+      "<div class=\"kf-morebox\" id=\"kf-morebox\"" + (form.more ? "" : " hidden") + "><div class=\"fields two kf-f\">" + KEEN_MORE.filter(kfOffered).map(m => kfBox(m.key, kfMoreLabel(m, txt(v["Package"])), "num")).join("") + "</div>" +
         "<div class=\"ticks kf-second\" id=\"kf-second\">" + kfSecondHtml() + "</div></div>" +
     "</div><div class=\"kf-side\">" +
       "<h3 class=\"fh\">What they pay</h3><div id=\"kf-paybox\">" + keenPayHtml(p, v["Event type"]) + "</div>" +
@@ -274,12 +271,12 @@ function keenFields(v) {
   ["Client name", "Email", "Event type", "Event date", "Venue", "Package"].forEach(k => { if (txt(v[k])) out[k] = txt(v[k]); });
   if (sameWords(v["Package"], "Custom") && txt(v["Custom price"])) out["Custom price"] = txt(v["Custom price"]);
   KEEN_EXTRAS.forEach(x => {
-    if (kfIncluded(pkg, x.name)) return;
+    if (kfIncluded(pkg, x.name) || !kfOffered(x)) return;
     if (x.hourly) { if (v["Host"] === "Yes" && kfNum(v[x.key])) out[x.key] = txt(v[x.key]); }
     else if (v[x.key] === "Yes") out[x.key] = "Yes";
   });
-  KEEN_MORE.forEach(m => { if (kfNum(v[m.key])) out[m.key] = txt(v[m.key]); });
-  if (v["Second event"] === "Yes" && !kfIncluded(pkg, KEEN_SECOND.name)) out["Second event"] = "Yes";
+  KEEN_MORE.forEach(m => { if (kfNum(v[m.key]) && kfOffered(m)) out[m.key] = txt(v[m.key]); });
+  if (v["Second event"] === "Yes" && !kfIncluded(pkg, KEEN_SECOND.name) && kfOffered(KEEN_SECOND)) out["Second event"] = "Yes";
   KEEN_CARRIED.forEach(k => { if (txt(v[k])) out[k] = v[k]; });
   return out;
 }
