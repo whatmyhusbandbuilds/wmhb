@@ -375,9 +375,8 @@ const ONCE = { prefix: 'once ', seconds: 21600 };
 function once_(arg, work) {
   const id = arg && typeof arg.once === 'string' && /^[\w-]{8,64}$/.test(arg.once) ? arg.once : '';
   if (!id) return work();
-  let cache = null;
-  try { cache = CacheService.getScriptCache(); } catch (err) { return work(); }
-  const kept = cache.get(ONCE.prefix + id);
+  let cache = null, kept = null;
+  try { cache = CacheService.getScriptCache(); kept = cache.get(ONCE.prefix + id); } catch (err) { return work(); }      // no cache to hand: the save still goes ahead
   if (kept) {
     const result = JSON.parse(kept);
     result.again = true;                      // already saved: nothing was written this time

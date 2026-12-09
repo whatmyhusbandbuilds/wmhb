@@ -57,7 +57,7 @@ function niceWords(text) {
 }
 /** An item's words, tidied: no stock codes, quantities or prices; at most 60 characters. */
 function itemWords(label) {
-  let t = String(label).replace(/\s+@\s*\$?\d+[.,]\d{2}.*$/, "").replace(/\b\d+\s*[x@]\s*\$?\d+[.,]\d{2}\b/gi, "").replace(/\bqty\s*\d+\b/gi, "")
+  let t = String(label).replace(/\s+(\d+\s*)?@\s*\$?\d+[.,]\d{2}.*$/, "").replace(/\b\d+\s*[x@]\s*\$?\d+[.,]\d{2}\b/gi, "").replace(/\bqty\s*\d+\b/gi, "")
     .replace(/^\s*\d{5,}\s+/, "").replace(/\s+\d{5,}\s*$/, "").replace(/^\s*\d{1,2}\s*x\s+/i, "").replace(/\s+x\s*\d{1,2}\s*$/i, "").replace(/[$*#]+/g, " ").replace(/\s+/g, " ").trim();
   t = t.replace(/[\s.,:;-]+$/, "");
   return niceWords(t).slice(0, 60);
@@ -139,7 +139,7 @@ function itemsBlock() {
   const list = cost.items;
   return (list.length ? "<div class=\"rc-items\">" + list.map((x, i) => "<div class=\"rc-item\"><label class=\"sr\" for=\"c-iw" + i + "\">Item " + (i + 1) + "</label><input class=\"inp wm-card\" id=\"c-iw" + i + "\" data-item=\"" + i + "\" data-part=\"what\" type=\"text\" autocomplete=\"off\" value=\"" + esc(x.what) + "\" placeholder=\"What\">" +
     "<label class=\"sr\" for=\"c-ia" + i + "\">Price of item " + (i + 1) + " ($)</label><input class=\"inp wm-card rc-ip\" id=\"c-ia" + i + "\" data-item=\"" + i + "\" data-part=\"amount\" type=\"number\" inputmode=\"decimal\" min=\"0\" step=\"any\" value=\"" + esc(x.amount == null ? "" : x.amount) + "\" placeholder=\"$\">" +
-    "<button class=\"rc-x\" type=\"button\" data-do=\"item-x\" data-item=\"" + i + "\" aria-label=\"Remove item " + (i + 1) + (x.what ? ", " + esc(x.what) : "") + "\">×</button></div>").join("") + "</div>" : "") +
+    "<button class=\"rc-x\" type=\"button\" data-do=\"item-x\" data-item=\"" + i + "\" aria-label=\"Remove item " + (i + 1) + (txt(x.what) ? ", " + esc(txt(x.what)) : "") + "\">×</button></div>").join("") + "</div>" : "") +
     "<button class=\"linkbtn rc-add\" type=\"button\" data-do=\"item-add\" data-fid=\"item-add\">Add an item</button>";
 }
 function drawItems(focusAt) {
@@ -167,6 +167,7 @@ async function costPhoto(file) {
   mine.photoBusy = false;
   if (cost !== mine) return;
   mine.photo = { mime: "image/jpeg", data: url.split(",")[1], preview: url, name: String(file.name || "") };
+  costRead(); costClearRead();                                         /* Retake: what the last photo filled in goes, so it can't pass for this one's */
   mine.reading = true; drawReceipt();
   const photo = mine.photo;
   let got = null, where = "";
@@ -178,6 +179,14 @@ async function costPhoto(file) {
   costRead();
   if (got && got.read) costFill(got);
   drawReceipt();
+}
+/** Empties the boxes the last reading filled in and nobody has typed in since (the date goes back to today). */
+function costClearRead() {
+  const c = cost, set = (key, id, value) => { if (!c.auto[key]) return; c[key] = value; const el = $("#" + id, dlg); if (el) el.value = value; };
+  set("what", "c-what", ""); set("amount", "c-amount", "");
+  if (c.auto.date && !c.row) set("date", "c-date", todayIso());
+  if (c.auto.items) { c.items = []; c.auto.items = false; drawItems(); }
+  c.auto.what = c.auto.amount = false;
 }
 /** Fills the boxes from a receipt that was read, for Aadil to check. A box he has typed in is left as it is; on an edit, only empty ones. */
 function costFill(got) {
@@ -196,7 +205,11 @@ dlg.addEventListener("input", e => {
   if (el.id === "c-what") { cost.what = el.value; cost.auto.what = false; nameChanged(); }
   else if (el.id === "c-amount") { cost.amount = el.value; cost.auto.amount = false; nameChanged(); }
   else if (el.id === "c-date") { cost.date = el.value; cost.auto.date = false; nameChanged(); }
-  else if (el.dataset.item != null) { const x = cost.items[+el.dataset.item]; if (x) { x[el.dataset.part] = el.dataset.part === "amount" ? (el.value === "" ? null : el.value) : el.value; cost.auto.items = false; } }
+  else if (el.dataset.item != null) {
+    const i = +el.dataset.item, x = cost.items[i]; if (!x) return;
+    x[el.dataset.part] = el.dataset.part === "amount" ? (el.value === "" ? null : el.value) : el.value; cost.auto.items = false;
+    const del = $("[data-do=item-x][data-item=\"" + i + "\"]", dlg); if (del && el.dataset.part === "what") del.setAttribute("aria-label", "Remove item " + (i + 1) + (txt(x.what) ? ", " + txt(x.what) : ""));
+  }
 });
 dlg.addEventListener("change", e => {
   const el = e.target;

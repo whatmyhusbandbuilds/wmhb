@@ -2074,3 +2074,4 @@ dl.xd-dl{margin:14px 0 0}
 .mv-line{margin:8px 2px 0;font-size:13.5px;font-weight:700;color:var(--mute);line-height:1.35}
 .mv-line[hidden]{display:none}
 @media (min-width:1000px){.segbox{width:560px}}
+@media (max-width:359px){.two.cg{grid-template-columns:minmax(0,1fr) 148px}.c-date{padding:0 8px;font-size:15px}}      /* the date fits beside What at 320 */
