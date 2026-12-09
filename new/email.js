@@ -33,7 +33,7 @@ const emMoney = n => Number.isInteger(n) ? money(n) : pdfMoney(n);
  * charged, paid and due is the invoice's, so the email and its invoice say the same.
  */
 function bookingEmail(b) {
-  const p = keenPay(pdfValues(b), true), f = moneyOf(b), pay = S.data.pay || {}, { due, closeIn } = pdfDue(b, p), total = num(b.total);
+  const p = keenPay(pdfValues(b), true), f = moneyOf(b), pay = S.data.pay || {}, { due, closeIn, told } = pdfDue(b, p), total = num(b.total);
   const first = calendarName(txt(b.client)), deposit = f.deposit != null ? f.deposit : p.deposit, balance = Math.max(0, total - (deposit || 0));
   const extras = p.rows.slice(1).filter(r => r.amount > 0 && PDF_WITH[r.key]).map(r => PDF_WITH[r.key](r));
   const what = EMAIL_EVENT[txt(b.type)] || "event", date = /^\d{4}-\d{2}-\d{2}$/.test(txt(b.date)) ? pdfDay(b.date, true) : "", venue = pdfVenue(b);
@@ -43,10 +43,16 @@ function bookingEmail(b) {
     ["Thanks for choosing us for your " + what + (date ? " on " + date : "") + (venue ? " at " + venue : "") + ". Your invoice and hire agreement are attached."]
   ];
   const list = [[p.rows[0].label + (extras.length ? ", with " + listAnd(extras) : "") + ": ", [emMoney(total)]]];
-  if (deposit != null) list.push(["Your deposit to hold your date: ", [emMoney(deposit)], ", within 48 hours"]);
+  if (deposit != null) list.push(["Your deposit to lock in your date: ", [emMoney(deposit)]]);
   const rest = ["Balance ", [emMoney(balance)]].concat(p.bond != null ? [" and refundable bond ", [emMoney(p.bond)]] : []);
-  list.push(rest.concat(closeIn ? [": with your deposit, within 48 hours"] : due ? [": by ", [pdfDay(due, true)]] : [": as on the invoice"]));
-  const after = [["To pay, please use the bank details on the invoice with the reference ", [txt(b.invoice)], "."], ["Sara will be in touch about your board design."], ["Thanks,"]];
+  /* version 49 (Aadil, 10 Dec): the date is held until a named day, never "within 48 hours"; a day that has passed is never named.
+     Close in, the balance's line keeps only its amounts and one sentence after the list names the day everything is due. */
+  const owing = deposit != null && f.received < deposit, together = closeIn && owing;
+  list.push(rest.concat(together ? [] : due ? [": by ", [pdfDay(due, true)]] : [": as on the invoice"]));
+  const held = !owing ? [] : together ? [["Your event is close, so your deposit" + (p.bond != null ? ", balance and bond are all" : " and balance are both") + " due by ", [holdLong(due)], "."]]
+    : told.kind === "held" ? [["We’re holding "].concat(date ? [[date]] : ["your date"], [" for you until ", [holdLong(told.day)], ". After that the date opens to other enquiries, but if it’s still free when you’re ready, it’s yours."])]
+    : told.kind === "free" ? [["Your date is still free, and your deposit locks it in."]] : told.kind === "taken" ? [["Your deposit locks in your date."]] : [];
+  const after = held.concat([["To pay, please use the bank details on the invoice with the reference ", [txt(b.invoice)], "."], ["Sara will be in touch about your board design."], ["Thanks,"]]);
   const out = emailRender(paras, list, after, pay);
   return { to: txt(b.email), subject: EMAIL_WORDS.subject, html: out.html, plain: out.plain, first };
 }
@@ -121,7 +127,7 @@ function openEmailSheet(row, kind) {
   pdOpen({ title: K.title(), sub: txt(b.client) + ", " + txt(b.invoice), older: pdfOlder(b), email: state, items: [
       { key: "invoice", name: pdfInvoiceName(b), stop: invoiceStop, make: () => invoicePdf(invoiceOf(b)) }].concat(K.agreement ?
       [{ key: "agreement", name: pdfAgreementName(txt(b.client)), make: () => agreementPdf(agreementOf(b)) }] : []),
-    head: () => "<div class=\"em-head wm-card\"><div class=\"em-kv\"><span>To</span><b>" + esc(e.to || "No email yet") + "</b></div><div class=\"em-kv\"><span>Subject</span><b>" + esc(e.subject) + "</b></div></div>" +
+    head: () => emailTakenNote(b, kind) + "<div class=\"em-head wm-card\"><div class=\"em-kv\"><span>To</span><b>" + esc(e.to || "No email yet") + "</b></div><div class=\"em-kv\"><span>Subject</span><b>" + esc(e.subject) + "</b></div></div>" +
       "<div class=\"em-card\" aria-label=\"The email as it will read\">" + e.html.replace(/<img [^>]*>/, "") + "</div>",
     foot: () => {
       const s = state, ready = pd && pd.items.every(it => it.blob);
@@ -130,6 +136,13 @@ function openEmailSheet(row, kind) {
       if (s.ask) return "<p class=\"em-ask\" role=\"status\">" + esc(K.again(e.first)) + "</p><div class=\"ds-two\"><button class=\"btn big\" type=\"button\" data-do=\"em-yes\" data-fid=\"em-yes\">Make another</button><button class=\"btn line\" type=\"button\" data-do=\"em-no\" data-fid=\"em-no\">Keep the one there</button></div>";
       return "<button class=\"btn big em-go\" type=\"button\" data-do=\"em-go\" data-fid=\"em-go\"" + (ready && !s.saving ? "" : " disabled") + ">" + (s.saving ? EMAIL_WORDS.saving : EMAIL_WORDS.button) + "</button><p class=\"dnote em-under\">" + EMAIL_WORDS.under + "</p>";
     } });
+}
+/** Version 49: before a booking email is made for a date whose hold has ended and that another booking has since paid its deposit
+    for, the same note the booking form shows about who is already on that day. */
+function emailTakenNote(b, kind) {
+  if (kind !== "booking" || depositTold(b).kind !== "taken") return "";
+  const note = newWarn(txt(b.date), "b" + b.row, invNo(b));
+  return note ? "<div class=\"warn" + (note.hard ? "" : " soft") + " em-taken\" role=\"note\">" + note.words + "</div>" : "";
 }
 const emB64 = async blob => { const a = new Uint8Array(await blob.arrayBuffer()); let s = ""; for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000)); return btoa(s); };
 /** Put it in Gmail drafts. A draft already made for the booking is asked about first; yes deletes it before the new one is made. */

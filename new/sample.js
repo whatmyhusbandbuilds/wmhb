@@ -81,7 +81,8 @@ function demoServer(fn, arg) {
             files: { screen: "sampledesignfile000001", sticker: "sampledesignfile000004", top: "", bottom: "" } }),
         on(bk(10, 6, "Hannah Reid", at(108), "Wedding", "Waikato", "Forever", 1305, { region: "Hamilton", phone: "021 555 0123", gotInTouch: "Text or call", handle: "021 555 0123",
           notes: "From the enquiry. Venue: Waikato. About 120 guests, a long evening, and asked whether the host can stay for the speeches as well as the first dance." }), { hours: "6" }),
-        on(bk(11, 7, "Mele", at(150), "Engagement party", "", "Celebration hire", 900, { priced: true, noPowerPoint: "Yes", email: "mele@example.com", gotInTouch: "TikTok", handle: "@sample.mele" })),
+        /* version 49: Mele's booking email went 10 days ago and her deposit isn't in, so the 7 days her date was held have ended */
+        on(bk(11, 7, "Mele", at(150), "Engagement party", "", "Celebration hire", 900, { priced: true, noPowerPoint: "Yes", email: "mele@example.com", invoiceSent: at(-10), gotInTouch: "TikTok", handle: "@sample.mele" })),
         on(bk(12, 8, "Glow Studio (Mia)", at(9), "Brand / corporate", "To confirm, likely their studio", "Corporate half day", 910, { travelFee: 80, phone: "09 555 0100", gotInTouch: "Messenger", handle: "sample.glowstudio",
           notes: "Brand colours on the board: black and gold\nInvoice the studio, not Mia" }), { runningIt: "Aadil" }),
         bk(13, 9, "Kiri", at(20), "Birthday", "", "Celebration hire", 450, { cancelled: "Yes", cancelReason: "Changed plans", refund: 0 }),
@@ -145,6 +146,7 @@ function demoServer(fn, arg) {
       extras: [["Extra", "Price", "Per", "Offered?"], ["Highlight reel", "$150", "each", ""], ["Custom board design & screen", "$120", "each", ""], ["No power point needed", "$90", "each", "No"],
         ["Second event (weddings)", "$450", "each", ""], ["Host", "$50", "per hour", ""], ["Extra hour (default)", "$100", "per hour", ""], ["Extra day (corporate)", "$1500", "per day", ""]],
       terms: [["Booking terms", ""], ["Term", "Amount"], ["Smallest deposit (marks Booked)", "$150"], ["Refundable bond", "$250"], ["Old 7-day terms (up to invoice no.)", "5"],
+        ["Date held for (days)", "7"],      /* version 49: until the deposit is in, the date is held this many days after the booking email goes */
         ["The Deposit column is a reminder for invoicing. A booking shows as Booked once the smallest deposit above is in.", ""]],
       photos: {}, photoCount: 0,
       /* the sample designs (version 33): Ruby has both (the screen and a sticker page), Charlotte the screen only, the rest none.
@@ -363,6 +365,8 @@ function demoServer(fn, arg) {
       (arg.payments || []).forEach(p => { if (!(num(p.amount) > 0)) throw told("A payment needs an amount above zero."); });
       if ("date" in arg && !/^\d{4}-\d{2}-\d{2}$/.test(arg.date || "")) throw told("Pick the new event date.");
       if (arg.cancel && !String(arg.cancel.reason || "").trim()) throw told("Say why the booking is cancelled.");
+      const hold = "holdUntil" in arg ? String(arg.holdUntil == null ? "" : arg.holdUntil).trim() : null;      /* version 49: Money "Hold until" */
+      if (hold && !/^\d{4}-\d{2}-\d{2}$/.test(hold)) throw told("Pick the day to hold the date until.");
       /* the info sheet's Edit (version 30), checked as saveClient_ does */
       const DETAILS = { "Client name": "client", "Phone": "phone", "Email": "email", "Instagram": "insta", "Event type": "type", "Venue": "venue", "Suburb": "suburb", "Region": "region", "How they found us": "source", "Referred by": "referredBy" };
       const LISTED = { "Event type": "Event type", "Region": "Region", "How they found us": "How they found us" };
@@ -380,7 +384,7 @@ function demoServer(fn, arg) {
         if (k !== "Setup time" && k !== "Start time") throw told("\"" + k + "\" is not a time this app may change.");
         if (arg.times[k] !== "" && !/^([01]\d|2[0-3]):[0-5]\d$/.test(arg.times[k])) throw told(k + " needs a time.");
       });
-      if (!removing.length && !(arg.payments || []).length && !arg.source && !("date" in arg) && !arg.cancel && !("refundSent" in arg) && !Object.keys(details).length && !("notes" in arg) && !Object.keys(arg.times || {}).length) throw told("There is nothing to save.");
+      if (!removing.length && !(arg.payments || []).length && !arg.source && !("date" in arg) && !arg.cancel && !("refundSent" in arg) && !Object.keys(details).length && !("notes" in arg) && !Object.keys(arg.times || {}).length && hold == null) throw told("There is nothing to save.");
       removing.forEach(x => { x.removed = t; });
       (arg.payments || []).forEach(p => db.payments.push({ date: t, invoice: b.invoice, amount: num(p.amount), what: p.what, note: "", removed: "" }));
       more = { rows: (arg.payments || []).map((p, i) => 5 + db.payments.length - arg.payments.length + i) };
@@ -388,6 +392,7 @@ function demoServer(fn, arg) {
       if ("date" in arg) b.date = arg.date;
       if (arg.cancel) { b.cancelled = "Yes"; b.cancelReason = String(arg.cancel.reason).trim(); b.refund = num(arg.cancel.refund); b.refundSent = ""; }
       if ("refundSent" in arg) b.refundSent = arg.refundSent ? t : "";
+      if (hold != null) b.holdUntil = hold;
       Object.keys(details).forEach(k => { b[DETAILS[k]] = details[k]; });
       if ("notes" in arg) b.notes = noteLines(arg.notes || []);
       const shownTime = v => { if (!v) return ""; const p = v.split(":").map(Number); return (p[0] % 12 || 12) + ":" + String(p[1]).padStart(2, "0") + (p[0] < 12 ? " AM" : " PM"); };      /* as a sheet shows a time */

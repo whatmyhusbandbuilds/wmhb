@@ -80,7 +80,7 @@ const sum = (list, key) => list.reduce((s, x) => s + num(x[key || "amount"]), 0)
  */
 function readTerms(data) {
   const g = (data && data.prices) || [], cell = (r, c) => txt(g[r] && g[r][c]);
-  const T = { smallestDeposit: null, bond: null, oldTo: 0, oldDays: null, packages: {}, extras: [], order: [] };
+  const T = { smallestDeposit: null, bond: null, oldTo: 0, oldDays: null, holdDays: null, packages: {}, extras: [], order: [] };
   const hr = g.findIndex(r => r && txt(r[1]) === "Package");
   if (hr >= 0) {
     const head = g[hr].map(txt), find = (re, spare) => { const i = head.findIndex((h, c) => c > 1 && re.test(h)); return i >= 0 ? i : spare; };
@@ -116,6 +116,9 @@ function readTerms(data) {
   const depositRow = term(/deposit/i, 28), bondRow = term(/bond/i, 29), oldRow = term(/old .*terms/i, 30);
   T.smallestDeposit = firstNumber(cell(depositRow, 2)); T.bond = firstNumber(cell(bondRow, 2));
   T.oldTo = firstNumber(cell(oldRow, 2)) || 0; T.oldDays = firstNumber(cell(oldRow, 1));        /* the "7" in "Old 7-day terms" */
+  /* version 49: how many days the date is held for the deposit ("Date held for (days)", 7), by its label only: no fallback row */
+  const holdAt = g.findIndex((row, r) => r !== hr && r > termsAt && /^date held for/i.test(cell(r, 1)) && cell(r, 2) !== "");
+  T.holdDays = holdAt >= 0 ? firstNumber(cell(holdAt, 2)) : null;
   return T;
 }
 /* Bookings up to this invoice number were taken on the first deposit, whatever the package's Deposit column says now. */
@@ -188,7 +191,7 @@ function moneyOf(b) {
   if (isFree(b)) {                         /* version 46: Booked (Done once it has been), $0, nothing to pay, no bond, whatever the tracker's formulas say */
     const off = txt(b.cancelled) === "Yes" || txt(b.status) === "Cancelled", stage = off ? "cancelled" : date && date < today ? "done" : "booked";
     return { free: true, stage, done: stage === "done", past: !!date && date < today, cancelled: off, date, total: 0, received: 0, owing: 0, deposit: null, next: null, plan: [],
-      balanceDue: null, termsDue: null, depositDue: null, closeIn: false, bond: "none", bondAmount: T.bond, bondHeld: 0 };
+      balanceDue: null, termsDue: null, depositDue: null, closeIn: false, hold: { until: null, ended: false, typed: false, soon: false, allDue: null, days: null }, bond: "none", bondAmount: T.bond, bondHeld: 0 };
   }
   const total = num(b.total), received = num(b.received), owing = Math.max(0, num(b.owing));
   const cancelled = txt(b.cancelled) === "Yes" || txt(b.status) === "Cancelled", whole = depositFor(b, T, total);
@@ -198,20 +201,40 @@ function moneyOf(b) {
   const bond = said === "returned" || (bondBack > 0 && bondBack >= bondIn) ? "back" : said === "held" || bondIn > bondBack ? "held" : pkg && pkg.bond ? "due" : "none";
   const invNo = /^INV-(\d+)$/.exec(txt(b.invoice));
   const dueDays = invNo && T.oldTo && T.oldDays && +invNo[1] <= T.oldTo ? T.oldDays : pkg ? pkg.dueDays : null;
-  /* version 40: once the booking email has gone (Money "Invoice sent"), the deposit is due 48 hours later; for an event closer than its
-     terms allow, the balance and bond take that same date (Aadil, 2 Dec). Before it goes, the deposit is "within 48 hours" */
+  /* version 40: for an event closer than its terms allow (the balance's due day on or before the day the booking email went, Money
+     "Invoice sent"), the deposit, balance and bond are all due together, 48 hours after it went (Aadil, 2 Dec). */
   const termsDue = date && dueDays != null ? addDays(date, -dueDays) : null, sent = /^\d{4}-\d{2}-\d{2}$/.test(txt(b.invoiceSent)) ? b.invoiceSent : null;
   const depositDue = sent ? addDays(sent, 2) : null, closeIn = !!sent && !!termsDue && termsDue <= sent, balanceDue = closeIn ? depositDue : termsDue;
+  const hold = holdOf(b, T, sent, termsDue, today);
   const written = dateIn(b.nextStep, date || today);
   const left = whole == null ? null : Math.max(0, Math.min(whole - received, owing));        /* what is left of the deposit */
   const depositNext = stage === "waiting";
-  /* A deposit is due 48 hours after its invoice is sent. The tracker has no invoice-sent date yet, so it shows with no date. */
-  const next = owing <= 0 ? null : depositNext ? { what: received > 0 ? "Rest of deposit" : "Deposit", amount: left, due: written || depositDue } : { what: "Balance", amount: owing, due: written || balanceDue };
+  /* version 49: the deposit has no due day, only the day the date is held until (hold.until); a hold that has ended is not late.
+     Close in, it is due with the rest (hold.allDue). A date written in Next step is the balance's, never the deposit's. */
+  const next = owing <= 0 ? null : depositNext ? { what: received > 0 ? "Rest of deposit" : "Deposit", amount: left, due: hold.allDue, held: hold.until, ended: hold.ended }
+    : { what: "Balance", amount: owing, due: written || balanceDue };
   const plan = [];
-  if (owing > 0 && depositNext && left) { plan.push({ amount: left, due: written || depositDue || today }); if (owing > left) plan.push({ amount: owing - left, due: balanceDue || date }); }
+  if (owing > 0 && depositNext && left) { plan.push({ amount: left, due: hold.allDue || hold.until || today }); if (owing > left) plan.push({ amount: owing - left, due: balanceDue || date }); }
   else if (owing > 0) plan.push({ amount: owing, due: written || balanceDue || date });
-  return { stage, done: stage === "done", past: !!date && date < today, cancelled, date, total, received, owing, deposit: whole, next, plan, balanceDue, termsDue, depositDue, closeIn, bond, bondAmount: T.bond,
+  return { stage, done: stage === "done", past: !!date && date < today, cancelled, date, total, received, owing, deposit: whole, next, plan, balanceDue, termsDue, depositDue, closeIn, hold, bond, bondAmount: T.bond,
     bondHeld: bond === "held" ? (bondIn - bondBack > 0 ? bondIn - bondBack : num(T.bond)) : 0 };
+}
+/**
+ * Version 49 (Aadil, 10 Dec): the deposit locks in the date, and until it is paid the date is held until a named day. Gives back
+ * {until, ended, typed, soon, allDue, days}:
+ *  - soon: an event closer than its terms allow (the balance's due day on or before the day the booking email went, or today
+ *    before it goes): the deposit, balance and bond are all due together 48 hours after it goes (allDue, today + 2 before then);
+ *  - otherwise until = the day the email went (today before it goes) + the Prices tab's "Date held for (days)", or the balance's
+ *    due day if that comes first; a "Hold until" typed on the Money tab wins over both;
+ *  - ended: that day has passed. It is never late: the booking stays Waiting on deposit.
+ * until is null when nothing can be told (no hold days on the tracker), or close in.
+ */
+function holdOf(b, T, sent, termsDue, today) {
+  const typed = /^\d{4}-\d{2}-\d{2}$/.test(txt(b.holdUntil)) ? b.holdUntil : null, from = sent || today;
+  const soon = !typed && !!termsDue && termsDue <= from, days = T.holdDays;
+  let until = typed;
+  if (!until && !soon && days != null) { until = addDays(from, days); if (termsDue && until > termsDue) until = termsDue; }
+  return { until, ended: !!until && until < today, typed: !!typed, soon, allDue: soon ? addDays(from, 2) : null, days };
 }
 const live = b => txt(b.client) && txt(b.status) !== "Cancelled" && txt(b.cancelled) !== "Yes";
 /** The rows of Payments and Expenses that count: a removed row stays in the tracker, marked with the day it was removed. */
