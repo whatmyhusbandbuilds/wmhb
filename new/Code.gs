@@ -14,6 +14,10 @@
  *   - Google Drive: a brief photo, into the client's own folder inside the designs folder
  *     ("07 Client Designs", script property DESIGNS_FOLDER). The client's folder is named like the
  *     invoice folders, "005, Ruby", and is made the first time a photo is added.
+ *   - Expenses tab, version 47: the "Receipt" (the receipt's Drive link) and "Items" cells of the row it adds or edits.
+ *   - Google Drive, version 47: a receipt photo, in "08 Receipts" > "2026-27 tax year" (found by name in My Drive, and
+ *     made when missing), renamed and moved when its expense changes. Reading a receipt makes a temporary Google Doc
+ *     (Drive's text reading), which is deleted straight away.
  *
  * What it never does
  *   - write to a cell that holds a formula (the grey "auto" columns),
@@ -21,8 +25,10 @@
  *   - sort, insert or delete rows on Clients, Money, Event day, Videos, Designs,
  *     Payments or Expenses,
  *   - open any other spreadsheet,
- *   - write anything to Google Drive outside the designs folder. The client videos folders
- *     ("06 Client Videos") are Aadil's alone: the app only links to them.
+ *   - write anything to Google Drive outside the designs folder, 02 Client Invoices (version 40) and 08 Receipts. The
+ *     client videos folders ("06 Client Videos") are Aadil's alone: the app only links to them.
+ *   - leave a change half made (version 47): every change is checked first, against the app's rules and each cell's own
+ *     data validation, and if a write still fails part way, every cell it changed is put back (see inSave_).
  *
  * The key is NOT in this file. Run setUp once from the editor. It makes a key and
  * keeps it in Project Settings > Script properties, under KEY.
@@ -138,6 +144,14 @@ const EVENT_FIELDS = {
   'Fee paid in full': 'tick', 'Bond paid': 'tick', 'Board design approved': 'tick', 'Start time set': 'tick'
 };
 const DESIGN_TICKS = { 'Sticker printed': 'tick' };     // ticked on the Event day screen, kept on the Designs tab
+/* Version 47: a receipt with an expense. The photo is kept in Drive, in "08 Receipts" > "2026-27 tax year" (the NZ tax year, 1 April
+   to 31 March), named "2026-12-09 Bunnings (T-nuts, drill bit) $28.28.jpg"; the Expenses tab keeps its Drive link under "Receipt"
+   and the receipt's lines under "Items", one a line ("M6 T-nuts, pack of 20, $14.98"). Both headings are read only when they are
+   there; saving a receipt or items needs them. An older expense whose Notes hold "Receipt: <Drive link>" counts as having that
+   receipt, and the link moves to the Receipt column the next time the expense is saved. */
+const RECEIPTS = { folder: '08 Receipts', link: 'Receipt', items: 'Items', note: 'wmhb receipt', reading: 'wmhb receipt reading (temporary)',
+  maxChars: 4000000, nameMost: 80, itemsMost: 30 };
+const NOTES_RECEIPT = /(?:^|\s)Receipt:\s*(https?:\/\/\S+)/i;
 /* The brief, as the app names each part, and the Designs column it is kept in. */
 const BRIEF_FIELDS = {
   names: 'Names or title', line2: 'Second line', defaultWording: 'Default screen wording', thanksWording: 'Thank you wording',
@@ -214,6 +228,10 @@ function checkTracker() {
     const designs = bookingTab_(TAB.designs);
     Object.keys(DESIGN_PARTS).filter(key => !DESIGN_PARTS[key].old).forEach(key => { if (!designs.col[DESIGN_PARTS[key].heading]) found.push('The Designs tab is missing its "' + DESIGN_PARTS[key].heading + '" heading.'); });
   } catch (err) { /* the Designs tab itself is reported above */ }
+  try {                                       // version 47: the receipt's columns; expenses still read and save without them
+    const expenses = listTab_(TAB.expenses);
+    [RECEIPTS.link, RECEIPTS.items].forEach(heading => { if (!expenses.col[heading]) found.push('The Expenses tab is missing its "' + heading + '" heading (needed to save receipts).'); });
+  } catch (err) { /* the Expenses tab itself is reported above */ }
   if (!found.length) console.log('The tracker has every tab and heading the app needs.');
   found.forEach(line => console.log('Check: ' + line));
   return found;
@@ -231,7 +249,8 @@ const READS = {
   listDesignPictures: arg => listDesignPictures_(arg),
   getBriefPhotos: arg => getBriefPhotos_(arg),
   getDesignFiles: arg => getDesignFiles_(arg),
-  getDesignBoard: arg => getDesignBoard_(arg)
+  getDesignBoard: arg => getDesignBoard_(arg),
+  readReceipt: arg => readReceipt_(arg)                      // version 47: changes nothing on the tracker
 };
 const CHANGES = {
   setEnquiryStatus: arg => setEnquiryStatus_(arg),
@@ -240,6 +259,7 @@ const CHANGES = {
   addEnquiry: arg => addEnquiry_(arg),
   addPayment: arg => addPayment_(arg),
   addExpense: arg => addExpense_(arg),
+  saveExpense: arg => saveExpense_(arg),                    // version 47
   removeEntries: arg => removeEntries_(arg),
   setContact: arg => setContact_(arg),
   saveClient: arg => saveClient_(arg),
@@ -266,7 +286,7 @@ function doPost(e) {
 
     requireKey_(request.k);
     if (has_(READS, fn)) return json_({ ok: true, result: READS[fn](arg) });
-    if (has_(CHANGES, fn)) return json_({ ok: true, result: withLock_(() => CHANGES[fn](arg)) });
+    if (has_(CHANGES, fn)) return json_({ ok: true, result: withLock_(() => once_(arg, () => inSave_(() => CHANGES[fn](arg)))) });
     throw new Error('Unknown request.');
   } catch (err) {
     return json_({ ok: false, error: String((err && err.message) || err) });
@@ -313,6 +333,168 @@ function withLock_(work) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/* ---------- version 47: saves that never half-happen ----------
+   Every change is one save. Each value is checked before anything is written: the app's own rules (checked_), then the
+   target cell's own data validation (checkRules_). Each row's cells then go in together (writeAll_). If a write still fails
+   part way, every cell this save changed is put back as it was, on every tab, and what it made or renamed in Drive is undone,
+   before the error is answered. A save the app sends again (its answer was lost, or the first try failed) carries the same
+   once id, and a save that already went in isn't made a second time. */
+let tx_ = null;                               // the save being made in this request: the cells as they were, and what to undo in Drive
+function inSave_(work) {
+  tx_ = { cells: [], undo: [] };
+  try {
+    const result = work();
+    tx_ = null;
+    return result;
+  } catch (err) {
+    const stuck = undoSave_(), said = String((err && err.message) || err);
+    throw new Error(stuck ? said + ' ' + stuck : said);
+  }
+}
+/** Puts back every cell the save changed, newest first, then undoes what it did in Drive. Says what it couldn't put back. */
+function undoSave_() {
+  const t = tx_; tx_ = null;
+  if (!t) return '';
+  const stuck = [];
+  t.cells.reverse().forEach(one => {
+    try { one.range.setNumberFormats(one.formats).setValues(one.values); } catch (err) { stuck.push(one.where); }
+  });
+  t.undo.reverse().forEach(work => { try { work(); } catch (err) { /* the rest is still undone */ } });
+  try { SpreadsheetApp.flush(); } catch (err) { /* nothing more to do */ }
+  return stuck.length ? 'Some of it couldn’t be put back (' + stuck.join(', ') + '). Tell Aadil.' : '';
+}
+/** Something a save did in Drive (a new file or folder, a new name, a move), and how to undo it if the save fails. */
+function onUndo_(work) {
+  if (tx_) tx_.undo.push(work);
+}
+
+/* A save the app may send again carries arg.once, made when its sheet opened. Its answer, without the data, is kept for 6 hours. */
+const ONCE = { prefix: 'once ', seconds: 21600 };
+function once_(arg, work) {
+  const id = arg && typeof arg.once === 'string' && /^[\w-]{8,64}$/.test(arg.once) ? arg.once : '';
+  if (!id) return work();
+  let cache = null;
+  try { cache = CacheService.getScriptCache(); } catch (err) { return work(); }
+  const kept = cache.get(ONCE.prefix + id);
+  if (kept) {
+    const result = JSON.parse(kept);
+    result.again = true;                      // already saved: nothing was written this time
+    result.data = read_();
+    return result;
+  }
+  const result = work(), small = Object.assign({}, result);
+  delete small.data;
+  try { cache.put(ONCE.prefix + id, JSON.stringify(small), ONCE.seconds); } catch (err) { /* the save stands */ }
+  return result;
+}
+
+/** Where a write goes: its sheet, row and column, and the heading and tab for messages. */
+function spot_(write) {
+  if (!write.sheet) write.sheet = write.cell.getSheet();
+  if (!write.row) write.row = write.cell.getRow();
+  if (!write.column) write.column = write.cell.getColumn();
+  if (!write.tab) write.tab = write.sheet.getName();
+  return write;
+}
+/**
+ * The writes, one row of one tab at a time, each split into runs of side-by-side cells (a formula column between two typed
+ * columns is never written, so it splits the run). whole = one span per row, gaps and all, for reading the rules. A later write
+ * to the same cell wins.
+ */
+function runsOf_(writes, whole) {
+  const rows = [], byKey = {};
+  writes.forEach(write => {
+    spot_(write);
+    const key = write.tab + '|' + write.row;
+    if (!byKey[key]) { byKey[key] = { sheet: write.sheet, row: write.row, cells: {} }; rows.push(byKey[key]); }
+    byKey[key].cells[write.column] = write;
+  });
+  const runs = [];
+  rows.forEach(line => {
+    const columns = Object.keys(line.cells).map(Number).sort((a, b) => a - b);
+    columns.forEach(column => {
+      const last = runs.length && runs[runs.length - 1];
+      if (last && last.sheet === line.sheet && last.row === line.row && (whole || column === last.first + last.width)) {
+        last.width = column - last.first + 1; last.writes.push(line.cells[column]);
+      } else runs.push({ sheet: line.sheet, row: line.row, first: column, width: 1, writes: [line.cells[column]] });
+    });
+  });
+  return runs;
+}
+
+/**
+ * Checks every write against its cell's own data validation, before anything is written. A rule that only warns lets anything
+ * in. A dropdown (a list, or a range of cells) and a tick box are checked here, and a number rule for a number; any other rule
+ * (a custom formula, say) is left to the sheet, and if it refuses the value the save is put back.
+ */
+function checkRules_(writes) {
+  const C = SpreadsheetApp.DataValidationCriteria;
+  runsOf_(writes.filter(write => write.text !== '' && write.type !== 'now'), true).forEach(span => {
+    const rules = span.sheet.getRange(span.row, span.first, 1, span.width).getDataValidations()[0];
+    span.writes.forEach(write => {
+      const rule = rules[write.column - span.first];
+      if (!rule || rule.getAllowInvalid()) return;
+      const kind = rule.getCriteriaType(), args = rule.getCriteriaValues() || [], text = String(write.text).trim();
+      const where = (write.heading || 'That cell') + ' (row ' + write.row + ' of the ' + write.tab + ' tab)';
+      let allowed = null;
+      if (kind === C.VALUE_IN_LIST) allowed = (args[0] || []).map(String);
+      else if (kind === C.VALUE_IN_RANGE && args[0] && args[0].getDisplayValues) allowed = [].concat.apply([], args[0].getDisplayValues()).map(String).filter(Boolean);
+      else if (kind === C.CHECKBOX) throw new Error(where + ' is a tick box, so "' + text + '" can’t go in it. Nothing was changed. Tell Aadil.');
+      if (allowed && !allowed.some(option => option.trim().toLowerCase() === text.toLowerCase())) {
+        throw new Error('"' + text + '" isn’t an option for ' + where + '. Nothing was changed. Tell Aadil.');
+      }
+      if (write.type === 'num') {
+        const n = Number(text), a = Number(args[0]), b = Number(args[1]);
+        const fails = (kind === C.NUMBER_BETWEEN && (n < a || n > b)) || (kind === C.NUMBER_NOT_BETWEEN && n >= a && n <= b) ||
+          (kind === C.NUMBER_GREATER_THAN && !(n > a)) || (kind === C.NUMBER_GREATER_THAN_OR_EQUAL_TO && !(n >= a)) ||
+          (kind === C.NUMBER_LESS_THAN && !(n < a)) || (kind === C.NUMBER_LESS_THAN_OR_EQUAL_TO && !(n <= a)) ||
+          (kind === C.NUMBER_EQUAL_TO && n !== a) || (kind === C.NUMBER_NOT_EQUAL_TO && n === a);
+        if (fails) throw new Error(text + ' is outside what ' + where + ' takes. Nothing was changed. Tell Aadil.');
+      }
+    });
+  });
+}
+
+/**
+ * Writes a save's cells: every value checked against its cell's rule first, then each run of side-by-side cells on a row in one
+ * go. What each cell held before is kept, so a failure part way puts it all back (inSave_).
+ */
+function writeAll_(writes) {
+  const list = (writes || []).filter(Boolean);
+  if (!list.length) return;
+  checkRules_(list);
+  runsOf_(list).forEach(run => {
+    const range = run.sheet.getRange(run.row, run.first, 1, run.width);
+    const values = range.getValues()[0], formats = range.getNumberFormats()[0];
+    if (tx_) tx_.cells.push({ range: range, values: [values.slice()], formats: [formats.slice()], where: run.sheet.getName() + ' row ' + run.row });
+    const nextValues = values.slice(), nextFormats = formats.slice();
+    run.writes.forEach(write => {
+      const i = write.column - run.first, put = prepared_(write, formats[i]);
+      nextValues[i] = put.value; nextFormats[i] = put.format;
+    });
+    range.setNumberFormats([nextFormats]).setValues([nextValues]);   // the format first, so a plain-text cell keeps a phone number's leading 0
+  });
+}
+
+/** One write as the value and number format its cell gets. format = the cell's format now. */
+function prepared_(write, format) {
+  const text = write.text, plain = /^(general|0\.?#*)$/i.test(String(format || 'General'));
+  if (write.type === 'now') return { value: new Date(), format: 'd mmm yyyy h:mm' };
+  if (text === '') return { value: '', format: format };                       // cleared: the cell keeps its dropdown and its look
+  if (write.type === 'num') return { value: Math.round(Number(text) * 100) / 100, format: format };
+  if (write.type === 'date' || (write.type === 'tick' && /^\d{4}-\d{2}-\d{2}$/.test(text))) {
+    const parts = text.split('-').map(Number);
+    return { value: serial_(parts[0], parts[1], parts[2]), format: plain ? 'ddd d mmm yyyy' : format };
+  }
+  if (write.type === 'time') {
+    const parts = text.split(':').map(Number);
+    if (format === '@') return { value: (parts[0] % 12 || 12) + ':' + ('0' + parts[1]).slice(-2) + (parts[0] < 12 ? ' am' : ' pm'), format: format };
+    return { value: (parts[0] * 60 + parts[1]) / 1440, format: plain ? 'h:mm am/pm' : format };      // a sheet keeps a time as a part of a day
+  }
+  if (write.type === 'text' || write.type === 'lines') return { value: text, format: '@' };   // plain text, so a phone number keeps its leading 0 (and notes their lines)
+  return { value: text, format: format };
 }
 
 /* ---------- the tracker ---------- */
@@ -856,11 +1038,12 @@ function readPayments_(day, problems) {
 function readExpenses_(day, problems) {
   const tab = listTab_(TAB.expenses);
   missing_(tab, problems);
-  const expenses = [];
-  listRows_(tab).forEach((row, i) => {
+  const expenses = [], rows = listRows_(tab), links = links_(tab, RECEIPTS.link, tab.headRow + 1, rows.length);
+  rows.forEach((row, i) => {
     const cell = heading => tab.col[heading] ? row[tab.col[heading] - 1] : '';
     const amount = Number(cell('Amount')) || 0, what = String(cell('What')).trim();
     if (!amount && !what) return;
+    const receipt = receiptOf_(links[i], cell('Notes'));     // version 47: its Receipt link, or one in its Notes ("Receipt: <link>")
     expenses.push({
       row: tab.headRow + 1 + i,
       date: day(cell('Date')),
@@ -869,8 +1052,10 @@ function readExpenses_(day, problems) {
       amount: amount,
       invoice: String(cell('Invoice no.')).trim(),
       client: String(cell('Client')).trim(),
-      notes: String(cell('Notes')).trim(),
-      removed: day(cell('Removed'))
+      notes: receipt.notes,
+      removed: day(cell('Removed')),
+      receipt: receipt.link,
+      items: itemsFrom_(cell(RECEIPTS.items))
     });
   });
   return expenses;
@@ -995,8 +1180,9 @@ function setEnquiryStatus_(arg) {
     if (formulas[tab.col[heading] - 1]) throw new Error(heading + ' on the Enquiries tab holds a formula, so nothing was changed.');
   });
 
-  const booking = status === 'Waiting on deposit' ? newBooking_(bookingFromEnquiry_(cell, arg.eventDate, lists), lists) : { id: '', row: 0, invoice: '' };
-  closeEnquiry_(tab, row, status, booking.id, arg.keep === true);
+  const booking = status === 'Waiting on deposit' ? planBooking_(bookingFromEnquiry_(cell, arg.eventDate, lists), lists) : { id: '', row: 0, invoice: '', writes: [] };
+  writeAll_(booking.writes.concat(closeWrites_(tab, row, status, booking.id, arg.keep === true)));      // version 47: the booking and the enquiry, all or nothing
+  if (booking.row) folderAtBooking_(booking.row);
   SpreadsheetApp.flush();
   return { id: booking.id, row: booking.row, invoice: booking.invoice, data: read_(lists) };
 }
@@ -1017,7 +1203,7 @@ function reachedOut_(arg) {
   if (!restoring && (String(cell('What happened')).trim() || String(cell('Booking ID')).trim())) throw new Error('This enquiry is closed, so there is no one to follow up.');
   if (text !== '') checkValue_(REACHED, 'date', text, {});
   const before = cell(REACHED), was = isDate_(before) ? Utilities.formatDate(before, book_().getSpreadsheetTimeZone(), 'yyyy-MM-dd') : '';
-  writeValue_({ cell: sheet.getRange(row, column), type: 'date', text: text });
+  writeValue_({ cell: sheet.getRange(row, column), type: 'date', text: text, heading: REACHED });
   SpreadsheetApp.flush();
   return { lastReached: text, was: was, data: read_() };
 }
@@ -1053,23 +1239,20 @@ function addEnquiry_(arg) {
   // Check everything first, then write.
   const typed = Object.keys(ENQUIRY_FIELDS).filter(heading => String(fields[heading] == null ? '' : fields[heading]).trim() !== '')
     .map(heading => ({ heading: heading, type: ENQUIRY_FIELDS[heading], text: String(fields[heading]).trim() }));
-  const writes = checked_(tab, row, typed.concat(contact, [{ heading: 'Status', type: 'text', text: 'New' }]), lists);
-  const received = sheet.getRange(row, need_(tab, 'Received'));
-  if (received.getFormulas()[0][0]) throw new Error('Received in row ' + row + ' of the Enquiries tab holds a formula, so nothing was changed.');
-  writes.forEach(writeValue_);
-  received.setNumberFormat('d mmm yyyy h:mm').setValue(new Date());     // the same as the public form's rows
+  /* Received = now, in the same format as the public form's rows; the whole row goes in as one save (version 47) */
+  const writes = checked_(tab, row, typed.concat(contact, [{ heading: 'Status', type: 'text', text: 'New' }, { heading: 'Received', type: 'now', text: 'now' }]), lists);
+  writeAll_(writes);
   SpreadsheetApp.flush();
   return { row: row, data: read_(lists) };
 }
 
-/** Sets an enquiry's Status, What happened and Booking ID cells. */
-function closeEnquiry_(tab, row, status, bookingId, keepReached) {
+/** The writes that set an enquiry's Status, What happened and Booking ID cells (version 47: for writeAll_, with the rest of the save). */
+function closeWrites_(tab, row, status, bookingId, keepReached) {
   const what = status === 'Waiting on deposit' ? 'Moved to bookings' : status === 'Cancelled' ? 'Cancelled' : '';
-  tab.sheet.getRange(row, tab.col['Status']).setValue(status);
-  tab.sheet.getRange(row, tab.col['What happened']).setValue(what);
-  tab.sheet.getRange(row, tab.col['Booking ID']).setNumberFormat('@').setValue(bookingId);
+  const items = [{ heading: 'Status', type: 'value', text: status }, { heading: 'What happened', type: 'value', text: what }, { heading: 'Booking ID', type: 'text', text: bookingId }];
   /* version 44: Waiting on response means a reply went out, so today is the day they were last reached out to */
-  if (status === 'Waiting on response' && tab.col[REACHED] && !keepReached) writeValue_({ cell: tab.sheet.getRange(row, tab.col[REACHED]), type: 'date', text: today_() });
+  if (status === 'Waiting on response' && tab.col[REACHED] && !keepReached) items.push({ heading: REACHED, type: 'date', text: today_() });
+  return checked_(tab, row, items, {});
 }
 
 /**
@@ -1158,8 +1341,9 @@ function addBooking_(arg) {
     if (!String(fields['Got in touch by'] || '').trim() && source.source) fields['Got in touch by'] = source.source;
     if (!String(fields['Handle or number'] || '').trim() && source.handle) fields['Handle or number'] = source.handle;
   }
-  const booking = newBooking_(fields, lists, arg && arg.fields && arg.times, !!(arg && arg.fields && arg.free));
-  if (from) closeEnquiry_(from.tab, from.row, 'Waiting on deposit', booking.id);
+  const booking = planBooking_(fields, lists, arg && arg.fields && arg.times, !!(arg && arg.fields && arg.free));
+  writeAll_(booking.writes.concat(from ? closeWrites_(from.tab, from.row, 'Waiting on deposit', booking.id) : []));      // version 47: all or nothing
+  folderAtBooking_(booking.row);
   SpreadsheetApp.flush();
   return { id: booking.id, row: booking.row, invoice: booking.invoice, data: read_(lists) };
 }
@@ -1173,11 +1357,20 @@ function nextNumber_(prefix, used, shown) {
   return onSettings && Number(onSettings[1]) > highest ? String(shown).trim() : prefix + '-' + ('0000' + (highest + 1)).slice(-Math.max(4, String(highest + 1).length));
 }
 
-/**
- * Writes one booking into the first empty row, with the next booking ID and invoice number. Nothing is written until every value
- * has passed. times = {'Start time': 'HH:MM'} for the Event day tab (version 34), or nothing.
- */
+/** Writes one booking (see planBooking_), then makes its designs folder. */
 function newBooking_(fields, lists, times, free) {
+  const booking = planBooking_(fields, lists, times, free);
+  writeAll_(booking.writes);
+  folderAtBooking_(booking.row);
+  return booking;
+}
+
+/**
+ * One booking for the first empty row, with the next booking ID and invoice number: every value checked, and the writes for
+ * the Clients, Money and Event day tabs, ready for writeAll_. Nothing is written here (version 47: so the booking and anything
+ * else the save changes go in together). times = {'Start time': 'HH:MM'} for the Event day tab (version 34), or nothing.
+ */
+function planBooking_(fields, lists, times, free) {
   if (!String(fields['Client name'] || '').trim()) throw new Error('A booking needs a client name.');
   if (free) {                                                 // version 46: no price, no extras, no package to pick
     if (Object.keys(fields).some(heading => has_(MONEY_FIELDS, heading) && String(fields[heading] == null ? '' : fields[heading]).trim() !== '')) throw new Error('A free event has no price or extras.');
@@ -1227,14 +1420,12 @@ function newBooking_(fields, lists, times, free) {
     return { heading: heading, type: EVENT_FIELDS[heading], text: String(times[heading] == null ? '' : times[heading]).trim() };
   }).filter(item => item.text !== '') : [];
   const onEventDay = timed.length ? checked_(sideTab_(TAB.eventDay), row, timed, lists) : [];
-  onClients.concat(onMoney, onEventDay).forEach(writeValue_);
-  folderAtBooking_(row);
-  return { id: id, row: row, invoice: invoice };
+  return { id: id, row: row, invoice: invoice, writes: onClients.concat(onMoney, onEventDay) };
 }
 
 /**
  * Checks a set of cells on one row of one tab: the heading is there, the cell holds no formula and the value is allowed.
- * items = [{heading, type, text}]. An empty text means "clear the cell". Gives back the writes, ready for writeValue_.
+ * items = [{heading, type, text}]. An empty text means "clear the cell". Gives back the writes, ready for writeAll_.
  */
 function checked_(tab, row, items, lists) {
   const formulas = tab.sheet.getRange(row, 1, 1, tab.width).getFormulas()[0];
@@ -1242,7 +1433,7 @@ function checked_(tab, row, items, lists) {
     const column = need_(tab, item.heading);
     if (formulas[column - 1]) throw new Error(item.heading + ' in row ' + row + ' of the ' + tab.name + ' tab holds a formula, so nothing was changed.');
     if (item.text !== '') checkValue_(item.heading, item.type, item.text, lists);
-    return { cell: tab.sheet.getRange(row, column), type: item.type, text: item.text };
+    return { cell: tab.sheet.getRange(row, column), type: item.type, text: item.text, sheet: tab.sheet, row: row, column: column, heading: item.heading, tab: tab.name };
   });
 }
 
@@ -1267,30 +1458,9 @@ function checkValue_(heading, type, text, lists) {
   }
 }
 
+/** One cell, written as writeAll_ writes (checked against its rule, put back if the save fails). */
 function writeValue_(write) {
-  const cell = write.cell, text = write.text;
-  if (text === '') {
-    cell.clearContent();                          // keeps the cell's dropdown and its look
-  } else if (write.type === 'num') {
-    cell.setValue(Math.round(Number(text) * 100) / 100);
-  } else if (write.type === 'date' || (write.type === 'tick' && /^\d{4}-\d{2}-\d{2}$/.test(text))) {
-    const parts = text.split('-').map(Number);
-    const unformatted = /^(general|0\.?#*)$/i.test(cell.getNumberFormat());
-    cell.setValue(serial_(parts[0], parts[1], parts[2]));
-    if (unformatted) cell.setNumberFormat('ddd d mmm yyyy');
-  } else if (write.type === 'time') {
-    const parts = text.split(':').map(Number), format = cell.getNumberFormat();
-    if (format === '@') {
-      cell.setValue((parts[0] % 12 || 12) + ':' + ('0' + parts[1]).slice(-2) + (parts[0] < 12 ? ' am' : ' pm'));
-    } else {
-      cell.setValue((parts[0] * 60 + parts[1]) / 1440);      // a sheet keeps a time as a part of a day
-      if (/^(general|0\.?#*)$/i.test(format)) cell.setNumberFormat('h:mm am/pm');
-    }
-  } else if (write.type === 'text' || write.type === 'lines') {
-    cell.setNumberFormat('@').setValue(text);     // plain text, so a phone number keeps its leading 0 (and notes their lines)
-  } else {
-    cell.setValue(text);
-  }
+  writeAll_([write]);
 }
 
 /** arg = {row, id}. Checks that row still holds that booking, and gives back the row number. */
@@ -1314,7 +1484,7 @@ function sideTab_(name) {
 /** Adds rows to Payments or Expenses, straight after the last row that has anything typed in it. lines = [{heading: text}]. */
 function addRows_(tab, rules, lines, lists) {
   const plan = planRows_(tab, rules, lines, lists);
-  plan.writes.forEach(writeValue_);
+  writeAll_(plan.writes);
   return plan.first;
 }
 
@@ -1379,20 +1549,269 @@ function paymentLines_(arg) {
   return lines;
 }
 
-/** arg = {what, amount, type, invoice, notes}. The invoice number is only for a cost that was for one client. Dated today. */
+/**
+ * arg = {what, amount, type, invoice, notes, and since version 47: date ('yyyy-mm-dd', the date on the receipt; today if not
+ * given), items: [{what, amount}], receipt: {mime, data}, the photo as base64}. The invoice number is only for a cost that was
+ * for one client. Every value is checked first; then the receipt goes to Drive (08 Receipts > its tax year) and the row is
+ * written with its link. If the row then fails, the photo goes back out of Drive (see inSave_).
+ */
 function addExpense_(arg) {
-  const lists = lists_(), invoice = String(arg.invoice || '').trim();
-  const what = tidy_(arg.what, 120);
+  const lists = lists_(), tab = listTab_(TAB.expenses), got = expenseLine_(arg, tab), line = got.line;
+  const plan = planRows_(tab, expenseRules_(tab), [line], lists);
+  checkRules_(plan.writes);                  // each cell's own rules, before anything goes to Drive
+  if (got.photo) plan.writes.find(write => write.heading === RECEIPTS.link).text = saveReceipt_(got.photo, line['Date'], line['What'], line['Amount']).getUrl();
+  writeAll_(plan.writes);
+  SpreadsheetApp.flush();
+  return { row: plan.first, rows: [plan.first], data: read_(lists) };
+}
+
+/**
+ * Version 47: Edit on an expense's details. arg = {row, was: {what, amount, invoice}, and what addExpense takes}. Every cell of
+ * the row the app may write is written again, so an emptied box empties its cell. A new photo replaces the receipt (the one
+ * before goes in the Drive bin, if it is in 08 Receipts); otherwise a change of date, what or amount renames the receipt to
+ * match, and a date in another tax year moves it to that year's folder. A receipt link in the Notes moves to the Receipt column.
+ */
+function saveExpense_(arg) {
+  const lists = lists_(), tab = listTab_(TAB.expenses), sheet = tab.sheet, row = Number(arg.row);
+  if (!(row > tab.headRow && row <= sheet.getLastRow() && row === Math.floor(row))) throw new Error('That expense is no longer there. Press Refresh.');
+  const values = sheet.getRange(row, 1, 1, tab.width).getValues()[0], cell = heading => tab.col[heading] ? values[tab.col[heading] - 1] : '';
+  const was = arg.was || {}, zone = book_().getSpreadsheetTimeZone();
+  const same = Math.abs((Number(cell('Amount')) || 0) - (Number(was.amount) || 0)) < 0.005 &&
+    String(cell('Invoice no.')).trim() === String(was.invoice || '').trim() && String(cell('What')).trim() === String(was.what || '').trim();
+  if (!same) throw new Error('The Expenses tab has changed since the app read it. Press Refresh and try again.');
+  if (isDate_(cell('Removed'))) throw new Error('This expense has been removed, so it can’t be changed.');
+
+  const got = expenseLine_(arg, tab), line = got.line;
+  const before = receiptOf_(links_(tab, RECEIPTS.link, row, 1)[0] || '', cell('Notes'));
+  if (before.inNotes && !tab.col[RECEIPTS.link]) line['Notes'] = (line['Notes'] ? line['Notes'] + ' ' : '') + 'Receipt: ' + before.link;      // no Receipt column yet: the link stays in Notes
+  else if (before.inNotes && !got.photo) line[RECEIPTS.link] = before.link;                                                                    // the drop saw's link moves to its own column
+  const rules = expenseRules_(tab), items = Object.keys(rules).filter(heading => heading !== RECEIPTS.link || has_(line, RECEIPTS.link))
+    .map(heading => ({ heading: heading, type: rules[heading], text: String(line[heading] == null ? '' : line[heading]).trim() }));
+  const writes = checked_(tab, row, items, lists);
+  checkRules_(writes);
+  if (got.photo) writes.find(write => write.heading === RECEIPTS.link).text = saveReceipt_(got.photo, line['Date'], line['What'], line['Amount']).getUrl();
+  writeAll_(writes);
+  SpreadsheetApp.flush();
+
+  /* Then the receipt in Drive follows the date, what and amount. It never stops the save: if it can't, the app says so. */
+  let note = '';
+  const day = isDate_(cell('Date')) ? Utilities.formatDate(cell('Date'), zone, 'yyyy-MM-dd') : '';
+  try {
+    if (got.photo && before.link) binReceipt_(before.link);
+    else if (before.link && (day !== line['Date'] || String(cell('What')).trim() !== line['What'] || Math.abs((Number(cell('Amount')) || 0) - Number(line['Amount'])) >= 0.005)) keepReceiptInStep_(before.link, line['Date'], line['What'], line['Amount']);
+  } catch (err) { note = 'The receipt in Drive couldn’t be renamed to match.'; }
+  return { row: row, note: note, data: read_(lists) };
+}
+
+/** The Expenses columns the app writes: the six it always had, and Receipt and Items where the tab has them. */
+function expenseRules_(tab) {
+  const rules = Object.assign({}, EXPENSE_FIELDS);
+  if (tab.col[RECEIPTS.link]) rules[RECEIPTS.link] = 'text';
+  if (tab.col[RECEIPTS.items]) rules[RECEIPTS.items] = 'lines';
+  return rules;
+}
+
+/** An expense from the app, checked, as the cells of its row: {line: {heading: text}, photo}. Writes nothing. */
+function expenseLine_(arg, tab) {
+  const invoice = String(arg.invoice || '').trim(), what = tidy_(arg.what, 120), given = String(arg.date == null ? '' : arg.date).trim();
   if (!what) throw new Error('An expense needs a few words on what it was.');
+  const date = given || today_();
+  if (!realDay_(date)) throw new Error('The date on the receipt needs to be a date.');
   if (invoice) needInvoice_(invoice);
   const line = {
-    'Date': today_(), 'What': what, 'Type': String(arg.type || '').trim(), 'Amount': amount_(arg.amount, 'An expense'),
+    'Date': date, 'What': what, 'Type': String(arg.type || '').trim(), 'Amount': amount_(arg.amount, 'An expense'),
     'Invoice no.': invoice, 'Notes': tidy_(arg.notes, 300)
   };
   if (!line['Type']) throw new Error('An expense needs a type.');
-  const row = addRows_(listTab_(TAB.expenses), EXPENSE_FIELDS, [line], lists);
-  SpreadsheetApp.flush();
-  return { row: row, rows: [row], data: read_(lists) };
+  const items = itemLines_(arg.items);
+  if (items) { need_(tab, RECEIPTS.items); line[RECEIPTS.items] = items; }
+  else if (tab.col[RECEIPTS.items]) line[RECEIPTS.items] = '';
+  const photo = arg.receipt ? receiptPhoto_(arg.receipt) : null;
+  if (photo) { need_(tab, RECEIPTS.link); line[RECEIPTS.link] = 'https://drive.google.com'; }      // checked as a link; the file's own link goes in once it is made
+  return { line: line, photo: photo };
+}
+
+/** True for a real day written yyyy-mm-dd. */
+function realDay_(text) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(text || ''));
+  if (!m) return false;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] && +m[1] >= 2000 && +m[1] <= 2100;
+}
+
+/** The receipt's lines as the Items cell keeps them: one a line, "M6 T-nuts, pack of 20, $14.98". '' when there are none. */
+function itemLines_(given) {
+  const list = Array.isArray(given) ? given : [];
+  if (list.length > RECEIPTS.itemsMost) throw new Error('A receipt can have up to ' + RECEIPTS.itemsMost + ' items here.');
+  return list.map(item => {
+    const what = tidy_(item && item.what, 120).replace(/,?\s*\$\s*[\d,]+(\.\d+)?$/, '').trim(), money = String(item && item.amount != null ? item.amount : '').trim();
+    if (money !== '' && !(isFinite(Number(money)) && Number(money) >= 0)) throw new Error('An item’s price needs to be a number, zero or more.');
+    if (!what && money === '') return '';
+    return (what || 'Item') + (money !== '' ? ', $' + (Math.round(Number(money) * 100) / 100).toFixed(2) : '');
+  }).filter(Boolean).join('\n');
+}
+
+/** The Items cell read back: [{what, amount}], amount null when a line has no price. */
+function itemsFrom_(value) {
+  return String(value == null ? '' : value).split(/\r?\n/).map(line => line.trim()).filter(Boolean).slice(0, 60).map(line => {
+    const m = /^(.*?),?\s*\$\s*([\d,]+(?:\.\d{1,2})?)$/.exec(line);
+    return m ? { what: m[1].trim() || 'Item', amount: Number(m[2].replace(/,/g, '')) } : { what: line, amount: null };
+  });
+}
+
+/** An expense's receipt: its Receipt link, or else a "Receipt: <link>" in its Notes (then the Notes are given back without it). */
+function receiptOf_(link, notes) {
+  const text = String(notes == null ? '' : notes).trim(), own = String(link || '').trim();
+  if (own) return { link: own, notes: text, inNotes: false };
+  const m = NOTES_RECEIPT.exec(text);
+  if (!m) return { link: '', notes: text, inNotes: false };
+  return { link: m[1].replace(/[.,;)]+$/, ''), notes: text.replace(m[0], ' ').replace(/\s+/g, ' ').replace(/^[\s.,;:-]+|[\s,;:-]+$/g, '').trim(), inNotes: true };
+}
+
+/** The photo the app sent, checked: {mime, data}. The app makes it a JPEG about 1600 px on its long side first. */
+function receiptPhoto_(given) {
+  const mime = String(given && given.mime || ''), data = String(given && given.data || '');
+  if (!/^image\/(jpeg|png|webp)$/.test(mime)) throw new Error('That file is not a picture the app can use. Try a JPG or a PNG.');
+  if (!data) throw new Error('The receipt photo arrived empty. Try again.');
+  if (data.length > RECEIPTS.maxChars) throw new Error('That photo is too big. Try a smaller one.');
+  return { mime: mime, data: data };
+}
+
+/** The NZ tax year a day falls in, 1 April to 31 March: "2026-27 tax year". */
+function taxYear_(day) {
+  const year = Number(String(day).slice(0, 4)), month = Number(String(day).slice(5, 7)), from = month >= 4 ? year : year - 1;
+  return from + '-' + String(from + 1).slice(-2) + ' tax year';
+}
+
+/**
+ * A receipt's file name: "2026-12-09 Bunnings (T-nuts, drill bit) $28.28.jpg". "Shop: items" becomes "Shop (items)"; What is
+ * shortened at a word so the name stays within 80 characters; no slashes or other characters a computer can't keep in a
+ * file name; the amount always has cents. The app shows the same name before it saves (receipts.js receiptName).
+ */
+function receiptName_(day, what, amount, ending) {
+  const price = '$' + (Math.round(Number(amount) * 100) / 100).toFixed(2), end = ending || '.jpg';
+  const room = RECEIPTS.nameMost - String(day).length - price.length - end.length - 2;
+  const clean = text => String(text || '').replace(/[\u0000-\u001f]+/g, ' ').replace(/[\\/|]+/g, ' ').replace(/[*?"<>]+/g, '').replace(/\s+/g, ' ').trim();
+  const fit = (text, most) => {
+    if (text.length <= most) return text;
+    const cut = text.slice(0, most + 1), at = cut.lastIndexOf(' ');
+    return (at >= most / 2 ? cut.slice(0, at) : text.slice(0, most)).replace(/[\s,;:(&+-]+$/, '');
+  };
+  const words = clean(what), shop = /^([^:]{1,40}):\s*(.+)$/.exec(words);
+  let name;
+  if (shop) {
+    const head = fit(shop[1].trim(), room), left = room - head.length - 3;
+    const rest = left >= 6 ? fit(shop[2].replace(/:/g, ' ').replace(/\s+/g, ' ').trim(), left) : '';
+    name = rest ? head + ' (' + rest + ')' : head;
+  } else name = fit(words.replace(/:/g, ' ').replace(/\s+/g, ' '), room);
+  return day + ' ' + (name || 'Expense') + ' ' + price + end;
+}
+
+/** The first folder of that name that isn't in the bin, or null. */
+function liveFolder_(found) {
+  while (found.hasNext()) { const folder = found.next(); if (!folder.isTrashed()) return folder; }
+  return null;
+}
+/** 08 Receipts, found by its name in My Drive (or anywhere in Drive). make: make it in My Drive when it is missing. */
+function receiptsFolder_(make) {
+  const root = DriveApp.getRootFolder();
+  const found = liveFolder_(root.getFoldersByName(RECEIPTS.folder)) || liveFolder_(DriveApp.getFoldersByName(RECEIPTS.folder));
+  if (found || !make) return found;
+  const made = root.createFolder(RECEIPTS.folder);
+  onUndo_(() => made.setTrashed(true));
+  return made;
+}
+/** The tax year's folder in 08 Receipts, made when the first receipt of that year arrives. */
+function yearFolder_(top, day) {
+  const name = taxYear_(day), found = liveFolder_(top.getFoldersByName(name));
+  if (found) return found;
+  const made = top.createFolder(name);
+  onUndo_(() => made.setTrashed(true));
+  return made;
+}
+
+/** Puts the photo in 08 Receipts > its tax year, named for the expense. If the save then fails, it goes back out (to the bin). */
+function saveReceipt_(photo, day, what, amount) {
+  const ending = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' }[photo.mime];
+  const folder = yearFolder_(receiptsFolder_(true), day);
+  const file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(photo.data), photo.mime, receiptName_(day, what, amount, ending)));
+  onUndo_(() => file.setTrashed(true));
+  try { file.setDescription(RECEIPTS.note); } catch (err) { /* only a label */ }
+  return file;
+}
+
+/** The receipt's file and the 08 Receipts folder it sits in (directly, or in one of its year folders); null for any other file. */
+function receiptFile_(link) {
+  const id = fileId_(link);
+  if (!id) return null;
+  let file;
+  try { file = DriveApp.getFileById(id); if (file.isTrashed()) return null; } catch (err) { return null; }      // gone, or not shared
+  const top = receiptsFolder_(false);
+  if (!top) return null;
+  const parents = file.getParents();
+  while (parents.hasNext()) {
+    const parent = parents.next();
+    if (parent.getId() === top.getId()) return { file: file, top: top, parent: parent };
+    const above = parent.getParents();
+    while (above.hasNext()) if (above.next().getId() === top.getId()) return { file: file, top: top, parent: parent };
+  }
+  return null;                                // a file kept somewhere else is Aadil's to name
+}
+/** A receipt renamed for its expense, and moved to the tax year its date is in. A file outside 08 Receipts is left alone. */
+function keepReceiptInStep_(link, day, what, amount) {
+  const found = receiptFile_(link);
+  if (!found) return;
+  const ending = (/\.[A-Za-z0-9]{2,5}$/.exec(found.file.getName()) || ['.jpg'])[0];
+  const name = receiptName_(day, what, amount, ending);
+  if (found.file.getName() !== name) found.file.setName(name);
+  if (found.parent.getName() !== taxYear_(day)) found.file.moveTo(yearFolder_(found.top, day));
+}
+/** A receipt replaced by a new photo goes in the Drive bin, if it is in 08 Receipts. Nothing is deleted for good. */
+function binReceipt_(link) {
+  const found = receiptFile_(link);
+  if (found) found.file.setTrashed(true);
+}
+
+/**
+ * Version 47: reads a receipt photo (arg = {mime, data}) with Drive's own text reading, and gives back its text for the app
+ * to sort out: {text}. Drive turns the photo into a temporary Google Doc, which is deleted straight away. Uses the Drive
+ * access the script already has, through the Drive API service, which must be added in the editor once (Services > Drive API).
+ * Changes nothing on the tracker. {text: '', off: true} when the service hasn't been added.
+ */
+function readReceipt_(arg) {
+  const photo = receiptPhoto_(arg);
+  if (typeof Drive === 'undefined' || !Drive.Files || !Drive.Files.create) return { text: '', off: true };
+  return { text: readText_(Utilities.newBlob(Utilities.base64Decode(photo.data), photo.mime, RECEIPTS.reading)) };
+}
+function readText_(blob) {
+  let made = null;
+  try {
+    made = Drive.Files.create({ name: RECEIPTS.reading, mimeType: 'application/vnd.google-apps.document' }, blob, { ocrLanguage: 'en', fields: 'id' });
+    const out = Drive.Files.export(made.id, 'text/plain', { alt: 'media' });
+    if (typeof out === 'string') return out;
+    if (out && typeof out.getDataAsString === 'function') return out.getDataAsString('UTF-8');
+    if (Array.isArray(out)) return Utilities.newBlob(out).getDataAsString('UTF-8');
+    return '';
+  } finally {
+    if (made && made.id) {
+      try { Drive.Files.remove(made.id); } catch (err) { try { DriveApp.getFileById(made.id).setTrashed(true); } catch (err2) { /* nothing more to do */ } }
+    }
+  }
+}
+/** Run from the editor after adding the Drive API service: reads the newest photo in 08 Receipts and shows its first lines. */
+function testReceiptReading() {
+  if (typeof Drive === 'undefined' || !Drive.Files || !Drive.Files.create) { console.log('Add the Drive API service first: Services, +, Drive API, Add.'); return 'off'; }
+  const top = receiptsFolder_(false);
+  if (!top) { console.log('There is no "' + RECEIPTS.folder + '" folder in Drive yet.'); return 'none'; }
+  let newest = null;
+  const look = folder => { const files = folder.getFiles(); while (files.hasNext()) { const f = files.next(); if (/^image\//.test(String(f.getMimeType())) && (!newest || f.getDateCreated() > newest.getDateCreated())) newest = f; } };
+  look(top);
+  const years = top.getFolders();
+  while (years.hasNext()) look(years.next());
+  if (!newest) { console.log('There is no photo in "' + RECEIPTS.folder + '" to read yet.'); return 'none'; }
+  const text = readText_(newest.getBlob());
+  console.log('Read "' + newest.getName() + '": ' + text.length + ' characters. ' + (text.trim() ? 'First lines: ' + text.trim().split(/\r?\n/).slice(0, 4).join(' | ') : 'No text found.'));
+  return text.length ? 'read' : 'empty';
 }
 
 /**
@@ -1402,7 +1821,7 @@ function addExpense_(arg) {
  */
 function removeEntries_(arg) {
   const lists = lists_();
-  removeWrites_(arg.entries, arg.restore, lists, 3).forEach(writeValue_);
+  writeAll_(removeWrites_(arg.entries, arg.restore, lists, 3));
   SpreadsheetApp.flush();
   return { data: read_(lists) };
 }
@@ -1436,8 +1855,8 @@ function removeWrites_(given, restore, lists, most) {
  */
 function setContact_(arg) {
   const lists = lists_(), items = contactItems_(arg);
-  if (arg.kind === 'enquiry') checked_(enquiryTab_(), enquiryRow_(arg), items, lists).forEach(writeValue_);
-  else checked_(bookingTab_(TAB.clients), bookingRow_(arg), items, lists).forEach(writeValue_);
+  if (arg.kind === 'enquiry') writeAll_(checked_(enquiryTab_(), enquiryRow_(arg), items, lists));
+  else writeAll_(checked_(bookingTab_(TAB.clients), bookingRow_(arg), items, lists));
   return { saved: true };
 }
 
@@ -1527,7 +1946,7 @@ function saveClient_(arg) {
     writes = writes.concat(plan.writes); first = plan.first;
   }
   if (!writes.length) throw new Error('There is nothing to save.');
-  writes.forEach(writeValue_);
+  writeAll_(writes);
   SpreadsheetApp.flush();
   return { rows: lines.map((line, i) => first + i), data: read_(lists) };
 }
@@ -1553,10 +1972,10 @@ function saveEnquiry_(arg, lists) {
       const given = contactItems_(arg.source);
       ['Got in touch by', 'Handle or number'].forEach((heading, i) => { if (given[i].text) fields[heading] = given[i].text; else delete fields[heading]; });
     }
-    booking = newBooking_(fields, lists);          // checks every value before it writes; nothing else has been written yet
+    booking = planBooking_(fields, lists);         // checks every value; nothing is written yet
   }
-  writes.forEach(writeValue_);
-  if (status) closeEnquiry_(tab, row, status, booking.id);
+  writeAll_(writes.concat(booking.writes || [], status ? closeWrites_(tab, row, status, booking.id) : []));      // version 47: all or nothing
+  if (booking.row) folderAtBooking_(booking.row);
   SpreadsheetApp.flush();
   return { id: booking.id, row: booking.row, invoice: booking.invoice, data: read_(lists) };
 }
@@ -1576,7 +1995,7 @@ function setEventDay_(arg) {
   if (!onDesigns && !has_(EVENT_FIELDS, field)) throw new Error('"' + field + '" is not a column this app may change.');
   const type = onDesigns ? DESIGN_TICKS[field] : EVENT_FIELDS[field];
   const value = type === 'text' ? tidy_(arg.value, 80) : String(arg.value == null ? '' : arg.value).trim();
-  checked_(sideTab_(onDesigns ? TAB.designs : TAB.eventDay), row, [{ heading: field, type: type, text: value }], lists_()).forEach(writeValue_);
+  writeAll_(checked_(sideTab_(onDesigns ? TAB.designs : TAB.eventDay), row, [{ heading: field, type: type, text: value }], lists_()));
   return { saved: true };
 }
 
@@ -1586,10 +2005,10 @@ function setPacking_(arg) {
   given.forEach(item => { if (!PACKING.includes(item)) throw new Error('"' + item + '" is not on the packing list.'); });
   const ticked = PACKING.filter(item => given.includes(item));
   const lists = lists_();
-  checked_(sideTab_(TAB.eventDay), row, [
+  writeAll_(checked_(sideTab_(TAB.eventDay), row, [
     { heading: 'Packed items', type: 'text', text: ticked.join(', ') },
     { heading: 'Packed', type: 'yes', text: ticked.length === PACKING.length ? options_(lists, 'Yes')[0] : '' }
-  ], lists).forEach(writeValue_);
+  ], lists));
   return { saved: true };
 }
 
@@ -1609,7 +2028,7 @@ function saveBrief_(arg) {
   });
   if (arg.generated) items.push({ heading: 'Styles made on', type: 'date', text: today_() });
   if (!items.length) throw new Error('There is nothing in the brief to save.');
-  checked_(sideTab_(TAB.designs), row, items, lists_()).forEach(writeValue_);
+  writeAll_(checked_(sideTab_(TAB.designs), row, items, lists_()));
   return { saved: true };
 }
 
@@ -1626,7 +2045,7 @@ function setDesignPick_(arg) {
   if (has_(arg, 'screen')) items.push({ heading: 'Screen design', type: 'text', text: styleName_(arg.screen) });
   if (has_(arg, 'board')) items.push({ heading: 'Board design', type: 'text', text: styleName_(arg.board) });
   if (!items.length) throw new Error('There is no style to save.');
-  checked_(sideTab_(TAB.designs), row, items, lists_()).forEach(writeValue_);
+  writeAll_(checked_(sideTab_(TAB.designs), row, items, lists_()));
   return { saved: true };
 }
 
@@ -1640,7 +2059,7 @@ function setStickerWidth_(arg) {
   if (!/^\d+$/.test(width) || Number(width) < STICKER_WIDTH.least || Number(width) > STICKER_WIDTH.most) {
     throw new Error('The sticker width needs to be a whole number of millimetres, from ' + STICKER_WIDTH.least + ' to ' + STICKER_WIDTH.most + '.');
   }
-  checked_(designs, row, [{ heading: STICKER_WIDTH.heading, type: 'num', text: width }], lists_()).forEach(writeValue_);
+  writeAll_(checked_(designs, row, [{ heading: STICKER_WIDTH.heading, type: 'num', text: width }], lists_()));
   return { saved: true, width: Number(width) };
 }
 
@@ -1678,6 +2097,7 @@ function addBriefPhoto_(arg) {
 
   const designs = sideTab_(TAB.designs), place = clientFolder_(row, designs), folder = place.folder;
   const file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(data), mime, tidy_(arg.name, 80).replace(/[\\/]/g, ' ') || 'Brief photo'));
+  onUndo_(() => file.setTrashed(true));      // version 47: if the save then fails, the photo goes back out
   place.keepLink();
   return { photo: { id: file.getId(), name: file.getName() }, folder: folder.getUrl() };
 }
@@ -1806,6 +2226,7 @@ function saveDesignFile_(arg) {
   const place = clientFolder_(row, designs);
   const ending = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp' }[mime];
   const file = place.folder.createFile(Utilities.newBlob(Utilities.base64Decode(data), mime, part.name + ending));
+  onUndo_(() => file.setTrashed(true));      // version 47: if the save then fails, the picture goes back out
   file.setDescription(DESIGN_NOTE + ': ' + part.name);
   cell.text = file.getUrl(); writeValue_(cell);
   place.keepLink();
