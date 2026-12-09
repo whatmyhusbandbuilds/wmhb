@@ -181,7 +181,7 @@ const kfWarn = () => newWarn(form.values["Event date"], form.enquiry ? "q" + for
  */
 function openNew(values, problem, enquiry, opts) {
   if (!S.data) return;
-  form = { kind: "keen", values: Object.assign({}, values || {}), enquiry: enquiry || null, free: !!(opts && opts.free) };      /* free: a free event (version 46) */
+  form = { kind: "keen", values: Object.assign({}, values || {}), enquiry: enquiry || null, free: !!(opts && opts.free), once: (opts && opts.once) || onceId() };      /* free: a free event (version 46); once: this booking's save, made once however often it is sent (version 47) */
   if (form.free) { openFree(problem); return; }
   const v = form.values;
   if (kfNum(v["Host hours"])) v["Host"] = "Yes";
@@ -299,7 +299,7 @@ dlg.addEventListener("submit", async e => {
   if (missing) { err.textContent = free ? KEEN_WORDS.freeNeeds : KEEN_WORDS.needs; focusQuietly($("#" + kfId(missing), dlg)); return; }
   if (txt(v["Email"]) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(txt(v["Email"]))) { err.textContent = KEEN_WORDS.badEmail; focusQuietly($("#kf-email", dlg)); return; }
   const out = free ? freeFields(v) : keenFields(v), p = free ? { total: 0 } : keenPay(v), from = form.enquiry, kept = Object.assign({}, v);
-  const arg = Object.assign({ fields: out }, from ? { enquiry: from } : {}, txt(v["Start time"]) ? { times: { "Start time": txt(v["Start time"]) } } : {}, free ? { free: true } : {});      /* the start time beside the fields: a script from before version 34 ignores it */
+  const arg = Object.assign({ fields: out, once: form.once }, from ? { enquiry: from } : {}, txt(v["Start time"]) ? { times: { "Start time": txt(v["Start time"]) } } : {}, free ? { free: true } : {}), once = form.once;      /* the start time beside the fields: a script from before version 34 ignores it */
   hide();                                   /* closed before the save goes: a second tap can't make a second booking */
   const res = await save("addBooking", arg, data => {
     data.bookings.push({ row: -Date.now(), client: out["Client name"], date: out["Event date"], status: free ? "Booked" : "Waiting on deposit", type: out["Event type"] || "", venue: out["Venue"] || "", suburb: "", pkg: free ? FREE_EVENT : out["Package"], email: out["Email"] || "",
@@ -316,7 +316,7 @@ dlg.addEventListener("submit", async e => {
     /* back with everything typed and the reason. A save that fails at once (offline) answers before the dialog's own close event
        has run, and that event would empty a form opened again too soon: wait for it first */
     for (let i = 0; i < 50 && closing; i++) await new Promise(res => setTimeout(res, 10));
-    if (!dlg.open) { const said = $("#toast").textContent; openNew(kept, said, from, { free }); }
+    if (!dlg.open) { const said = $("#toast").textContent; openNew(kept, said, from, { free, once }); }
   }
 });
 Object.assign(TAPS, {
@@ -325,7 +325,7 @@ Object.assign(TAPS, {
     if (!form || sheetKind !== "new") return;
     const free = el.dataset.mode === "free"; if (free === form.free) return;
     $$("[data-key]", dlg).forEach(x => { if (x.tagName !== "BUTTON") kfRead(x); });
-    openNew(form.values, "", form.enquiry, { free });
+    openNew(form.values, "", form.enquiry, { free, once: form.once });
     focusQuietly($("[data-fid=kf-" + (free ? "free" : "paid") + "]", dlg));
   },
   "kf-tick": el => {

@@ -23,7 +23,7 @@ const dayMon = iso => iso ? dParts(iso).d + " " + dParts(iso).mo : "";
  * source = {source, handle} picked (null: not touched). remove = History rows to remove ("Payments12"). status = an enquiry's
  * new status. eventDate = the date asked for when an enquiry becomes a booking. refundSent = the tick (null: not touched).
  */
-const freshHeld = id => ({ id, pay: "", prefill: "", bond: null, source: null, remove: [], status: "", eventDate: undefined, refundSent: null, saving: false, edit: null });      /* edit: the info sheet's Edit form, as typed (version 30); null while it shows what opens */
+const freshHeld = id => ({ id, pay: "", prefill: "", bond: null, source: null, remove: [], status: "", eventDate: undefined, refundSent: null, saving: false, edit: null, once: "" });      /* edit: the info sheet's Edit form, as typed (version 30); null while it shows what opens */
 /** What is held, as it counts now: nothing while it is being saved (the screen already shows it). */
 const holding = () => held && held.id === sheetFor && !held.saving ? held : freshHeld(sheetFor);
 
@@ -257,6 +257,7 @@ async function confirmClient() {
     const date = arg.eventDate || parseLoose(x.date) || "", venue = ((/venue:\s*([^\n]+)/i.exec(txt(x.message)) || [])[1] || "").trim(), src = held.source || sourceOf(x, true), base = ch.change;
     ch.change = data => { base(data); data.bookings.push({ row: -Date.now(), client: x.name, date, status: date ? "Waiting on deposit" : "Date needed", type: x.type, venue, suburb: "", cancelled: "", total: 0, received: 0, owing: 0, invoice: "", gotInTouch: src.source, handle: src.handle }); };
   }
+  if (arg.payments && arg.payments.length) arg.once = held.once || (held.once = onceId());      /* new payment rows: made once, however often Confirm sends them (version 47) */
   held.saving = true;
   if (sheetKind !== "client") openSheet(id, true); else SHEETS.client.sync();
   const res = await save("saveClient", arg, ch.change);

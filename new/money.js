@@ -4,7 +4,7 @@
    tab; a removed row stays there, marked with the day it was removed, and counts for nothing. A client card opens the
    client sheet (client.js), where every change for a client is made. */
 
-{ const t = todayIso(); Object.assign(S, { period: "all", py: +t.slice(0, 4), pm: [+t.slice(0, 4), +t.slice(5, 7) - 1], mopen: { coming: null, done: false, bonds: false }, xopen: false, xask: 0, mtip: "" }); }      /* mtip: the totals' sentence shown (version 29) */
+{ const t = todayIso(); Object.assign(S, { period: "all", py: +t.slice(0, 4), pm: [+t.slice(0, 4), +t.slice(5, 7) - 1], mopen: { coming: null, done: false, bonds: false }, xopen: false, xask: 0, mtip: "", mview: "paid" }); }      /* mtip: the totals' sentence shown (version 29); mview: Received or By event (version 47) */
 /* The expense types come from the tracker's Settings tab. These are only used if it sends none. */
 const EXPENSE_TYPES = ["Equipment", "Running costs", "Marketing", "Software", "Contractor"];
 const expenseTypes = () => { const fromTracker = (S.data.lists || {})["Expense type"]; return fromTracker && fromTracker.length ? fromTracker : EXPENSE_TYPES; };
@@ -16,14 +16,26 @@ const periodKey = () => S.period === "year" ? String(S.py) : isoOf(S.pm[0], S.pm
 const inPeriod = iso => S.period === "all" ? true : !!iso && iso.indexOf(periodKey()) === 0;
 const periodName = () => S.period === "year" ? String(S.py) : MONTHS[S.pm[1]] + " " + S.pm[0];
 
-/* ---------- the sums ---------- */
+/* ---------- the sums ----------
+   Version 47: Received (the day the money came in, as before) or By event: a Hire payment counts on its booking's event date,
+   and an expense with an invoice number on that booking's event date (a payment or expense whose booking has no date keeps its
+   own). Bonds are never income in either. Should be in the bank is always the money received, all time: it is the bank check. */
+const byEvent = () => S.mview === "event";
+function eventDayOf(invoice, own) {
+  const b = invoice ? (S.data.bookings || []).find(x => x.invoice === invoice) : null, d = b && /^\d{4}-\d{2}-\d{2}$/.test(txt(b.date)) ? b.date : "";
+  return d || own;
+}
+/** The day an expense counts on, in the view picked. */
+const costDay = x => byEvent() && txt(x.invoice) ? eventDayOf(txt(x.invoice), x.date) : x.date;
 function moneySums() {
   const pays = kept(S.data.payments), costs = kept(S.data.expenses), hire = pays.filter(p => p.what === "Hire");
   const books = (S.data.bookings || []).filter(live).map(b => ({ b, f: moneyOf(b) }));
   const all = { income: sum(hire), spent: sum(costs), held: sum(pays.filter(p => p.what === "Bond in")) - sum(pays.filter(p => p.what === "Bond back")), expected: books.reduce((s, x) => s + x.f.owing, 0) };
   all.bank = all.income - all.spent + all.held;
-  const income = sum(hire.filter(p => inPeriod(p.date))), spent = sum(costs.filter(x => inPeriod(x.date)));
-  const expected = S.period === "all" ? all.expected : books.reduce((s, x) => s + sum(x.f.plan.filter(p => inPeriod(p.due))), 0);
+  const payDay = p => byEvent() ? eventDayOf(txt(p.invoice), p.date) : p.date;
+  const income = sum(hire.filter(p => inPeriod(payDay(p)))), spent = sum(costs.filter(x => inPeriod(costDay(x))));
+  const expected = S.period === "all" ? all.expected : byEvent() ? books.filter(x => inPeriod(x.f.date)).reduce((s, x) => s + x.f.owing, 0)
+    : books.reduce((s, x) => s + sum(x.f.plan.filter(p => inPeriod(p.due))), 0);
   return { all, income, spent, profit: income - spent, expected, books };
 }
 /** The tracker keeps its own totals on the Money tab. If the app's sums differ from them, say so rather than show a wrong number quietly. */
@@ -59,10 +71,15 @@ SCREENS.money = {
 
 function drawPeriod() {
   const box = $("#m-period"); if (!box) return;
-  if (!box.firstChild) box.innerHTML = "<div class=\"segs wm-track\" role=\"group\" aria-label=\"Show money for\">" + [["all", "All time"], ["year", "Year"], ["month", "Month"]].map(p =>
+  if (!box.firstChild) box.innerHTML = "<div class=\"mvrow\"><div class=\"segs wm-track\" role=\"group\" aria-label=\"Show money for\">" + [["all", "All time"], ["year", "Year"], ["month", "Month"]].map(p =>
     "<button class=\"wm-seg\" type=\"button\" data-do=\"period\" data-period=\"" + p[0] + "\" data-fid=\"p-" + p[0] + "\">" + p[1] + "</button>").join("") + "</div>" +
+    "<div class=\"segs mv wm-track\" role=\"group\" aria-label=\"Count income by\">" + [["paid", "Received"], ["event", "By event"]].map(v =>
+    "<button class=\"wm-seg\" type=\"button\" data-do=\"mview\" data-view=\"" + v[0] + "\" data-fid=\"mv-" + v[0] + "\">" + v[1] + "</button>").join("") + "</div></div>" +
+    "<p class=\"mv-line\" id=\"m-vline\">Income by the month of each event, not when it was paid.</p>" +
     "<div class=\"pbar\" id=\"m-pbar\"><button type=\"button\" data-do=\"pstep\" data-by=\"-1\" data-fid=\"p-prev\" aria-label=\"Earlier\">&lsaquo;</button><div id=\"m-pname\" aria-live=\"polite\"></div><button type=\"button\" data-do=\"pstep\" data-by=\"1\" data-fid=\"p-next\" aria-label=\"Later\">&rsaquo;</button></div>";
   $$("[data-period]", box).forEach(b => b.setAttribute("aria-pressed", S.period === b.dataset.period));
+  $$("[data-view]", box).forEach(b => b.setAttribute("aria-pressed", S.mview === b.dataset.view));
+  $("#m-vline").hidden = !byEvent();
   $("#m-pbar").hidden = S.period === "all"; $("#m-pname").textContent = S.period === "all" ? "" : periodName();
 }
 
@@ -120,12 +137,12 @@ function openPayPick() {
 
 /* ---------- the totals: Income, Expenses and Profit as one row; two small tiles, each with an i for its sentence ---------- */
 function drawTop(M) {
-  const expectedNote = S.period === "all" ? "Still to be paid by clients who have booked. Bonds are not counted." : "Due from booked clients in " + periodName() + ". Bonds are not counted.";
-  const bankNote = "Income minus expenses, plus bonds you hold. All time. If it matches your bank balance, everything is logged.";
+  const expectedNote = S.period === "all" ? "Still to be paid by clients who have booked. Bonds are not counted." : byEvent() ? "Still to be paid for events in " + periodName() + ". Bonds are not counted." : "Due from booked clients in " + periodName() + ". Bonds are not counted.";
+  const bankNote = "Income minus expenses, plus bonds you hold. All time, by the money received, in Received and By event alike. If it matches your bank balance, everything is logged.";
   const tile = (id, label, value, note) => "<div class=\"mq-tile wm-card\"><span class=\"mq-l\">" + label + "</span><span class=\"mq-v\">" + money(value) + "</span>" +
     "<button class=\"mq-i\" type=\"button\" data-do=\"mtip\" data-tip=\"" + id + "\" data-fid=\"mi-" + id + "\" aria-expanded=\"" + (S.mtip === id) + "\" aria-controls=\"m-tip\" aria-label=\"What is " + label + "?\"><span aria-hidden=\"true\">i</span></button></div>";
   const tips = { expected: expectedNote, bank: bankNote };
-  $("#m-top").innerHTML = "<div class=\"mq-totals\"><div class=\"nums\"><div><div class=\"nl\">Income</div><div class=\"nv\">" + money(M.income) + "</div><div class=\"ns\">received</div></div><div><div class=\"nl\">Expenses</div><div class=\"nv\">" + money(M.spent) + "</div><div class=\"ns\">spent</div></div><div><div class=\"nl\">Profit</div><div class=\"nv\">" + money(M.profit) + "</div><div class=\"ns\">income minus expenses</div></div></div>" +
+  $("#m-top").innerHTML = "<div class=\"mq-totals\"><div class=\"nums\"><div><div class=\"nl\">Income</div><div class=\"nv\">" + money(M.income) + "</div><div class=\"ns\">" + (byEvent() ? "by event" : "received") + "</div></div><div><div class=\"nl\">Expenses</div><div class=\"nv\">" + money(M.spent) + "</div><div class=\"ns\">spent</div></div><div><div class=\"nl\">Profit</div><div class=\"nv\">" + money(M.profit) + "</div><div class=\"ns\">income minus expenses</div></div></div>" +
     "<div class=\"mq-two\">" + tile("expected", "Still to come in", M.expected, expectedNote) + tile("bank", "Should be in the bank", M.all.bank, bankNote) + "</div></div>" +
     "<p class=\"mq-tip\" id=\"m-tip\" role=\"status\"" + (S.mtip ? "" : " hidden") + ">" + (S.mtip ? esc(tips[S.mtip]) : "") + "</p>";
 }
@@ -162,7 +179,7 @@ function drawMoneyClients(M, grow) {
 
 /* ---------- expenses ---------- */
 function drawCosts() {
-  const listed_ = (S.data.expenses || []).filter(x => inPeriod(x.date)), costs = kept(listed_), n = listed_.length;
+  const listed_ = (S.data.expenses || []).filter(x => inPeriod(costDay(x))), costs = kept(listed_), n = listed_.length;
   const listed = expenseTypes(), types = listed.concat(costs.map(x => txt(x.type)).filter((t, i, a) => t && !listed.includes(t) && a.indexOf(t) === i));
   const newest = listed_.slice().sort((a, b) => (a.date || "") < (b.date || "") ? 1 : (a.date || "") > (b.date || "") ? -1 : b.row - a.row);
   /* Add an expense is one of the two quick buttons at the top (version 29), on the phone and the laptop, so the heading has none */
@@ -172,12 +189,17 @@ function drawCosts() {
       "<div class=\"coll" + (S.xopen ? " open" : "") + "\" id=\"x-all\"><div><div>" + newest.map(costRow).join("") + "</div></div></div>" : "") + "</div>";
 }
 
-/** One expense in the full list, with Remove (it asks first). A removed one stays, greyed, with the day it was removed. */
+/**
+ * One expense in the full list, with Remove (it asks first). A removed one stays, greyed, with the day it was removed. Version 47:
+ * a tap on it opens its details (receipts.js openExpense); one with a receipt has the receipt mark by its amount.
+ */
 function costRow(x) {
   const words = x.what + ", " + money(num(x.amount)) + (x.date ? ", " + dParts(x.date).d + " " + dParts(x.date).mo : "");
   if (S.xask === x.row) return "<div class=\"xitem ask\"><span class=\"hq\">Remove " + esc(words) + "?</span><span class=\"ha\"><button class=\"cardbtn wm-card hyes\" type=\"button\" data-do=\"x-yes\" data-row=\"" + x.row + "\" data-fid=\"xy-" + x.row + "\">Remove</button><button class=\"linkbtn\" type=\"button\" data-do=\"x-no\" data-fid=\"xn-" + x.row + "\">Keep</button></span></div>";
-  return "<div class=\"xitem" + (x.removed ? " gone" : "") + "\"><span class=\"d\">" + (x.date ? fmt(x.date) : "") + "</span><span class=\"w\"><span>" + esc(x.what) + "</span><span>" + esc(txt(x.type) + (txt(x.invoice) ? ", for " + x.invoice : "")) + "</span>" +
-    (x.removed ? "<span class=\"hgone\">Removed " + dParts(x.removed).d + " " + dParts(x.removed).mo + "</span>" : "") + "</span><span class=\"v\">" + money(num(x.amount)) + "</span>" +
+  const said = words + (x.receipt ? ", with its receipt" : "") + (x.removed ? ", removed" : "") + ". Details";
+  return "<div class=\"xitem" + (x.removed ? " gone" : "") + "\"><button class=\"xopen\" type=\"button\" data-do=\"x-open\" data-row=\"" + x.row + "\" data-fid=\"xo-" + x.row + "\" aria-haspopup=\"dialog\" aria-label=\"" + esc(said) + "\">" +
+    "<span class=\"d\">" + (x.date ? fmt(x.date) : "") + "</span><span class=\"w\"><span>" + esc(x.what) + "</span><span>" + esc(txt(x.type) + (txt(x.invoice) ? ", for " + x.invoice : "")) + "</span>" +
+    (x.removed ? "<span class=\"hgone\">Removed " + dParts(x.removed).d + " " + dParts(x.removed).mo + "</span>" : "") + "</span><span class=\"v\">" + money(num(x.amount)) + (x.receipt ? PAPER : "") + "</span></button>" +
     (x.removed ? "" : x.row > 0 ? "<button class=\"linkbtn hx\" type=\"button\" data-do=\"x-remove\" data-row=\"" + x.row + "\" data-fid=\"xx-" + x.row + "\" aria-label=\"Remove " + esc(words) + "\">Remove</button>" : "") + "</div>";
 }
 
@@ -216,37 +238,75 @@ async function removeEntries(entries, done) {
 let cost = null;
 const comingUp = () => (S.data.bookings || []).filter(live).map(b => ({ b, f: moneyOf(b) })).filter(x => !x.f.past && txt(x.b.invoice)).sort(byDate);
 const chips = (group, list, picked) => "<div class=\"chips\">" + list.map(x => "<button class=\"chip\" type=\"button\" data-do=\"cost-pick\" data-group=\"" + group + "\" data-value=\"" + esc(x[0]) + "\" aria-pressed=\"" + (picked === x[0]) + "\">" + esc(x[1]) + "</button>").join("") + "</div>";
-/** values and problem are only given when a save failed, so nothing typed is lost. */
+/**
+ * The add-an-expense sheet. Version 47: the receipt first (receipts.js), the date on the receipt, and the receipt's items. values
+ * fills it in: an expense to edit (row, was: what the row held), or what was there when a save failed, so nothing typed is lost,
+ * photo included; problem is why it failed. once stays with it, so a save sent again after a failure is made only once.
+ */
 function openCost(values, problem) {
-  cost = Object.assign({ usual: "", what: "", amount: "", type: "", invoice: "" }, values || {});
-  show("cost", "<h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">add an expense</h2><p class=\"sub\">Dated today. Pick a usual one, or type your own.</p>" +
+  cost = Object.assign({ usual: "", what: "", amount: "", type: "", invoice: "", date: todayIso(), notes: "", items: [], photo: null, receipt: "", ending: ".jpg", row: 0, was: null, once: "", auto: null, reading: false, photoBusy: false, readSaid: "" }, values || {});
+  cost.items = (cost.items || []).map(x => Object.assign({}, x));
+  if (!cost.once) cost.once = onceId();
+  if (!cost.auto) cost.auto = { what: false, amount: false, date: !cost.row, items: false };       /* a new one is dated today until the receipt says otherwise */
+  const edit = !!cost.row, picks = [["", "No client"]].concat(comingUp().map(x => [x.b.invoice, chipName(x.b.client) + ", " + x.b.invoice]));
+  if (cost.invoice && !picks.some(p => p[0] === cost.invoice)) { const b = (S.data.bookings || []).find(x => x.invoice === cost.invoice); picks.push([cost.invoice, (b ? chipName(b.client) + ", " : "") + cost.invoice]); }      /* an edit keeps its client, even once the event has been */
+  show("cost", "<h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">" + (edit ? "edit the expense" : "add an expense") + "</h2><p class=\"sub\">Snap the receipt, then fill in the rest.</p>" +
+    "<h3 class=\"sh mid\">Receipt</h3><div id=\"c-receipt\">" + receiptBlock() + "</div>" +
     "<h3 class=\"sh mid\">Usual ones</h3>" + chips("usual", USUAL.map(u => [u[0], u[0]]), cost.usual) +
-    "<form id=\"costfrm\" novalidate><div class=\"two\"><div class=\"fld\"><label for=\"c-what\">What was it</label><input class=\"inp wm-card\" id=\"c-what\" type=\"text\" autocomplete=\"off\" value=\"" + esc(cost.what) + "\"></div>" +
-    "<div class=\"fld\"><label for=\"c-amount\">Amount ($)</label><input class=\"inp wm-card\" id=\"c-amount\" type=\"number\" inputmode=\"decimal\" min=\"0\" step=\"any\" value=\"" + esc(cost.amount) + "\"></div></div>" +
+    "<form id=\"costfrm\" novalidate><div class=\"two cg\"><div class=\"fld\"><label for=\"c-what\">What was it</label><input class=\"inp wm-card\" id=\"c-what\" type=\"text\" autocomplete=\"off\" value=\"" + esc(cost.what) + "\"></div>" +
+    "<div class=\"fld\"><label for=\"c-date\">Date on the receipt</label><input class=\"inp wm-card c-date\" id=\"c-date\" type=\"date\" value=\"" + esc(cost.date) + "\"></div></div>" +
+    "<div class=\"two cg\"><div class=\"fld\"><label for=\"c-amount\">Amount ($)</label><input class=\"inp wm-card\" id=\"c-amount\" type=\"number\" inputmode=\"decimal\" min=\"0\" step=\"any\" value=\"" + esc(cost.amount) + "\"></div></div>" +
+    "<h3 class=\"sh mid\" id=\"c-ih\">Items <span class=\"sh-opt\">(optional)</span></h3><div id=\"c-items\" role=\"group\" aria-labelledby=\"c-ih\">" + itemsBlock() + "</div>" +
     "<h3 class=\"sh mid\">Type</h3>" + chips("type", expenseTypes().map(t => [t, t]), cost.type) +
-    "<h3 class=\"sh mid\">Was it for one client?</h3>" + chips("invoice", [["", "No client"]].concat(comingUp().map(x => [x.b.invoice, chipName(x.b.client) + ", " + x.b.invoice])), cost.invoice) +
-    "<p class=\"err\" id=\"err\" role=\"alert\">" + esc(problem || "") + "</p><button class=\"btn big save\" type=\"submit\">Save expense</button></form><button class=\"btn line cancel\" type=\"button\" data-do=\"close\">Cancel</button>");
-  dlg.setAttribute("aria-label", "Add an expense");
+    "<h3 class=\"sh mid\">Was it for one client?</h3>" + chips("invoice", picks, cost.invoice) +
+    "<p class=\"err\" id=\"err\" role=\"alert\">" + esc(problem || "") + "</p><button class=\"btn big save\" type=\"submit\">" + (edit ? "Save changes" : "Save expense") + "</button></form><button class=\"btn line cancel\" type=\"button\" data-do=\"close\">Cancel</button>");
+  dlg.setAttribute("aria-label", edit ? "Edit the expense" : "Add an expense");
 }
 dlg.addEventListener("submit", async e => {
   if (sheetKind !== "cost") return;
   e.preventDefault();
-  const what = $("#c-what").value.trim(), amount = num($("#c-amount").value), out = { what, amount, type: cost.type, invoice: cost.invoice };
-  if (!what || !(amount > 0) || !cost.type) { $("#err").textContent = "An expense needs what it was, an amount and a type."; return; }
-  const kept = Object.assign({}, cost, { what, amount: $("#c-amount").value });
-  hide();
-  const res = await save("addExpense", out, data => {
+  costRead();
+  const c = cost, err = $("#err", dlg), what = txt(c.what), amount = num(c.amount), date = txt(c.date), row = c.row;
+  if (!what || !(amount > 0) || !c.type) { err.textContent = "An expense needs what it was, an amount and a type."; return; }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { err.textContent = "Pick the date on the receipt."; focusQuietly($("#c-date", dlg)); return; }
+  if (c.photoBusy) { err.textContent = "The photo is still getting ready. Try again in a moment."; return; }
+  const items = c.items.map(x => ({ what: txt(x.what), amount: x.amount === "" || x.amount == null ? null : Number(x.amount) })).filter(x => x.what || x.amount != null);
+  if (items.some(x => x.amount != null && !(x.amount >= 0))) { err.textContent = "An item’s price needs to be a number, zero or more."; return; }
+  const out = { what, amount, type: c.type, invoice: c.invoice, date, items, notes: c.notes || "", once: c.once };
+  if (c.photo) out.receipt = { mime: c.photo.mime, data: c.photo.data };
+  if (row) Object.assign(out, { row, was: c.was });
+  const kept = Object.assign({}, c, { what, items: c.items.map(x => Object.assign({}, x)), reading: false, photoBusy: false, readSaid: c.reading ? "" : c.readSaid });
+  const change = data => {
     const b = out.invoice ? data.bookings.find(x => x.invoice === out.invoice) : null;      /* "No client" has no invoice number: it belongs to no booking */
-    data.expenses.push({ row: -Date.now(), date: todayIso(), what, type: out.type, amount, invoice: out.invoice, client: b ? b.client : "", notes: "", removed: "" });
+    const now = { date, what, type: out.type, amount, invoice: out.invoice, client: b ? b.client : "", items: items.map(x => ({ what: x.what || "Item", amount: x.amount })) };
+    if (row) { const x = data.expenses.find(r => r.row === row); if (x) Object.assign(x, now, c.photo ? { receipt: "pending" } : {}); }
+    else data.expenses.push(Object.assign({ row: -Date.now(), notes: out.notes, removed: "", receipt: c.photo ? "pending" : "" }, now));
     data.reports = null;
-  });
-  if (res) toast("Saved: " + what + ", " + money(amount) + ".");
+  };
+  if (row) {
+    /* an edit goes back to the expense's details, which show the change at once */
+    openExpense(row, c.photo ? "Saving, with the new receipt…" : "Saving…");
+    const res = await save("saveExpense", out, change);
+    if (res) {
+      const said = res.again ? "That change was already saved." : "Saved." + (res.note ? " " + res.note : "");
+      if (sheetKind === "expense" && xFor === row) openExpense(row, said); else toast(said);
+    } else {
+      const why_ = (sheetKind === "expense" && $("#err", dlg) && $("#err", dlg).textContent) || $("#toast").textContent;
+      if (!dlg.open || sheetKind === "expense") { openCost(kept, why_); sheetReturn = () => openExpense(row); }
+    }
+    return;
+  }
+  hide();
+  if (c.photo) toast("Saving " + what + " and its receipt…");
+  const res = await save("addExpense", out, change);
+  if (res) toast(res.again ? "That expense was already saved." : "Saved: " + what + ", " + money(amount) + "." + (c.photo ? " Its receipt is in " + receiptPlace(date) + "." : ""));
   else if (!dlg.open) openCost(kept, $("#toast").textContent);
 });
 
 /* ---------- taps ---------- */
 Object.assign(TAPS, {
   "period": el => { S.period = el.dataset.period; keepFocus(() => SCREENS.money.fill()); },
+  "mview": el => { S.mview = el.dataset.view; keepFocus(() => SCREENS.money.fill()); },          /* Received or By event (version 47) */
   "pstep": el => {
     if (S.period === "year") S.py += +el.dataset.by;
     else { const n = S.pm[0] * 12 + S.pm[1] + +el.dataset.by; S.pm = [Math.floor(n / 12), n % 12]; }
@@ -277,7 +337,7 @@ Object.assign(TAPS, {
   "cost-pick": el => {
     const group = el.dataset.group, value = el.dataset.value;
     cost[group] = value;
-    if (group === "usual") { const u = USUAL.find(x => x[0] === value); cost.type = u[1]; $("#c-what").value = u[0]; $("#c-amount").focus(); }
+    if (group === "usual") { const u = USUAL.find(x => x[0] === value); cost.type = u[1]; cost.what = u[0]; cost.auto.what = false; $("#c-what").value = u[0]; nameChanged(); $("#c-amount").focus(); }
     $$(".chip", dlg).forEach(c => c.setAttribute("aria-pressed", cost[c.dataset.group] === c.dataset.value));
   }
 });

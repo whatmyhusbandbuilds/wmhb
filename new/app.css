@@ -1999,3 +1999,78 @@ body.hq-on input,body.hq-on textarea{-webkit-user-select:text;user-select:text} 
 @media (prefers-reduced-motion:reduce){.la-thumb,.la-done.la-go{transition:none!important}}
 .fask.fasksub{margin-top:-4px;font-size:14px;font-weight:600;line-height:1.35;opacity:.9}
 .la-ask{scroll-margin-bottom:110px}
+
+/* ======================================================================
+   Version 47 (Aadil, 9 Dec 2026): a receipt with every expense, an expense's details, Received / By event
+   ====================================================================== */
+/* the receipt step: one big button; then the photo's preview, "✓ Receipt added", the name it gets in Drive, and Retake */
+.rc{display:flex;align-items:center;gap:14px;width:100%;min-height:84px;padding:14px 16px;box-sizing:border-box;color:var(--text);cursor:pointer}
+.rc-take:has(input:focus-visible),.rc-again:has(input:focus-visible),.xd-add:has(input:focus-visible){outline:3px solid var(--text);outline-offset:2px}
+.rc-cam{flex:0 0 auto;fill:none;stroke:#F1C22D;stroke-width:1.8;stroke-linejoin:round}
+.rc-t{display:flex;flex-direction:column;gap:2px;min-width:0}
+.rc-t b{font-size:18px;font-weight:900;line-height:1.2;letter-spacing:-.01em}
+.rc-t span{font-size:14.5px;font-weight:600;color:var(--mute);line-height:1.3}
+.rc-has{align-items:flex-start;cursor:default}
+.rc-thumb{flex:0 0 88px;width:88px;height:112px;border-radius:8px;object-fit:cover;object-position:top;background:#F4F1E8;box-shadow:0 2px 8px rgba(0,0,0,.5)}
+.rc-blank{display:flex;align-items:center;justify-content:center}
+.rc-blank .rc-paper{width:34px;height:34px;stroke:#8B8678}
+.rc-t .rc-ok{font-size:19px}
+.rc-t .rc-name{margin-top:1px;font-size:15.5px;font-weight:800;color:var(--text);overflow-wrap:anywhere}
+.rc-again{align-self:flex-start;margin-top:10px;min-height:44px;padding:0 20px;font-size:16px;cursor:pointer}
+.rc-said{margin:8px 2px 0;font-size:14px;font-weight:700;color:var(--mute);line-height:1.35}
+.rc-said:empty{display:none}
+.rc-spin{display:inline-block;width:12px;height:12px;margin-right:8px;border:2px solid rgba(250,250,247,.3);border-top-color:#FAFAF7;border-radius:50%;vertical-align:-1px;animation:rcSpin 800ms linear infinite}
+@keyframes rcSpin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.rc-spin{animation:none;border-color:rgba(250,250,247,.55)}}
+.rc-paper{flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+/* the boxes: What and the date on the receipt side by side, the amount under What */
+.two.cg{grid-template-columns:minmax(0,1fr) minmax(128px,40%)}
+.c-date{padding:0 10px;font-size:16px;color-scheme:dark}
+.c-date::-webkit-date-and-time-value{text-align:left}
+.sh-opt{font-weight:600}
+/* the receipt's items: its words, its price, and × to take it out */
+.rc-items{display:flex;flex-direction:column;gap:8px}
+.rc-item{display:grid;grid-template-columns:minmax(0,1fr) 88px 44px;gap:8px;align-items:center}
+.rc-item .inp{min-height:44px;padding:0 10px;font-size:16px;border-radius:8px}
+.rc-item .inp.wm-card{border-radius:8px}
+.rc-x{width:44px;height:44px;border:1.5px solid rgba(250,250,247,.3);border-radius:12px;background:transparent;color:var(--text);font:800 22px/1 var(--font)}
+.rc-add{margin-top:2px;padding:0}
+/* the expenses list: a row opens its details; the receipt mark by its amount */
+.xitem .xopen{display:flex;align-items:center;gap:12px;flex:1;min-width:0;min-height:44px;padding:0;border:0;border-radius:6px;background:none;box-shadow:none;color:inherit;font:inherit;text-align:left;text-shadow:none;cursor:pointer}
+.xitem .xopen .v{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.xitem .xopen .rc-paper{width:15px;height:15px;stroke:#F1C22D}
+/* an expense's details */
+.xd-h{overflow-wrap:anywhere}
+.xd-card{margin-top:14px;padding:14px 16px}
+.xd-tot{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:19px;font-weight:900}
+.xd-tot b{font-size:24px;letter-spacing:-.02em}
+.xd-it{display:flex;justify-content:space-between;gap:12px;padding-top:9px;font-size:16px;font-weight:600;line-height:1.3}
+.xd-it span:first-child{min-width:0;overflow-wrap:anywhere}
+.xd-it span:last-child{flex-shrink:0;font-weight:700}
+dl.xd-dl{margin:14px 0 0}
+.xd-dl div{display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;padding:5px 0}
+.xd-dl dt{font-size:15px;font-weight:700;color:var(--mute)}
+.xd-dl dd{margin:0;font-size:16px;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
+.xd-none{color:var(--mute);font-weight:600}
+.xd-open,.xd-add{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:18px;text-decoration:none;cursor:pointer}
+.xd-open .rc-paper{width:22px;height:22px}
+.xd-add .rc-cam{width:24px;height:24px;stroke:currentColor}
+.xd-where{margin:8px 0 0;text-align:center;font-size:14.5px;font-weight:700;color:var(--mute)}
+.xd-acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+.xd-acts .btn.line{width:100%;margin:0}
+.xd-said{margin:12px 0 0;text-align:center;font-size:14px;font-weight:700}
+.xd-said:empty{display:none}
+.xd-gone{margin:16px 0 0;font-size:15px;font-weight:700;color:var(--mute)}
+.xd-ask{margin-top:14px;padding:14px;border:1.5px solid #E35346;border-radius:16px;background:linear-gradient(180deg,#7A2620,#5E1D19);scroll-margin-bottom:24px}
+.xd-q{margin:0;font-size:17px;font-weight:900;color:#fff;line-height:1.25;overflow-wrap:anywhere}
+.xd-qs{margin:6px 0 0;font-size:14px;font-weight:700;color:#F4D3CF;line-height:1.35}
+.xd-qb{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.xd-qb .btn.line{margin:0;min-height:48px}
+.xd-yes{min-height:48px;border:0;border-radius:12px;background:linear-gradient(180deg,#F0675A,#E0483A);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 2px 0 #8A2219;color:#fff;font:900 16px var(--font);text-shadow:0 -1px 0 rgba(0,0,0,.25)}
+/* Money: Received | By event beside All time, Year and Month (under them on a narrow phone), and its line while By event is on */
+.mvrow{display:flex;flex-wrap:wrap;gap:8px}
+.mvrow .segs{flex:3 1 220px}
+.mvrow .segs.mv{flex:2 1 160px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.mv-line{margin:8px 2px 0;font-size:13.5px;font-weight:700;color:var(--mute);line-height:1.35}
+.mv-line[hidden]{display:none}
+@media (min-width:1000px){.segbox{width:560px}}

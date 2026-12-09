@@ -37,6 +37,19 @@ function sampleDesign(kind, dateLine) {
   const mime = /screen/.test(kind) ? "image/jpeg" : "image/png";
   return { mime, data: c.toDataURL(mime, 0.9).split(",")[1] };
 }
+/* Version 47: what Drive's text reading gives back for the made-up receipt photos, line by line as Google gives it: a short
+   hardware receipt (each price on the line under its item), a long supermarket-style one (the price on the item's line), a
+   blurry photo, and a photo that isn't a receipt. Every shop, item, amount and number here is invented. */
+const SAMPLE_RECEIPTS = {
+  short: ["SAMPLE HARDWARE", "Sample Park store", "Ph 09 555 0100", "TAX INVOICE", "GST No. 123-456-789", "{day} 10:42", "M6 TNUT ZINC 20PK", "$14.98", "DRILL BIT HSS 8MM", "$13.30",
+    "SUBTOTAL", "$28.28", "TOTAL", "$28.28", "GST INCLUDED IN TOTAL $3.69", "EFTPOS $28.28", "Thank you for shopping with us"].join("\n"),
+  long: ["Sample Supplies Ltd", "12 Sample Street, Sampletown", "Tax invoice", "{day}", "Gaffer tape 48mm x 25m 12.99", "Cable ties 300mm 100pk 8.49", "AA batteries 8pk 14.99",
+    "Velcro strips 2.79", "Extension lead 10m 29.00", "Power board 4 outlet 19.98", "Cleaning cloths 3pk 6.50", "Screen wipes 40pk 7.99", "Zip bags large 4.20", "Marker pens 4pk 5.49",
+    "Duct tape silver 9.99", "Hook and loop ties 6.40", "Packing tape 3.75", "Bubble wrap 1m x 5m 11.00", "Storage tub 40L 16.99", "Light globe LED 6.99", "Fuse 10A 2pk 3.50", "Spray bottle 4.99",
+    "Subtotal 196.02", "Total 196.02", "Includes GST 25.57", "Visa 196.02", "Items sold 18"].join("\n"),
+  blurry: ["S MP E HA DW R", "T0T L", "2 .2 ", "~~ ,; ::", "Th nk y u"].join("\n"),
+  none: ["Leave us a video message", "Ruby & James", "Thank you for coming"].join("\n")
+};
 function demoServer(fn, arg) {
   const t = todayIso(), at = n => addDays(t, n), long = iso => { const p = dParts(iso); return p.d + " " + MONTHS[p.m] + " " + p.y; };
   const ref = (letters, n) => letters + "-" + String(n).padStart(4, "0");
@@ -52,7 +65,7 @@ function demoServer(fn, arg) {
     const on = (b, eventDay, designs) => { Object.assign(b.eventDay, eventDay || {}); Object.assign(b.designs, designs || {}); return b; };
     const eq = (row, name, contact, type, date, message, status, what, bookingId, gotInTouch, handle, lastReached) => ({ row, received: at(-row), name, contact, type, date, message, status, what: what || "", bookingId: bookingId || "", gotInTouch: gotInTouch || "", handle: handle || "", lastReached: lastReached || "" });
     const pay = (days, inv, amount, what) => ({ date: at(days), invoice: ref("INV", inv), amount, what, note: "", removed: "" });
-    const cost = (days, what, type, amount, inv) => ({ date: at(days), what, type, amount, invoice: inv ? ref("INV", inv) : "", notes: "", removed: "" });
+    const cost = (days, what, type, amount, inv, more) => Object.assign({ date: at(days), what, type, amount, invoice: inv ? ref("INV", inv) : "", notes: "", removed: "", receipt: "", items: [] }, more || {});
     demoDb = {
       bookings: [
         bk(5, 1, "City Expo", at(-25), "Expo / show", "Showgrounds", "Market hire", 250),
@@ -99,7 +112,13 @@ function demoServer(fn, arg) {
         cost(-60, "Cable box", "Equipment", 250), cost(-52, "Monitor arm", "Equipment", 95), cost(-38, "Host for the day", "Contractor", 240),
         cost(-31, "Speaker", "Equipment", 240), cost(-23, "Advertising", "Marketing", 155), cost(-16, "Vintage phone", "Equipment", 180),
         cost(-10, "Board sticker, A2", "Running costs", 150, 2), cost(-5, "Website hosting", "Software", 45), cost(-5, "Cloud storage", "Software", 50),
-        cost(-4, "Light easel", "Equipment", 445)
+        cost(-4, "Light easel", "Equipment", 445),
+        /* version 47: receipts. Made-up links (no real Drive link is kept in the repo): one with its items, one for a client, and one
+           whose link is in its Notes, as the tracker's drop saw was before the Receipt column */
+        cost(-1, "Sample Hardware: M6 T-nuts, 8 mm drill bit", "Equipment", 28.28, 0, { receipt: "https://example.com/sample-receipts/t-nuts", notes: "For the board base",
+          items: [{ what: "M6 T-nuts, pack of 20", amount: 14.98 }, { what: "8 mm drill bit", amount: 13.3 }] }),
+        cost(-2, "Board sticker, A1", "Running costs", 28, 4, { receipt: "https://example.com/sample-receipts/sticker" }),
+        cost(-3, "Drop saw", "Equipment", 160, 0, { notes: "Receipt: https://example.com/sample-receipts/drop-saw" })
       ],
       lists: {
         "Event type": ["Wedding", "Engagement party", "Birthday", "Anniversary", "Baby shower", "Other celebration", "Brand / corporate", "Expo / show", "Market / fair"],
@@ -182,6 +201,11 @@ function demoServer(fn, arg) {
   }
 
   /* ---------- the calls ---------- */
+  /* for checking the screens (version 47): demoDb.fail[fn] = "net" (no answer) or a reason makes the next such call fail once;
+     demoDb.slow[fn] = milliseconds makes each such call that much slower */
+  if (db.fail && db.fail[fn]) { const why = db.fail[fn]; delete db.fail[fn]; return new Promise((yes, no) => setTimeout(() => no(why === "net" ? new Error("") : told(why)), 300)); }
+  const wait = (db.slow && db.slow[fn]) || 0;
+  if (wait) { const was = db.slow[fn]; delete db.slow[fn]; return new Promise(done => setTimeout(done, wait)).then(() => { const res = demoServer(fn, arg); db.slow = db.slow || {}; db.slow[fn] = was; return res; }); }
   let id = "", invoice = "", row = 0, more = {};
   const SOURCES = db.lists["Got in touch by"];
   const enquirySource = q => { if (q.gotInTouch) return { source: q.gotInTouch, handle: q.handle };
@@ -264,9 +288,40 @@ function demoServer(fn, arg) {
     if (!db.bookings.some(b => b.invoice === arg.invoice)) throw told("No booking has the invoice number " + arg.invoice + ". Press Refresh and try again.");
     arg.payments.forEach(p => db.payments.push({ date: t, invoice: arg.invoice, amount: num(p.amount), what: p.what, note: p.note || "", removed: "" }));
     more = { rows: arg.payments.map((p, i) => 5 + db.payments.length - arg.payments.length + i) };
-  } else if (fn === "addExpense") {
-    db.expenses.push({ date: t, what: arg.what, type: arg.type, amount: num(arg.amount), invoice: arg.invoice || "", notes: arg.notes || "", removed: "" });
-    more = { rows: [5 + db.expenses.length - 1] };
+  } else if (fn === "readReceipt") {
+    /* version 47: Drive's text reading, made up. Which text comes back goes by the photo's file name: "long", "blurry" and
+       "not-a-receipt" (or "cat") give those; any other photo reads as a short hardware receipt dated yesterday */
+    if (!/^image\/(jpeg|png|webp)$/.test(arg.mime || "")) throw told("That file is not a picture the app can use. Try a JPG or a PNG.");
+    const n = String(arg.name || "").toLowerCase(), d = dParts(at(-1)), day = String(d.d).padStart(2, "0") + "/" + String(d.m + 1).padStart(2, "0") + "/" + d.y;
+    let text = SAMPLE_RECEIPTS.short.replace("{day}", day);
+    if (/long/.test(n)) text = SAMPLE_RECEIPTS.long.replace("{day}", d.d + " " + MO[d.m] + " " + d.y);
+    else if (/blur/.test(n)) text = SAMPLE_RECEIPTS.blurry;
+    else if (/not-a-receipt|cat/.test(n)) text = SAMPLE_RECEIPTS.none;
+    return new Promise(done => setTimeout(() => done({ text }), 900));
+  } else if (fn === "addExpense" || fn === "saveExpense") {
+    /* as addExpense_ and saveExpense_ in Code.gs (version 47): the date on the receipt, its items, and the photo kept in "Drive" */
+    const date = String(arg.date || t), what = String(arg.what || "").trim(), items = (arg.items || []).filter(x => x && (String(x.what || "").trim() || x.amount != null)).map(x => ({ what: String(x.what || "").trim() || "Item", amount: x.amount == null || x.amount === "" ? null : num(x.amount) }));
+    if (!what) throw told("An expense needs a few words on what it was.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw told("The date on the receipt needs to be a date.");
+    if (!(num(arg.amount) > 0)) throw told("An expense needs an amount above zero.");
+    if (!arg.type) throw told("An expense needs a type.");
+    if (arg.invoice && !db.bookings.some(b => b.invoice === arg.invoice)) throw told("No booking has the invoice number " + arg.invoice + ". Press Refresh and try again.");
+    if (arg.receipt && !/^image\/(jpeg|png|webp)$/.test(arg.receipt.mime || "")) throw told("That file is not a picture the app can use. Try a JPG or a PNG.");
+    db.receiptCount = (db.receiptCount || 0) + 1;
+    const link = arg.receipt ? "https://example.com/sample-receipts/new-" + db.receiptCount : "";
+    const now = { date, what, type: arg.type, amount: num(arg.amount), invoice: arg.invoice || "", notes: String(arg.notes || ""), items };
+    if (fn === "addExpense") {
+      db.expenses.push(Object.assign({ removed: "", receipt: link }, now));
+      row = 5 + db.expenses.length - 1; more = { rows: [row] };
+    } else {
+      const x = db.expenses[arg.row - 5], was = arg.was || {};
+      if (!x || Math.abs(x.amount - num(was.amount)) > 0.004 || (x.invoice || "") !== (was.invoice || "") || x.what !== was.what) throw told("The Expenses tab has changed since the app read it. Press Refresh and try again.");
+      if (x.removed) throw told("This expense has been removed, so it can’t be changed.");
+      const inNotes = /(?:^|\s)Receipt:\s*(https?:\/\/\S+)/i.exec(x.notes || "");
+      Object.assign(x, now, { receipt: link || x.receipt || (inNotes ? inNotes[1] : "") });
+      row = arg.row; more = { note: "" };
+    }
+    if (arg.receipt) more.slower = 800;          /* a photo takes longer to send */
   } else if (fn === "removeEntries") {
     const found = (arg.entries || []).map(e => {
       const list = e.tab === "Payments" ? db.payments : e.tab === "Expenses" ? db.expenses : null; if (!list) throw told("Only payments and expenses can be removed.");
@@ -452,7 +507,8 @@ function demoServer(fn, arg) {
   const data = {
     readAt: Date.now(), today: t, bookings, enquiries: db.enquiries,
     payments: db.payments.map((p, i) => Object.assign({ row: 5 + i, client: who(p.invoice) }, p)),
-    expenses: db.expenses.map((x, i) => Object.assign({ row: 5 + i, client: who(x.invoice) }, x)),
+    expenses: db.expenses.map((x, i) => { const m = !x.receipt && /(?:^|\s)Receipt:\s*(https?:\/\/\S+)/i.exec(x.notes || "");      /* version 47: a receipt link in the Notes counts, as Code.gs reads it */
+      return Object.assign({ row: 5 + i, client: who(x.invoice) }, x, m ? { receipt: m[1], notes: x.notes.replace(m[0], " ").replace(/\s+/g, " ").trim() } : {}); }),
     reports: { income, expenses: spent, profit: income - spent, expected: bookings.reduce((s, b) => s + b.owing, 0), bondsHeld: held, bank: income - spent + held },
     lists: db.lists, packages: db.packs.map(p => ({ name: p[0], price: p[2] === "" ? null : p[2] })), prices, packing: PACKING, videosFolder: db.videosFolder || "",
     pay: db.pay || { bank: "Sample Bank", accountName: "Sample Name", accountNumber: "00-0000-0000000-00", signedBy: "Sample Name", phone: "021 555 0100" },
@@ -460,5 +516,6 @@ function demoServer(fn, arg) {
     problems: []
   };
   /* the real back end takes a moment, and so does this one, so the screens can be checked the way they will really feel */
-  return new Promise(done => setTimeout(() => done(Object.assign({ id, row, invoice, data: copy(data) }, more)), 350));
+  const slower = more.slower || 0; delete more.slower;
+  return new Promise(done => setTimeout(() => done(Object.assign({ id, row, invoice, data: copy(data) }, more)), 350 + slower));
 }
