@@ -620,9 +620,9 @@ function enquiryFields() {
   ];
 }
 /** values: filled in (the day, or after a save failed, so nothing typed is lost). */
-function openAddEnquiry(values, problem) {
+function openAddEnquiry(values, problem, once) {
   if (!S.data) return;
-  const fields = enquiryFields(); form = { fields, values: values || {}, enquiry: null };
+  const fields = enquiryFields(); form = { fields, values: values || {}, enquiry: null, once: once || onceId() };      /* once: made once however often it is sent (version 47) */
   show("newq", "<h2 id=\"dlg-title\" tabindex=\"-1\">add an enquiry</h2><p class=\"sub\">Goes on the tracker’s Enquiries tab as a new enquiry.</p>" +
     "<form id=\"frmq\" novalidate><div class=\"fields lp2\" style=\"margin-top:16px\">" + fields.map(control).join("") + "</div>" +
     "<p class=\"err\" id=\"err\" role=\"alert\">" + esc(problem || "") + "</p><button class=\"btn big save\" type=\"submit\">Save enquiry</button></form><button class=\"btn line cancel\" type=\"button\" data-do=\"close\">Cancel</button>", "wide");
@@ -634,13 +634,14 @@ dlg.addEventListener("submit", async e => {
   const out = {};
   $$("[data-key]", dlg).forEach(el => { const v = el.value.trim(); if (v !== "") out[el.dataset.key] = v; });
   if (!out["Name"]) { $("#err").textContent = "A new enquiry needs a name."; focusQuietly($("[data-key=Name]", dlg)); return; }
+  const once = form.once;
   hide();
-  const res = await save("addEnquiry", { fields: out }, data => {
+  const res = await save("addEnquiry", { fields: out, once }, data => {
     data.enquiries.push({ row: -Date.now(), received: todayIso(), name: out["Name"], contact: "", type: out["Event type"] || "", date: out["Event date"] || "", message: out["Message"] || "",
       status: "New", what: "", bookingId: "", gotInTouch: out["Got in touch by"] || "", handle: out["Handle or number"] || "" });
   });
   if (res) toast("Added " + out["Name"] + " as an enquiry.");
-  else if (!dlg.open) { const said_ = $("#toast").textContent; openAddEnquiry(out, said_); }
+  else if (!dlg.open) { const said_ = $("#toast").textContent; openAddEnquiry(out, said_, once); }
 });
 
 /* ---------- taps ---------- */

@@ -283,7 +283,7 @@ async function confirmWhy() {
   let ok;
   if (ch.bond) {
     const arg = { kind: "booking", row, id: b.id, invoice: b.invoice };
-    if (ch.bond.payments.length) arg.payments = ch.bond.payments;
+    if (ch.bond.payments.length) { arg.payments = ch.bond.payments; arg.once = w.once || (w.once = onceId()); }      /* made once, however often it is sent (version 47) */
     if (ch.bond.remove.length) arg.remove = ch.bond.remove;
     ok = !!(await save("saveClient", arg, data => {
       ch.bond.payments.forEach((p, i) => data.payments.push({ row: -(Date.now() + i), date: todayIso(), invoice: b.invoice, client: b.client, amount: p.amount, what: p.what, note: "", removed: "" }));
@@ -296,7 +296,7 @@ async function confirmWhy() {
   }
   if (!whyFor || whyFor.row !== row || whyFor.key !== key) return;
   whyFor.saving = false;
-  if (ok) { whyFor.hand = null; whyFor.bond = null; }
+  if (ok) { whyFor.hand = null; whyFor.bond = null; whyFor.once = ""; }
   if (sheetKind === "why") openWhy(row, key, true, ok ? "Saved: " + (ch.bond ? ch.bond.words : t[3].toLowerCase() + (ch.hand ? " ticked" : " unticked")) + "." : "");
 }
 
