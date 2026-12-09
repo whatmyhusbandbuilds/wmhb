@@ -50,14 +50,14 @@ function openPayment(row, amount) {
  */
 function openSheet(id, keep, said, part) {
   const x = whoOf(id); if (!x) { hide(); return; }
-  if (!keep || !held || held.id !== id) { held = freshHeld(id); histOpen = false; sheetPart = part || ""; laSaid = null; laAsk = 0; }
+  if (!keep || !held || held.id !== id) { held = freshHeld(id); histOpen = false; sheetPart = part || ""; laSaid = null; laAsk = 0; holdEd = null; }
   const again = sheetKind === "client" && sheetFor === id;
   const slotSaid = again && $("#said", dlg) ? $("#said", dlg).textContent : "", slotErr = again && $("#err", dlg) ? $("#err", dlg).textContent : "";
   sheetFor = id;
   const booking = id[0] === "b", f = booking ? moneyOf(x) : null;
   const money = booking && sheetPart === "money", info = booking && !money, editing = info && !!held.edit;
   const body = !booking ? lookAHtml(x)                    /* version 44: look A (enquiries.js), each tap saved as it is made */
-    : money ? bookingHead(x) + (f.cancelled ? cancelledPart(x) : f.free ? "<p class=\"none\">A free event: nothing to pay, and no bond.</p>" : payPart(x) + bondPart(x)) + historyPart(x)
+    : money ? bookingHead(x) + (f.cancelled ? cancelledPart(x) : f.free ? "<p class=\"none\">A free event: nothing to pay, and no bond.</p>" : payPart(x) + holdPart(x) + bondPart(x)) + historyPart(x)
     : editing ? infoEdit(x) : infoView(x);
   /* the info sheet's view has nothing to confirm (version 30): only what was saved, when there is something to say */
   show("client", body + (!booking ? laFoot(id, said ? "" : slotErr) : info && !editing ? infoFoot(said || slotSaid, said ? "" : slotErr)
@@ -71,7 +71,9 @@ SHEETS.client = {
   dirty: () => {
     if (!held || held.id !== sheetFor || held.saving) return false;
     const typed = held.pay; if (held.prefill && held.pay === held.prefill) held.pay = "";       /* only the amount it opened with: not a change */
-    const any = changesOf(whoOf(sheetFor)).any; held.pay = typed; return any;
+    const any = changesOf(whoOf(sheetFor)).any; held.pay = typed;
+    const hd = holdEd && holdEd.id === sheetFor && holdEd.open && sheetPart === "money" ? holdEd : null;          /* a day typed in Change and not saved yet */
+    return any || (!!hd && hd.value !== (txt(whoOf(sheetFor).holdUntil) || (moneyOf(whoOf(sheetFor)).hold.until || "")));
   },
   reopen() { if (whoOf(sheetFor)) openSheet(sheetFor, true); }
 };
@@ -164,6 +166,37 @@ function bondPart(b) {
   const st = bondState_(b); if (!st) return "";
   const h = holding(), on = h.bond == null ? !!st.was : h.bond;
   return "<h3 class=\"sh\">Bond, held apart</h3>" + bondTick(b, on, "cs-bond", "cs-bond");
+}
+/* ---------- the day the date is held until (version 49, brief section 4) ----------
+   While a booking waits on its deposit, its Money sheet says "Date held until Thu 17 Dec" (amber "Hold ended …" once it has
+   passed), with Change: a date box, Save and Cancel. Save goes to the tracker at once (Money "Hold until"), not with Confirm,
+   and says so with Undo, which puts back what was there. A typed day wins over the worked-out one; clearing it goes back. */
+let holdEd = null;              /* {id, open, value, said, undo}: one sheet's Change box, what is typed in it, and its last save */
+const holdState = id => holdEd && holdEd.id === id ? holdEd : (holdEd = { id, open: false, value: "", said: "", undo: undefined });
+/** The day worked out from the tracker, as if nothing were typed in Hold until. */
+const workedHold = b => moneyOf(Object.assign({}, b, { holdUntil: "" })).hold.until;
+function holdPart(b) {
+  const w = heldOf(b); if (!w) return "";
+  const st = holdState("b" + b.row), h = moneyOf(b).hold, worked = h.typed ? workedHold(b) : null, busy = !!st.busy;
+  const edit = st.open ? "<div class=\"hold-ed\" id=\"hold-ed\"><div class=\"fld\"><label for=\"hold-d\">Hold the date until</label><input class=\"inp wm-card\" id=\"hold-d\" type=\"date\" data-fid=\"hold-d\" value=\"" + esc(st.value) + "\"" + (busy ? " disabled" : "") + "></div>" +
+    "<div class=\"hold-b\"><button class=\"btn\" type=\"button\" data-do=\"hold-save\" data-fid=\"hold-save\"" + (busy ? " disabled" : "") + ">Save</button><button class=\"btn line\" type=\"button\" data-do=\"hold-cancel\" data-fid=\"hold-cancel\">Cancel</button></div>" +
+    (h.typed ? "<button class=\"linkbtn hold-auto\" type=\"button\" data-do=\"hold-auto\" data-fid=\"hold-auto\"" + (busy ? " disabled" : "") + ">" + (worked ? "Go back to the worked-out day, " + esc(heldDay(worked)) : "Go back to the worked-out day") + "</button>" : "") + "</div>" : "";
+  return "<div class=\"hold" + (w.ended ? " ended" : "") + "\" role=\"group\" aria-labelledby=\"hold-w\"><div class=\"hold-top\"><p class=\"hold-w\" id=\"hold-w\">" + esc(w.words) + "</p>" +
+    (st.open ? "" : "<button class=\"btn line hold-ch\" type=\"button\" data-do=\"hold-open\" data-fid=\"hold-open\" aria-expanded=\"false\" aria-controls=\"hold-ed\" aria-label=\"Change the day the date is held until\">Change</button>") + "</div>" +
+    (h.typed && !st.open ? "<p class=\"hold-n\">Typed in on the Money tab" + (worked ? ". Worked out, it would be " + esc(heldDay(worked)) : "") + ".</p>" : "") + edit +
+    "<p class=\"hold-said\" role=\"status\">" + (st.said ? esc(st.said) + (st.undo !== undefined ? " <button type=\"button\" class=\"la-undo\" data-do=\"hold-undo\" data-fid=\"hold-undo\">Undo</button>" : "") : "") + "</p></div>";
+}
+/** Saves Hold until (an ISO day, or "" to go back to the worked-out day) at once. undo = what to put back after, or undefined for none. */
+async function saveHold(b, value, said, undo) {
+  const id = "b" + b.row, st = holdState(id); if (st.busy) return;
+  st.busy = true; st.said = ""; st.undo = undefined;
+  const res = await save("saveClient", { kind: "booking", row: b.row, id: b.id, invoice: b.invoice, holdUntil: value }, data => { const y = data.bookings.find(r => r.row === b.row); if (y) y.holdUntil = value; });
+  st.busy = false;
+  if (res) { st.open = false; st.said = said; st.undo = undo; }
+  if (dlg.open && sheetKind === "client" && sheetFor === id) {
+    keepFocus(() => openSheet(id, true));
+    if (res) { const u = $("[data-fid=hold-undo]", dlg) || $("[data-fid=hold-open]", dlg); if (u) focusQuietly(u); }
+  }
 }
 /** What a change to the bond tick saves: a new Bond in or Bond back row, or (unticked) its rows marked removed. null = no change. */
 function bondChanges(b, on) {
@@ -351,6 +384,24 @@ Object.assign(TAPS, {
     const on = el.getAttribute("aria-pressed") !== "true";
     held.refundSent = on === !!txt(b.refundSent) ? null : on; el.setAttribute("aria-pressed", on);
   },
+  "hold-open": () => {
+    const b = whoOf(sheetFor); if (!b || sheetFor[0] !== "b") return;
+    const st = holdState(sheetFor); st.open = true; st.said = ""; st.undo = undefined; st.value = moneyOf(b).hold.until || "";
+    keepFocus(() => openSheet(sheetFor, true)); const box = $("#hold-d", dlg); if (box) focusQuietly(box);
+  },
+  "hold-cancel": () => { const st = holdState(sheetFor); st.open = false; keepFocus(() => openSheet(sheetFor, true)); const ch = $("[data-fid=hold-open]", dlg); if (ch) focusQuietly(ch); },
+  "hold-save": () => {
+    const b = whoOf(sheetFor); if (!b || sheetFor[0] !== "b") return;
+    const st = holdState(sheetFor), value = txt(($("#hold-d", dlg) || {}).value || st.value), was = txt(b.holdUntil);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) { say("Pick the day to hold the date until."); return; }
+    if (value === was) { st.open = false; keepFocus(() => openSheet(sheetFor, true)); return; }
+    saveHold(b, value, "Date held until " + heldDay(value) + ".", was);
+  },
+  "hold-auto": () => { const b = whoOf(sheetFor); if (b && sheetFor[0] === "b") saveHold(b, "", "Back to the worked-out day.", txt(b.holdUntil)); },
+  "hold-undo": () => {
+    const b = whoOf(sheetFor), st = holdState(sheetFor); if (!b || st.undo === undefined) return;
+    const back = st.undo; saveHold(b, back, "Put back as it was.", undefined);
+  },
   "cs-hist": el => { histOpen = !histOpen; el.setAttribute("aria-expanded", histOpen); $("#hist", dlg).classList.toggle("open", histOpen); },
   "h-remove": el => { if (!held || held.saving) return; held.remove = held.remove.concat(el.dataset.key); SHEETS.client.sync(); const back = $("[data-fid=\"hk-" + el.dataset.key + "\"]", dlg); focusQuietly(back); },
   "h-keep": el => { if (!held || held.saving) return; held.remove = held.remove.filter(k => k !== el.dataset.key); SHEETS.client.sync(); const back = $("[data-fid=\"hx-" + el.dataset.key + "\"]", dlg); focusQuietly(back); },
@@ -371,6 +422,8 @@ Object.assign(TAPS, {
   "q-details": el => openDetails(+el.dataset.who.slice(1)),
   "q-cancel": el => openCancel(+el.dataset.who.slice(1))
 });
+/* the hold's date box (version 49): held as it is typed, so a redraw keeps it */
+dlg.addEventListener("input", e => { if (sheetKind === "client" && e.target.id === "hold-d" && holdEd && holdEd.id === sheetFor) holdEd.value = e.target.value; });
 /* the amount box: held as it is typed, and shown ahead of what is paid */
 dlg.addEventListener("input", e => {
   if (sheetKind !== "client" || !held || e.target.id !== "other") return;

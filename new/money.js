@@ -91,7 +91,7 @@ const ROW_CHEV = "<i class=\"mq-chv\" aria-hidden=\"true\"></i>";
 function chaseList() {
   return (S.data.bookings || []).filter(b => txt(b.client)).map(b => ({ b, f: moneyOf(b) }))
     .filter(x => !x.f.cancelled && (x.f.stage === "waiting" || x.f.owing > 0))
-    .map(x => Object.assign(x, { late: lateOf(x.b), key: (x.f.next && x.f.next.due) || x.f.date || "9999-12-31" }))
+    .map(x => Object.assign(x, { late: lateOf(x.b), key: (x.f.next && (x.f.next.due || x.f.next.held)) || x.f.date || "9999-12-31" }))      /* version 49: a deposit by the day its date is held until */
     .sort((a, b) => (a.late ? 0 : 1) - (b.late ? 0 : 1) || (a.key < b.key ? -1 : a.key > b.key ? 1 : a.b.row - b.b.row));
 }
 const dayWords = n => n === 0 ? "today" : n > 0 ? "in " + n + " day" + (n === 1 ? "" : "s") : Math.abs(n) + " day" + (n === -1 ? "" : "s") + " ago";
@@ -100,13 +100,15 @@ function chaseWhat(x) {
   const f = x.f, n = f.next, what = n ? n.what : "Deposit", days = f.date ? Math.round((ms(f.date) - ms(todayIso())) / DAY) : null;
   if (x.late) return { red: true, words: x.late.what + " " + x.late.days + " day" + (x.late.days === 1 ? "" : "s") + " late", amount: n ? n.amount : null };      /* the app's late rule and wording */
   if (f.stage === "waiting" && days != null && days <= 14) return { red: true, words: what + ", event " + dayWords(days), amount: n ? n.amount : null };      /* a deposit still not in, the event close */
+  const hold = heldOf(x.b);                   /* version 49: the day the date is held until, amber once it has passed (never late) */
+  if (hold) return { red: false, amber: hold.ended, words: what + ", " + hold.words.charAt(0).toLowerCase() + hold.words.slice(1), amount: n ? n.amount : null };
   return { red: false, words: what + (n && n.due ? ", due " + fmt(n.due) : f.date ? ", event " + fmt(f.date) : ", no date yet"), amount: n ? n.amount : null };
 }
 function chaseRow(x) {
   const w = chaseWhat(x), bond = x.f.bond === "due" ? " · bond not in yet" : "", amt = w.amount != null ? money(w.amount) : "";
   return "<button class=\"mq-row wm-card\" type=\"button\" data-do=\"chase\" data-row=\"" + x.b.row + "\" data-fid=\"ch-" + x.b.row + "\" aria-haspopup=\"dialog\" aria-label=\"" +
     esc(x.b.client + ". " + w.words + bond + (amt ? ". " + amt : "") + ". Log the payment") + "\"><span class=\"mq-t\"><b>" + esc(x.b.client) + "</b>" +
-    "<span class=\"mq-w\">" + (w.red ? "<span class=\"mq-red\">" + esc(w.words) + "</span>" + esc(bond) : esc(w.words + bond)) + "</span></span>" + (amt ? "<span class=\"mq-amt\">" + amt + "</span>" : "") + ROW_CHEV + "</button>";
+    "<span class=\"mq-w\">" + (w.red || w.amber ? "<span class=\"" + (w.red ? "mq-red" : "mq-amber") + "\">" + esc(w.words) + "</span>" + esc(bond) : esc(w.words + bond)) + "</span></span>" + (amt ? "<span class=\"mq-amt\">" + amt + "</span>" : "") + ROW_CHEV + "</button>";
 }
 function drawChase() {
   const box = $("#m-chase"); if (!box) return;

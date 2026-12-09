@@ -661,6 +661,10 @@ function payDetails_() {
 }
 payDetails_.none = () => ({ bank: '', accountName: '', accountNumber: '', signedBy: '', phone: '' });
 
+/* Version 49: the day the date is held until for the deposit, typed on the Money tab when it differs from the worked-out day
+   (the day the booking email went plus the Prices tab's "Date held for (days)"). Read when the heading is there; saving needs it. */
+const HOLD_UNTIL = 'Hold until';
+
 /*
  * Version 40: the booking email, made as a draft in the business account's Gmail (the script runs as it). It is never sent from
  * here: Aadil checks it in Gmail and presses send. The app makes the words and the two PDFs; the email goes to the booking's
@@ -914,6 +918,7 @@ function readBookings_(day, problems) {
       emailDraft: emailIds_(money.cell(i, EMAIL.heading)).draft,           // version 40: the booking email's draft and thread, and when it went
       emailThread: emailIds_(money.cell(i, EMAIL.heading)).thread,
       invoiceSent: day(money.cell(i, EMAIL.sent)),
+      holdUntil: day(money.cell(i, HOLD_UNTIL)),          // version 49: a typed "Hold until", or '' (also when the heading isn't there)
       bookedDraft: emailIds_(money.cell(i, EMAIL.heading)).booked,          // version 41: the You're booked draft, and when it went
       bookedSent: emailIds_(money.cell(i, EMAIL.heading)).bookedSent,
 
@@ -1922,7 +1927,8 @@ function enquiryRow_(arg) {
  *   details: {heading: value}    from the info sheet's Edit (version 30): any of DETAIL_FIELDS, only the ones that changed; an
  *                                empty value clears the cell, but the name can't be emptied
  *   notes: ['a note', ...]       the notes, one a line (all of them: the cell is replaced; none clears it)
- *   times: {'Setup time': '14:30', 'Start time': '16:00'}   on the Event day tab, as setEventDay writes them; '' clears one}
+ *   times: {'Setup time': '14:30', 'Start time': '16:00'}   on the Event day tab, as setEventDay writes them; '' clears one
+ *   holdUntil: 'yyyy-mm-dd'      version 49: the day the date is held until, on the Money tab ("Hold until"); '' clears it}
  * An enquiry: arg = {kind: 'enquiry', row, name, and any of source, status, eventDate}. Waiting on deposit makes the booking,
  *   as setEnquiryStatus does, with the new source if one is given.
  */
@@ -1965,6 +1971,13 @@ function saveClient_(arg) {
       return { heading: heading, type: EVENT_FIELDS[heading], text: String(arg.times[heading] == null ? '' : arg.times[heading]).trim() };
     });
     if (items.length) writes = writes.concat(checked_(sideTab_(TAB.eventDay), row, items, lists));
+  }
+
+  if (has_(arg, 'holdUntil')) {                  // version 49: on the Money tab, beside Invoice sent
+    const hold = String(arg.holdUntil == null ? '' : arg.holdUntil).trim();
+    if (hold && !/^\d{4}-\d{2}-\d{2}$/.test(hold)) throw new Error('Pick the day to hold the date until.');
+    need_(money, HOLD_UNTIL);
+    writes = writes.concat(checked_(money, row, [{ heading: HOLD_UNTIL, type: 'date', text: hold }], lists));
   }
 
   const removing = Array.isArray(arg.remove) ? arg.remove : [];

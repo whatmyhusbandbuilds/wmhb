@@ -30,7 +30,11 @@ const KEEN_WORDS = {
   /* an event closer than its terms allow (Aadil, 2 Dec): everything is due with the deposit, within 48 hours of the invoice */
   dueNow: "Due 48 hours after the invoice is sent",
   allDue: span => "The event is under " + span + " away, so it is all due with the deposit.",
-  depositDue: "Due 48 hours after the invoice is sent",
+  /* version 49: the deposit locks in the date, which is held for the tracker's days ("Date held for (days)", Prices) after the
+     invoice is sent, or until the balance is due when that comes sooner */
+  held: days => "Date held for " + kfPlural(days, "day") + " after the invoice is sent",
+  heldToBalance: "Date held until the balance is due",
+  noHold: "No “Date held for (days)” row in the Prices tab’s Booking terms",
   noDeposit: "No deposit is set for this package on the Prices tab.",
   pick: "Pick a package to see what they pay.",
   noEmail: "No email yet. Add it in Details before the booking email.",
@@ -104,7 +108,7 @@ function keenPay(v, made) {           /* made: a booking already made (the invoi
   const deposit = depositOf({ pkg: name, type: v["Event type"], invoice: "" }, T, total);
   const date = /^\d{4}-\d{2}-\d{2}$/.test(txt(v["Event date"])) ? v["Event date"] : null, dueDays = pkg ? pkg.dueDays : null;
   const due = date && dueDays != null ? addDays(date, -dueDays) : null;
-  return { ready: true, name, pkg, rows, total, deposit, balance: deposit == null ? null : Math.max(0, total - deposit), due, dueNow: !!due && due <= todayIso(), dueDays,
+  return { ready: true, name, pkg, rows, total, deposit, balance: deposit == null ? null : Math.max(0, total - deposit), due, dueNow: !!due && due <= todayIso(), dueDays, holdDays: T.holdDays,
     bond: pkg && pkg.bond && T.bond != null ? T.bond : null, kind: kfKind(pkg, v["Event type"]) };
 }
 /** The line under the box: where the numbers come from. Version 48: the deposit is always said as its amount ($200, or $400 for
@@ -117,6 +121,8 @@ function keenNote(p, type) {
   const span = kfSpan(p.dueDays);
   return "Worked out for you: " + who + " deposit is " + deposit + ", and its balance" + (p.bond != null ? " and bond are" : " is") + " due " + span + " before." + (p.dueNow ? " " + KEEN_WORDS.allDue(span) : "");
 }
+/** Under the deposit (version 49): how long the date is held once the invoice goes, or the close-in rule. */
+const keenHeld = p => p.dueNow ? KEEN_WORDS.dueNow : p.holdDays == null ? KEEN_WORDS.noHold : p.due && addDays(todayIso(), p.holdDays) > p.due ? KEEN_WORDS.heldToBalance : KEEN_WORDS.held(p.holdDays);
 /** The What they pay box (form-bottom.png): one row for each thing charged, the total, then the deposit, balance and bond. */
 function keenPayHtml(p, type) {
   if (!p.ready) return "<div class=\"wm-card kf-pay\"><p class=\"kf-quiet\">" + KEEN_WORDS.pick + "</p></div>";
@@ -124,7 +130,7 @@ function keenPayHtml(p, type) {
   const due = p.dueNow ? KEEN_WORDS.dueNow : p.due ? "Due " + kfDay(p.due) : "";
   let html = p.rows.map(r => row(r.label, r.amount)).join("") + row("Total", p.total, "", "kf-tot");
   if (p.deposit == null) html += row("To pay", p.total, due);
-  else html += row("Deposit, holds the date", p.deposit, KEEN_WORDS.depositDue) + row("Balance", p.balance, due);
+  else html += row("Deposit, locks in the date", p.deposit, keenHeld(p)) + row("Balance", p.balance, due);
   if (p.bond != null) html += row("Bond, refundable", p.bond, due);
   return "<div class=\"wm-card kf-pay\">" + html + "</div><p class=\"dnote left kf-note\">" + esc(keenNote(p, type)) + "</p>";
 }

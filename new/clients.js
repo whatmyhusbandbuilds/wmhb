@@ -109,7 +109,8 @@ const statusWords = i => i.kind === "booked" ? "Booked (paid)" : i.kind === "dep
   : i.kind === "waiting" ? "Waiting on deposit" : i.status === "New" ? "Enquiry: new" : "Enquiry: waiting on response";
 function badges(i) {
   const t = statusWords(i);
-  return "<span class=\"badge " + i.kind + "\">" + esc(t) + "</span>" + (clashes(i) ? "<span class=\"badge clashb\">" + (i.booking ? "No guestbook free" : "Both guestbooks out") + "</span>" : "");
+  const hold = i.booking && i.kind === "waiting" && heldOf(i.ref);            /* version 49: the day the date is held until */
+  return "<span class=\"badge " + i.kind + "\">" + esc(t) + "</span>" + (hold ? "<span class=\"badge " + (hold.ended ? "ended" : "held") + "\">" + esc(hold.words) + "</span>" : "") + (clashes(i) ? "<span class=\"badge clashb\">" + (i.booking ? "No guestbook free" : "Both guestbooks out") + "</span>" : "");
 }
 /* In a sentence a name loses any note in brackets: "Jess (example)" reads as "Jess". */
 const plain = i => withoutBrackets(i.name);
@@ -199,8 +200,10 @@ const SHIELD = on => "<svg width=\"15\" height=\"17\" viewBox=\"0 0 24 26\" aria
 /** How full a Deposit received tile is: 1/3 + 2/3 x (received - deposit) / (total - deposit), from a third to all of it. */
 function depositFill(f) { const dep = f.deposit || 0, part = f.total > dep ? (f.received - dep) / (f.total - dep) : 0; return Math.max(1 / 3, Math.min(1, 1 / 3 + 2 / 3 * part)); }
 /* Late money (version 23, Aadil's D). A booking is late when its next payment is past the due date the Money tab shows for
-   it ("Next: Deposit … due …", "Next: Balance … due …"), so the two always agree: the deposit by the date in the tracker's
-   Next step, the final payment by that or by the package's own due time before the event (Prices). Booked and Done owe
+   it ("Next: Deposit … due …", "Next: Balance … due …"), so the two always agree: the final payment by the date in the tracker's
+   Next step or by the package's own due time before the event (Prices). Version 49: a deposit has no due day, only the day its
+   date is held until, and a hold that has ended is never late (heldOf); only close in, when everything is due together 48 hours
+   after the booking email went, can a deposit be late. Booked and Done owe
    nothing, so they are never late. An enquiry is urgent when its event is so close that its payment would already be due if
    it booked today: within the shortest due time of the packages for its kind of event (of all packages if its kind isn't
    known). */
@@ -210,6 +213,19 @@ function lateOf(b) {
   if (f.cancelled || (f.stage !== "waiting" && f.stage !== "deposit") || !f.next || !f.next.due || f.next.due >= today) return null;
   return { days: Math.round((ms(today) - ms(f.next.due)) / DAY), what: f.stage === "waiting" ? "Deposit" : "Final payment" };
 }
+/**
+ * Version 49 (Aadil, 10 Dec): a booking waiting on its deposit while its date is held ("Date held until Thu 17 Dec"), or once
+ * the hold has ended ("Hold ended Thu 17 Dec. Check in with them.", amber, never late: it stays Waiting on deposit). Null when
+ * there is no hold to tell (close in, the deposit is due on a day; or the tracker has no hold days).
+ */
+function heldOf(b) {
+  const f = moneyOf(b), n = f.next;
+  if (f.cancelled || f.stage !== "waiting" || !n || !n.held || n.due) return null;
+  const day = heldDay(n.held);
+  return n.ended ? { ended: true, day: n.held, short: "Hold ended " + day, words: "Hold ended " + day + ". Check in with them." } : { ended: false, day: n.held, short: "Date held until " + day, words: "Date held until " + day };
+}
+/** "Thu 17 Dec", with the year when it isn't this year. */
+const heldDay = iso => fmt(iso) + (dParts(iso).y !== +todayIso().slice(0, 4) ? " " + dParts(iso).y : "");
 /** The day an enquiry's full payment would be due if it booked: its event date less the shortest "Balance due (days before)"
     of the packages for its kind of event (all packages if its kind isn't known). Null with no date or no due time. */
 function enquiryDue(q) {

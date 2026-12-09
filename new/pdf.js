@@ -22,7 +22,8 @@ const PDF_WORDS = {
   failed: "Couldn’t make the PDF. Check your internet, then close this and try again.",
   gst: "Not GST registered, no GST charged.",
   thanks: "Thank you for booking with us.",
-  within: "Within 48 hours"
+  lockIn: "To lock in your date",              /* version 49: the deposit with no day to name (its hold has ended) */
+  beforeEvent: "Before your event"
 };
 const PDF_NOTES = {
   "package": "Delivery, setup and pack-down, the vintage phone, soft lighting and every video sent to you.",
@@ -152,33 +153,65 @@ function pdfLinesOff(b) {
   const p = keenPay(pdfValues(b), true), lines = p.ready ? p.total : 0, theirs = num(b.total);
   return Math.abs(lines - theirs) < 0.005 ? "" : PDF_WORDS.linesOff(lines, theirs);
 }
-/** When the balance is due: the date Money shows (moneyOf), or the form's; and whether the event is closer than its terms allow. */
+/**
+ * When the balance is due: the date Money shows (moneyOf), or the form's; and whether the event is closer than its terms allow
+ * (judged on the day the email went, or today before it goes). Close in, everything is due 48 hours after it goes, as a day
+ * (version 49: named, never "within 48 hours"). told = what the client is told about the deposit (depositTold).
+ */
 function pdfDue(b, p) {
-  const f = moneyOf(b), terms = f.termsDue || p.due, closeIn = !!terms && terms <= (f.depositDue ? txt(b.invoiceSent) : todayIso());      /* version 40: by the day the email went, once it has */
-  return { due: closeIn ? f.depositDue : terms, closeIn, depositDue: f.depositDue };
+  const f = moneyOf(b), terms = f.termsDue || p.due, sent = /^\d{4}-\d{2}-\d{2}$/.test(txt(b.invoiceSent)) ? b.invoiceSent : null, from = sent || todayIso();
+  const closeIn = !!terms && terms <= from;
+  return { due: closeIn ? addDays(from, 2) : terms, closeIn, told: depositTold(b) };
 }
+/**
+ * Version 49 (Aadil, 10 Dec): what the client reads about the deposit's day, the same in the email and on the invoice. A client
+ * never sees a deposit day that has passed. kind: "soon" (close in: everything due on day), "held" (the date is held until day),
+ * "free" (the hold has ended and the date is still free), "taken" (it has ended, and another booking that isn't cancelled has
+ * paid its deposit for that date), "none" (the tracker has no hold days, so no day is named).
+ */
+function depositTold(b) {
+  const h = moneyOf(b).hold;
+  if (h.soon) return { kind: "soon", day: h.allDue };
+  if (h.until && !h.ended) return { kind: "held", day: h.until };
+  if (h.until) return { kind: dateTaken(b) ? "taken" : "free", day: null };
+  return { kind: "none", day: null };
+}
+/** Another booking that isn't cancelled has this one's event date, with its deposit paid. */
+function dateTaken(b) {
+  const d = txt(b.date);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+  return (S.data.bookings || []).some(o => o.row !== b.row && txt(o.client) && txt(o.date) === d && !isFree(o) && (f => !f.cancelled && ["deposit", "booked", "done"].includes(f.stage))(moneyOf(o)));
+}
+/* a hold day as the client reads it, with the year only when it isn't this year: "Thursday 17 December", "Thu 17 Dec", "17 Dec" */
+const otherYear = iso => dParts(iso).y !== +todayIso().slice(0, 4);
+const holdLong = iso => { const p = dParts(iso); return FULL_DAYS[new Date(ms(iso)).getUTCDay()] + " " + p.d + " " + MONTHS[p.m] + (otherYear(iso) ? " " + p.y : ""); };
+const holdShort = iso => { const p = dParts(iso); return p.wd + " " + p.d + " " + p.mo + (otherYear(iso) ? " " + p.y : ""); };
 
 /**
  * The invoice, from the booking as the tracker holds it. Issued is today until version 40 stores the day it is sent (so there
- * is no Updated line yet). An event closer than its terms allow (Aadil, 2 Dec): everything is due with the deposit, within 48 hours.
+ * is no Updated line yet). An event closer than its terms allow (Aadil, 2 Dec): everything is due with the deposit, 48 hours after
+ * the email goes, named as a day. Otherwise the deposit's row names the day the date is held until (version 49).
  */
 function invoiceOf(b) {
-  const p = keenPay(pdfValues(b), true), f = moneyOf(b), pay = S.data.pay || {}, { due, closeIn, depositDue } = pdfDue(b, p);
+  const p = keenPay(pdfValues(b), true), f = moneyOf(b), pay = S.data.pay || {}, { due, closeIn, told } = pdfDue(b, p);
   const total = num(b.total), received = f.received, deposit = f.deposit != null ? f.deposit : p.deposit, bondPaid = f.bond === "held" || f.bond === "back";
   const lines = p.rows.map(r => ({ title: r.key === "package" ? r.label + (b.date ? " (" + pdfLong(b.date) + ")" : "") : r.key === "Custom board and screen" ? "Custom board design" : r.label,
     note: PDF_NOTES[r.key] || "", amount: r.amount }));
-  const words = iso => pdfDay(iso).replace(/^(\w{3})\w*/, "$1"), by = due ? words(due) : PDF_WORDS.within, rows = [];      /* due: version 40's sent date + 48 hours when close in */
+  const words = iso => pdfDay(iso).replace(/^(\w{3})\w*/, "$1"), by = due ? words(due) : PDF_WORDS.beforeEvent, rows = [];      /* due: 48 hours after the email goes when close in, as a day */
   if (received > 0) rows.push({ what: "Paid so far", note: ", " + (received >= total ? "in full" : deposit != null && received > deposit ? "your deposit and part of the balance" : deposit != null && received < deposit ? "part of your deposit" : "your deposit"), due: "Paid, thank you", amount: received, paid: true });
   const depositLeft = deposit == null ? 0 : Math.max(0, Math.min(deposit, total) - received), balance = Math.max(0, total - Math.max(received, deposit == null ? 0 : Math.min(deposit, total)));
-  if (depositLeft > 0) rows.push({ what: received > 0 ? "Rest of the deposit" : "Deposit", note: "", due: depositDue ? words(depositDue) : PDF_WORDS.within, amount: depositLeft });
+  if (depositLeft > 0) rows.push({ what: received > 0 ? "Rest of the deposit" : "Deposit", note: "", due: told.kind === "soon" ? words(told.day) : told.day ? holdShort(told.day) : PDF_WORDS.lockIn, amount: depositLeft });      /* version 49: the day the date is held until (close in, the day everything is due, as the rows under it say it) */
   if (balance > 0) rows.push({ what: "Balance remaining", note: "", due: by, amount: balance });
   if (p.bond != null) rows.push({ what: "Refundable bond", note: ", returned within 7 days of your event", due: bondPaid ? "Paid, thank you" : by, amount: p.bond, paid: bondPaid });
   const dueTotal = rows.filter(r => !r.paid).reduce((s, r) => s + r.amount, 0), later = balance > 0 || (p.bond != null && !bondPaid);
-  const soon = depositDue || (later && due), dueLabel = !dueTotal ? "Nothing to pay" : later && due ? "Due by " + pdfShort(due) : soon ? "Due by " + pdfShort(soon) : "Due within 48 hours";
+  const soon = told.day, dueLabel = !dueTotal ? "Nothing to pay" : later && due ? "Due by " + pdfShort(due) : soon ? "Due by " + pdfShort(soon, otherYear(soon)) : depositLeft > 0 ? PDF_WORDS.lockIn : "Due " + PDF_WORDS.beforeEvent.toLowerCase();
   const owed = balance > 0 && p.bond != null && !bondPaid ? "the balance and bond" : balance > 0 ? "the balance" : p.bond != null && !bondPaid ? "the bond" : "";
-  const steps = [depositLeft > 0 || (deposit == null && !received) ? "Pay your deposit within 48 hours to lock in your date." : "Deposit received: your date is locked in.",
+  const first = told.kind === "held" ? "Pay your deposit by " + holdShort(told.day) + " to lock in your date. We’re holding it for you until then."
+    : told.kind === "soon" ? "Pay your deposit by " + holdShort(told.day) + " to lock in your date." : told.kind === "free" ? "Your date is still free. Pay your deposit to lock it in."
+    : told.kind === "taken" ? "Your deposit locks in your date." : "Pay your deposit to lock in your date.";
+  const steps = [depositLeft > 0 || (deposit == null && !received) ? first : "Deposit received: your date is locked in.",
     "Tell us the venue and if there’s power nearby.",
-    !owed ? "Everything is paid, thank you." : "Pay " + owed + (due ? " by " + pdfShort(due) + "." : " within 48 hours.")];
+    !owed ? "Everything is paid, thank you." : "Pay " + owed + (due ? " by " + pdfShort(due) + "." : " before your event.")];
   return { number: txt(b.invoice), client: txt(b.client), email: txt(b.email), type: typeShown(b) || "", day: b.date ? pdfDay(b.date) : "Date to be confirmed", venue: pdfVenue(b) || "Venue to be confirmed",
     issued: pdfShort(todayIso(), true), lines, total, rows, dueLabel, dueTotal, steps, closeIn,
     pay: { bank: txt(pay.bank), name: txt(pay.accountName), number: txt(pay.accountNumber) }, file: pdfInvoiceName(b) };

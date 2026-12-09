@@ -97,10 +97,17 @@ function emptyFace(item) {
 /** Who is already on a day, for its add card: everyone still going ahead, bookings first (the most urgent first), then enquiries. */
 const dayAlready = iso => S.items.filter(i => i.live && i.date === iso).sort((a, b) => (a.booking ? URGENT[a.kind] : 9) - (b.booking ? URGENT[b.kind] : 9));
 const cardIcon = (paths, size) => "<svg class=\"fic\" width=\"" + size + "\" height=\"" + size + "\" viewBox=\"0 0 24 24\" aria-hidden=\"true\">" + paths + "</svg>";
-/** The status chip: what is late, if anything ("Deposit 5 days late"), or where it is up to. */
+/** The status chip: what is late, if anything ("Deposit 5 days late"), or where it is up to. Version 49: waiting on the deposit, the
+    day the date is held until, or amber once that has passed ("Hold ended Mon 7 Dec", with "Check in with them." for a screen
+    reader only, so the card's top row stays on one line). Gives back HTML. */
 function cardChip(item) {
   const late = lateOf(item.ref);
-  if (late) return late.what + " " + late.days + " day" + (late.days === 1 ? "" : "s") + " late";
+  if (late) return esc(late.what + " " + late.days + " day" + (late.days === 1 ? "" : "s") + " late");
+  const hold = item.kind === "waiting" && heldOf(item.ref);
+  if (hold) return esc(hold.short) + (hold.ended ? "<span class=\"sr\">. Check in with them.</span>" : "");
+  return esc(cardChipWords(item));
+}
+function cardChipWords(item) {
   const f = item.kind === "deposit" ? moneyOf(item.ref) : null;                 /* deposit in: how much is left (version 26) */
   return f && f.owing > 0 ? CARD_CHIP.deposit + ", " + money(f.owing) + " to pay" : CARD_CHIP[item.kind];
 }
@@ -152,7 +159,7 @@ function cardFace(item) {
   const dp = f.date && dParts(f.date);
   const lines = [times || "Time not set yet", [txt(b.type), f.free ? "free event" : txt(b.pkg)].filter(Boolean).join(", "), where || "Venue not set yet"];
   return "<div class=\"fbk s-" + item.kind + (leaf ? " hasleaf" : "") + "\">" +
-    "<div class=\"finfo\"><div class=\"fbt\"><span class=\"fbd\"" + (dp ? " data-short=\"" + dp.d + " " + dp.mo + "\"" : "") + ">" + esc(f.date ? fmt(f.date) : "No date yet") + "</span><span class=\"fchip" + (lateOf(b) ? " late" : "") + "\">" + esc(cardChip(item)) + "</span>" + shield + "</div>" +
+    "<div class=\"finfo\"><div class=\"fbt\"><span class=\"fbd\"" + (dp ? " data-short=\"" + dp.d + " " + dp.mo + "\"" : "") + ">" + esc(f.date ? fmt(f.date) : "No date yet") + "</span><span class=\"fchip" + (lateOf(b) ? " late" : (h => h && h.ended ? " amber" : "")(heldOf(b))) + "\">" + cardChip(item) + "</span>" + shield + "</div>" +
     "<h2 class=\"fbn\" id=\"fc-name\" tabindex=\"-1\">" + esc(b.client) + "</h2>" +
     (gbWords(item) ? "<p class=\"fgb\">" + gbWords(item) + "</p>" : "") +      /* on a day with two bookings or more (version 37) */
     /* the time, the event and the venue are one button for the client's details (version 24); it looks just as before */

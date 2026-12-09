@@ -2075,3 +2075,23 @@ dl.xd-dl{margin:14px 0 0}
 .mv-line[hidden]{display:none}
 @media (min-width:1000px){.segbox{width:560px}}
 @media (max-width:359px){.two.cg{grid-template-columns:minmax(0,1fr) 148px}.c-date{padding:0 8px;font-size:15px}}      /* the date fits beside What at 320 */
+
+/* ---------- version 49: the date held until (never late: amber once the hold has ended) ---------- */
+.mq-amber{padding:1px 7px;border-radius:8px;background:var(--st-amber);color:#1C1B15;font-weight:800;text-shadow:none;line-height:1.65;-webkit-box-decoration-break:clone;box-decoration-break:clone}      /* wraps line by line, each line its own pill */
+.fchip.amber{background:var(--st-amber);color:#1C1B15;text-shadow:none}
+.badge.held{border-color:transparent;background:var(--tint);color:var(--text);box-shadow:none;text-shadow:none;white-space:normal}
+.badge.ended{border-color:transparent;background:var(--st-amber);color:#1C1B15;box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 1px 2px rgba(0,0,0,.6);text-shadow:none;white-space:normal}
+.hold{margin:16px 0 4px;padding:12px 14px;border-radius:14px;background:var(--faint);box-shadow:inset 0 0 0 1px var(--line)}
+.hold-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.hold-w{margin:0;font-size:15px;font-weight:800;line-height:1.35}
+.hold.ended .hold-w{padding:3px 9px;border-radius:9px;background:var(--st-amber);color:#1C1B15;text-shadow:none}
+.hold-top .hold-ch{flex:none;width:auto;min-height:44px;padding:0 16px;font-size:15px}
+.hold-n{margin:6px 0 0;font-size:13px;line-height:1.4;color:var(--mute)}
+.hold-ed{margin-top:10px}
+.hold-ed .fld{margin:0}
+.hold-b{display:flex;gap:10px;margin-top:10px}
+.hold-b .btn{flex:1;width:auto}
+.hold-auto{display:block;margin-top:6px;font-size:14px}
+.hold-said{margin:8px 0 0;font-size:13.5px;font-weight:700;line-height:1.4}
+.hold-said:empty{display:none}
+.em-taken{margin:0 0 12px}
