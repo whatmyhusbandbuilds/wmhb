@@ -1782,22 +1782,55 @@ function readReceipt_(arg) {
   if (typeof Drive === 'undefined' || !Drive.Files || !Drive.Files.create) return { text: '', off: true };
   return { text: readText_(Utilities.newBlob(Utilities.base64Decode(photo.data), photo.mime, RECEIPTS.reading)) };
 }
+/*
+ * Version 48.1: Apps Script's Drive service (v3) fetches the exported text, then treats a body that isn't JSON as a failure:
+ * Drive.Files.export throws "Response code: 200. Message: " followed by the whole text. A 200 is the export working, so
+ * that text is taken. Any other failure becomes the one fixed message below, so what a photo says (a bank screenshot's
+ * account numbers, say) never reaches an error, a log or the app's error line. The temporary Doc is always removed.
+ */
+const READ_FAILED = 'Couldn’t read that photo, so type the details in.';
+const EXPORT_200 = /^(?:[A-Za-z.]*Exception:\s*)?Response code: 200\. Message: ([\s\S]*)$/;
 function readText_(blob) {
   let made = null;
   try {
     made = Drive.Files.create({ name: RECEIPTS.reading, mimeType: 'application/vnd.google-apps.document' }, blob, { ocrLanguage: 'en', fields: 'id' });
-    const out = Drive.Files.export(made.id, 'text/plain', { alt: 'media' });
+    let out;
+    try {
+      out = Drive.Files.export(made.id, 'text/plain', { alt: 'media' });
+    } catch (err) {
+      const said = EXPORT_200.exec(String((err && err.message) || '')) || EXPORT_200.exec(String(err || ''));
+      if (!said) throw err;
+      return said[1];
+    }
     if (typeof out === 'string') return out;
     if (out && typeof out.getDataAsString === 'function') return out.getDataAsString('UTF-8');
     if (Array.isArray(out)) return Utilities.newBlob(out).getDataAsString('UTF-8');
     return '';
+  } catch (err) {
+    throw new Error(READ_FAILED);            // never the error's own words: they may hold the photo's text
   } finally {
     if (made && made.id) {
       try { Drive.Files.remove(made.id); } catch (err) { try { DriveApp.getFileById(made.id).setTrashed(true); } catch (err2) { /* nothing more to do */ } }
     }
   }
 }
-/** Run from the editor after adding the Drive API service: reads the newest photo in 08 Receipts and shows its first lines. */
+/**
+ * What a reading found, as yes or no only, for testReceiptReading's log: a shop's name near the top, an amount on a total
+ * or payment line, and a date (day first, as NZ receipts write it). Nothing of the text itself is given back.
+ */
+function readFound_(text) {
+  const lines = String(text || '').split(/\r?\n/).map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const money = /\$?\s?\d{1,3}(?:,\d{3})*[.,]\d{2}(?!\d)/, paid = /\b(total|amount due|balance due|to pay|eftpos|visa|master\s*card|card|cash|paid)\b/i;
+  const amount = lines.some((line, i) => paid.test(line) && !/sub\s*-?\s*total/i.test(line) && (money.test(line) || (i + 1 < lines.length && money.test(lines[i + 1]))));
+  const header = /\b(tax\s+invoice|invoice|receipt|gst|welcome|thank|phone|ph\b|tel\b|www\.|http|date|time)\b/i;
+  const shop = lines.slice(0, 6).some(line => (line.match(/[A-Za-z]/g) || []).length >= 3 && !header.test(line) && !money.test(line) && !/\d{3,}/.test(line));
+  const date = /\b(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\b|\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b|\b\d{1,2}(?:st|nd|rd|th)?[\s-]+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?[\s,-]+(\d{4}|\d{2})\b/i.test(lines.join('\n'));
+  return { shop: shop, amount: amount, date: date };
+}
+/**
+ * Run from the editor after adding the Drive API service: reads the newest photo in 08 Receipts and logs only its file name,
+ * how many characters were read, and whether a shop, an amount and a date were found. Never any of the text (version 48.1).
+ */
 function testReceiptReading() {
   if (typeof Drive === 'undefined' || !Drive.Files || !Drive.Files.create) { console.log('Add the Drive API service first: Services, +, Drive API, Add.'); return 'off'; }
   const top = receiptsFolder_(false);
@@ -1808,8 +1841,10 @@ function testReceiptReading() {
   const years = top.getFolders();
   while (years.hasNext()) look(years.next());
   if (!newest) { console.log('There is no photo in "' + RECEIPTS.folder + '" to read yet.'); return 'none'; }
-  const text = readText_(newest.getBlob());
-  console.log('Read "' + newest.getName() + '": ' + text.length + ' characters. ' + (text.trim() ? 'First lines: ' + text.trim().split(/\r?\n/).slice(0, 4).join(' | ') : 'No text found.'));
+  let text;
+  try { text = readText_(newest.getBlob()); } catch (err) { console.log('Read "' + newest.getName() + '": ' + READ_FAILED); return 'failed'; }
+  const found = readFound_(text), yes = flag => flag ? 'yes' : 'no';
+  console.log('Read "' + newest.getName() + '": ' + text.length + ' characters. Shop: ' + yes(found.shop) + '. Amount: ' + yes(found.amount) + '. Date: ' + yes(found.date) + '.');
   return text.length ? 'read' : 'empty';
 }
 
