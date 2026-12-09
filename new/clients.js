@@ -200,8 +200,10 @@ const SHIELD = on => "<svg width=\"15\" height=\"17\" viewBox=\"0 0 24 26\" aria
 /** How full a Deposit received tile is: 1/3 + 2/3 x (received - deposit) / (total - deposit), from a third to all of it. */
 function depositFill(f) { const dep = f.deposit || 0, part = f.total > dep ? (f.received - dep) / (f.total - dep) : 0; return Math.max(1 / 3, Math.min(1, 1 / 3 + 2 / 3 * part)); }
 /* Late money (version 23, Aadil's D). A booking is late when its next payment is past the due date the Money tab shows for
-   it ("Next: Deposit … due …", "Next: Balance … due …"), so the two always agree: the deposit by the date in the tracker's
-   Next step, the final payment by that or by the package's own due time before the event (Prices). Booked and Done owe
+   it ("Next: Deposit … due …", "Next: Balance … due …"), so the two always agree: the final payment by the date in the tracker's
+   Next step or by the package's own due time before the event (Prices). Version 49: a deposit has no due day, only the day its
+   date is held until, and a hold that has ended is never late (heldOf); only close in, when everything is due together 48 hours
+   after the booking email went, can a deposit be late. Booked and Done owe
    nothing, so they are never late. An enquiry is urgent when its event is so close that its payment would already be due if
    it booked today: within the shortest due time of the packages for its kind of event (of all packages if its kind isn't
    known). */

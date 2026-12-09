@@ -661,15 +661,16 @@ function payDetails_() {
 }
 payDetails_.none = () => ({ bank: '', accountName: '', accountNumber: '', signedBy: '', phone: '' });
 
+/* Version 49: the day the date is held until for the deposit, typed on the Money tab when it differs from the worked-out day
+   (the day the booking email went plus the Prices tab's "Date held for (days)"). Read when the heading is there; saving needs it. */
+const HOLD_UNTIL = 'Hold until';
+
 /*
  * Version 40: the booking email, made as a draft in the business account's Gmail (the script runs as it). It is never sent from
  * here: Aadil checks it in Gmail and presses send. The app makes the words and the two PDFs; the email goes to the booking's
  * Email on the tracker. Money "Booking email" keeps the draft's id and its thread's id; once that thread has a sent message,
  * its date goes under Money "Invoice sent" and the two PDFs are filed in 02 Client Invoices, in a folder "NNN, Name".
  */
-/* Version 49: the day the date is held until for the deposit, typed on the Money tab when it differs from the worked-out day
-   (the day the booking email went plus the Prices tab's "Date held for (days)"). Read when the heading is there; saving needs it. */
-const HOLD_UNTIL = 'Hold until';
 const EMAIL = { heading: 'Booking email', sent: 'Invoice sent', from: 'What My Husband Builds', invoices: '02 Client Invoices',
   notApproved: 'Gmail isn’t approved yet. Ask Claude chat for the two-minute steps.' };
 const gmailRefused_ = err => /permission|authori[sz]/i.test(String((err && err.message) || err));
