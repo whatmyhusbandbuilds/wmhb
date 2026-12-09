@@ -69,16 +69,18 @@ const sum = (list, key) => list.reduce((s, x) => s + num(x[key || "amount"]), 0)
 /**
  * No amount and no number of days is written in this app. They come from the Prices tab (tracker v3):
  *  - the packages table, headings in row 5: B Package, C For, F Bond? (Yes or No), O Balance due (days before),
- *    P Deposit (words: "30% of the total", or an amount such as "$200");
- *  - the booking terms under it: C29 the smallest deposit that marks a booking Booked, C30 the bond,
- *    C31 the invoice number the old 7-day terms run up to.
+ *    P Deposit (an amount such as "$200"; since 9 Dec 2026 every package's is an amount, though "30% of the total" still reads);
+ *  - the booking terms under it ("Booking terms"): the smallest deposit that marks a booking Booked, the bond, and the invoice
+ *    number the old 7-day terms run up to;
  *  - for the "Client is keen" form (version 34): each package's D Price, E Hours, G Extra hour price and the extras it includes
- *    (the ticks in H to N, by their headings), and the Extras table (B18:D25, headings Extra, Price, Per in row 18).
- * Columns are found by their heading and the terms by their label. The letters above are only the fallback.
+ *    (the ticks in H to N, by their headings), and the Extras table (headings Extra, Price, Per, and since version 48 Offered?).
+ * Version 48: nothing is read from a fixed cell. The package table is found by its "Package" heading and read down to the first
+ * row without Yes or No under Bond?; the Extras table by its heading row; the terms by their labels under "Booking terms". So
+ * a package row inserted in the tracker (Milestone, 9 Dec 2026) moves nothing the app reads.
  */
 function readTerms(data) {
   const g = (data && data.prices) || [], cell = (r, c) => txt(g[r] && g[r][c]);
-  const T = { smallestDeposit: null, bond: null, oldTo: 0, oldDays: null, packages: {}, extras: [] };
+  const T = { smallestDeposit: null, bond: null, oldTo: 0, oldDays: null, packages: {}, extras: [], order: [] };
   const hr = g.findIndex(r => r && txt(r[1]) === "Package");
   if (hr >= 0) {
     const head = g[hr].map(txt), find = (re, spare) => { const i = head.findIndex((h, c) => c > 1 && re.test(h)); return i >= 0 ? i : spare; };
@@ -92,20 +94,23 @@ function readTerms(data) {
        after the last package, then the Extras table, with no empty row between) */
     for (let r = hr + 1; r < g.length && cell(r, 1) && /^(yes|no)$/i.test(cell(r, bondCol)); r++) {
       const due = firstNumber(cell(r, dueCol));
+      T.order.push(cell(r, 1));
       T.packages[cell(r, 1)] = { for: cell(r, forCol), bond: /^yes$/i.test(cell(r, bondCol)), dueDays: due == null ? null : due * (weeks ? 7 : 1), deposit: cell(r, depositCol), noPower: noPowerCol >= 0 && included(cell(r, noPowerCol)),
         price: firstNumber(cell(r, priceCol)), hours: firstNumber(cell(r, hoursCol)), extraHour: firstNumber(cell(r, extraHourCol)), includes: tickCols.filter(c => included(cell(r, c))).map(c => head[c]) };
     }
   }
-  /* the Extras table (version 34): a heading row "Extra", "Price", "Per", then one row for each extra until an empty one */
+  /* the Extras table (version 34): a heading row "Extra", "Price", "Per", then one row for each extra until an empty one.
+     Version 48: an "Offered?" column, where No hides that extra from a new booking (battery power, 9 Dec 2026); empty is Yes */
   const xr = g.findIndex((row, r) => r !== hr && /^extras?$/i.test(cell(r, 1)) && cell(r, 2));
   if (xr >= 0) {
-    const head = g[xr].map(txt), priceAt = Math.max(2, head.findIndex(h => /^price$/i.test(h))), perAt = head.findIndex(h => /^per$/i.test(h));
-    for (let r = xr + 1; r < g.length && cell(r, 1); r++) T.extras.push({ name: cell(r, 1), price: firstNumber(cell(r, priceAt)), per: perAt >= 0 ? cell(r, perAt) : "" });
+    const head = g[xr].map(txt), priceAt = Math.max(2, head.findIndex(h => /^price$/i.test(h))), perAt = head.findIndex(h => /^per$/i.test(h)), offeredAt = head.findIndex((h, c) => c > 1 && /^offered/i.test(h));
+    for (let r = xr + 1; r < g.length && cell(r, 1); r++) T.extras.push({ name: cell(r, 1), price: firstNumber(cell(r, priceAt)), per: perAt >= 0 ? cell(r, perAt) : "", offered: offeredAt < 0 || !/^(no|false|n|✗|✘)$/i.test(cell(r, offeredAt)) });
   }
-  /* a term is in its usual row unless that row is labelled as something else; then it is looked for by its label */
+  /* the booking terms (version 48): by their labels, under the "Booking terms" heading when there is one, so rows can move;
+     only a term with no label anywhere falls back to its old row (C29, C30, C31) */
+  const termsAt = g.findIndex((row, r) => r !== hr && /^booking terms$/i.test(cell(r, 1)));
   const term = (re, usual) => {
-    if (!cell(usual, 1) || re.test(cell(usual, 1))) return usual;
-    const at = g.findIndex((row, r) => r !== hr && re.test(cell(r, 1)) && cell(r, 2) !== "");
+    const at = g.findIndex((row, r) => r !== hr && r > termsAt && re.test(cell(r, 1)) && cell(r, 2) !== "");
     return at >= 0 ? at : usual;
   };
   const depositRow = term(/deposit/i, 28), bondRow = term(/bond/i, 29), oldRow = term(/old .*terms/i, 30);

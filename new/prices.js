@@ -3,7 +3,10 @@
    and one card opened at full size, with a button to save it. The cards are pictures in new/assets/. */
 
 const PRICE_CARDS = ["Wedding packages", "Free with every booking", "Birthdays and celebrations", "Corporate packages", "Markets and fairs"];
-const cardFile = i => "assets/price-" + (i + 1) + ".jpg";
+/* The cards' own version (version 48: new cards for Milestone, 2-hour Celebration, $200 and $400 deposits, no battery power or
+   table message cards), so a phone fetches a changed card instead of showing the copy it kept. Raise it when the cards change. */
+const PRICE_CARDS_V = 48;
+const cardFile = i => "assets/price-" + (i + 1) + ".jpg?v=" + PRICE_CARDS_V;
 Object.assign(S, { pc: { open: -1 } });          /* which card is open, or -1 for the list */
 let pcMove = "", pcWheel = null;
 

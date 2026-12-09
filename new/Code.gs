@@ -70,7 +70,7 @@ const ENQUIRY_STATUSES = ['New', 'Waiting on response', 'Waiting on deposit', 'C
 /* How a client got in touch. The Settings tab may hold its own list, called "Got in touch by". */
 const SOURCES = ['Instagram', 'Messenger', 'WhatsApp', 'TikTok', 'Text or call', 'Email', 'Website form'];
 const PACKING = ['Top board', 'Bottom board', 'Base', 'Laptop and charger', 'Camera', 'Monitor', 'Light',
-  'Vintage phone', 'Speaker', 'Cable box', '10 m extension cord', 'Table message cards'];
+  'Vintage phone', 'Speaker', 'Cable box', '10 m extension cord'];      // table message cards stopped on 9 Dec 2026 (version 48)
 
 /* Used only if the list is missing from the Settings tab. */
 const SPARE_LISTS = {

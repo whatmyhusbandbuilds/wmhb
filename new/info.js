@@ -65,10 +65,20 @@ function whenRows(b, f) {
 }
 /* "Found us on Instagram"; a way that isn't a place to be found on reads "Found us: Referral" */
 const ON_WHERE = ["Instagram", "Facebook", "TikTok", "Google", "Messenger", "WhatsApp", "Pinterest", "YouTube"];
+/* Version 48: what the booking's package includes, from its ticks on the Prices tab (H to N), in words: Milestone gives
+   "With a custom board, a highlight reel and a host". Custom ticks everything (its price is typed), so it says nothing, and
+   battery power is never promised (not offered for now). */
+const PKG_WORDS = [[/^highlight reel/i, "a highlight reel"], [/^custom board/i, "a custom board"], [/^host\b/i, "a host"], [/^second event/i, "a second event"]];
+function includedWords(b) {
+  const pkg = (S.T || readTerms(S.data)).packages[txt(b.pkg)];
+  if (!pkg || sameWords(b.pkg, "Custom")) return "";
+  const got = PKG_WORDS.filter(w => (pkg.includes || []).some(h => w[0].test(h))).map(w => w[1]);
+  return got.length ? "With " + listAnd(got) : "";
+}
 function bookingRows(b) {
   const adds = addOnsOf(b), found = txt(b.source), more = [txt(b.referredBy) ? "Referred by " + txt(b.referredBy) : "", sourceOf(b, false).source ? "Got in touch by " + sourceOf(b, false).source : ""].filter(Boolean);
   const main = found ? (ON_WHERE.includes(found) ? "Found us on " : "Found us: ") + found : more.shift();
-  return "<h3 class=\"ci-sh\">Booking</h3><div class=\"ci-l\">" + ciRow(CI_ICON.box, txt(b.pkg) ? esc(b.pkg) : nilWords("No package yet"), esc(adds.join(", "))) +
+  return "<h3 class=\"ci-sh\">Booking</h3><div class=\"ci-l\">" + ciRow(CI_ICON.box, txt(b.pkg) ? esc(b.pkg) : nilWords("No package yet"), esc([includedWords(b)].concat(adds).filter(Boolean).join(", "))) +
     (main ? ciRow(CI_ICON.found, esc(main), esc(more.join(", "))) : "") + "</div>";
 }
 const addNoteBtn = (tap, fid) => "<button class=\"ci-add\" type=\"button\" data-do=\"" + tap + "\" data-fid=\"" + fid + "\">" + ciIcon(CI_ICON.plus, 16) + "Add a note</button>";

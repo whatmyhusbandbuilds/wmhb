@@ -7,7 +7,7 @@
 
 Object.assign(S, { eopen: {}, popen: {} });        /* which cards, and which packing lists, are open */
 /* The packing list comes from the back end. This copy is only used if it sends none. */
-const PACKING_SPARE = ["Top board", "Bottom board", "Base", "Laptop and charger", "Camera", "Monitor", "Light", "Vintage phone", "Speaker", "Cable box", "10 m extension cord", "Table message cards"];
+const PACKING_SPARE = ["Top board", "Bottom board", "Base", "Laptop and charger", "Camera", "Monitor", "Light", "Vintage phone", "Speaker", "Cable box", "10 m extension cord"];      /* table message cards stopped on 9 Dec 2026 (version 48) */
 const packingList = () => S.data.packing && S.data.packing.length ? S.data.packing : PACKING_SPARE;
 const isYes = v => /^yes$/i.test(txt(v));
 const packedOf = b => { const have = txt((b.eventDay || {}).packedItems).split(/\s*,\s*/).filter(Boolean); return packingList().filter(item => have.includes(item)); };
@@ -58,11 +58,12 @@ const TICKS = {
 const noPowerPoint = b => isYes(b.noPowerPoint) || /^(true|✓|✔)$/i.test(txt(b.noPowerPoint));
 /**
  * A booking that needs the power station (version 22): no power point at the venue (the tracker's No power point is Yes), or
- * a package that runs without one: the Heirloom package, or any package whose Prices row ticks "No power point needed".
+ * a package whose Prices row ticks "No power point needed". Version 48: battery power isn't offered for now (9 Dec 2026), so no
+ * package ticks it and Heirloom no longer counts by its name; a booking that already has No power point = Yes keeps the row.
  */
 function needsBattery(b) {
   const pkg = (S.T && S.T.packages[txt(b.pkg)]) || {};
-  return noPowerPoint(b) || /heirloom/i.test(txt(b.pkg)) || !!pkg.noPower;
+  return noPowerPoint(b) || !!pkg.noPower;
 }
 const handOf = v => /^\d{4}-\d{2}-\d{2}$/.test(txt(v)) ? txt(v) : isYes(v) ? "yes" : "";
 /** Five of the rows go green by themselves: the app knows them from the money, the bond, Designs and the start time. */
@@ -107,7 +108,7 @@ function answerOf(key, x, r) {
 /** The details list. set = one of the three rows that can be set here. A value of '' shows as "Not set yet". */
 function detailsOf(b) {
   const e = b.eventDay || {}, hours = num(e.hours);
-  const power = noPowerPoint(b) ? ["No power point. Bring the power station.", true] : needsBattery(b) ? ["No power point needed with this package. Bring the power station.", true] : ["Needs a power point within 10 m.", true];
+  const power = noPowerPoint(b) ? ["No power point. Bring the power station.", true] : needsBattery(b) ? ["No power point needed with this package. Bring the power station.", true] : ["Needs a power point within 10 metres.", true];
   return [
     { label: "Where", value: [txt(b.venue), txt(b.suburb)].filter(Boolean).join(", ") },
     { label: "Arrive", value: timeShown(e.setupTime), set: "arrive" },
