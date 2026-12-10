@@ -2109,7 +2109,7 @@ dl.xd-dl{margin:14px 0 0}
 .mv-line{margin:8px 2px 0;font-size:13.5px;font-weight:700;color:var(--mute);line-height:1.35}
 .mv-line[hidden]{display:none}
 @media (min-width:1000px){.segbox{width:560px}}
-@media (max-width:359px){.two.cg{grid-template-columns:minmax(0,1fr) 148px}.c-date{padding:0 8px;font-size:15px}}      /* the date fits beside What at 320 */
+@media (max-width:359px){.two.cg{grid-template-columns:minmax(0,1fr) 148px}.c-date{padding:0 8px}}      /* the date fits beside What at 320 (16 px, as every box: no zoom on a tap) */
 
 /* ---------- version 49: the date held until (never late: amber once the hold has ended) ---------- */
 .mq-amber{padding:1px 7px;border-radius:8px;background:var(--st-amber);color:#1C1B15;font-weight:800;text-shadow:none;line-height:1.65;-webkit-box-decoration-break:clone;box-decoration-break:clone}      /* wraps line by line, each line its own pill */
@@ -2333,7 +2333,10 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 .dk-tile.empty b{color:#F1C22D}
 .dk-ffold .dk-in{margin:0}
 .dk-freel{display:grid;gap:4px;margin:0;padding:0;list-style:none;font-size:14.5px;color:var(--mute)}
-@media (prefers-reduced-motion:reduce){.dk-fold,.dk-chev,.dk-stamp,.dk-sw,.dk-sw::after{transition:none!important}.mo-l,.mo-r,.dk-chg{animation:none!important}.busy .dk-fill{transition:none}}
+@media (prefers-reduced-motion:reduce){.dk-chev,.dk-stamp,.dk-sw,.dk-sw::after{transition:none!important}
+  /* version 52: a row's control fades in and out over 200 ms (never a cut): it opens at once, and keeps its height while it fades shut */
+  .dk-fold{transition:grid-template-rows 0s linear 200ms!important}.dk-r[data-open=true] .dk-fold,.dk-ffold[data-open=true],.ci-r[data-open=true] .dk-fold{transition:none!important}
+  .dk-fold>div{opacity:0;transition:opacity 200ms ease}.dk-r[data-open=true] .dk-fold>div,.dk-ffold[data-open=true]>div,.ci-r[data-open=true] .dk-fold>div{opacity:1}.mo-l,.mo-r,.dk-chg{animation:none!important}.busy .dk-fill{transition:none}}
 
 /* ---------- version 50: the booking email's block on the booking's sheet ---------- */
 .eb{margin-top:16px;padding:16px;border:1.5px solid #8A6A12;border-radius:20px;background:linear-gradient(180deg,#2A2416,#1F1C14)}
