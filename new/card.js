@@ -201,8 +201,13 @@ function cardGeo(tile, h) {
   const r = tile.getBoundingClientRect(), W = cardW(), H = Math.min(h, innerHeight - 32), L = (innerWidth - W) / 2, T = (innerHeight - H) / 2;
   return { r, W, H, L, T, dx: r.left + r.width / 2 - (L + W / 2), dy: r.top + r.height / 2 - (T + H / 2), sx: Math.max(.01, r.width / W), sy: Math.max(.01, r.height / H) };
 }
-/** The day on the calendar now (the calendar may have been drawn again while the card was out). */
-const cardTile = () => fc && ($$("#grid [data-iso]").find(c => c.dataset.iso === fc.iso) || fc.tile);
+/** The day on the calendar now (the calendar may have been drawn again while the card was out), or the row or month tile it
+    came out of (version 51: on the wall or in the opened month, found again by its data-fid once it has been drawn again). */
+const cardTile = () => { if (!fc) return null; const t = fc.tile, fid = t.matches(".yrow, .wmt") && t.dataset.fid;
+  if (fid) return t.isConnected ? t : document.querySelector("[data-fid=\"" + fid + "\"]") || t;
+  return $$("#grid [data-iso]").find(c => c.dataset.iso === fc.iso) || t; };
+/** Version 51: while a card is out the opened month under it (wall.js) is held too; once it goes, the page stays held under the month. */
+function cardUnder(on) { const m = $("#ymon"); $("#main").inert = on || !!m; if (m) m.inert = on; }
 const fcReduced = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
 
 /** The card's top row (the date, the chip, the bond) stays on one line: on a narrow phone the date drops its weekday first
@@ -234,7 +239,7 @@ function openDayCard(cell, item, byKey) {
   copy.style.cssText = "position:absolute;left:0;top:0;margin:0;visibility:visible;width:" + g.r.width + "px;height:" + g.r.height + "px;transform-origin:0 0;transform:scale(" + (1 / g.sx) + "," + (1 / g.sy) + ")";
   $(".ffront", ov).appendChild(copy);
   cell.style.visibility = "hidden";
-  $("#main").inert = true;
+  cardUnder(true);
   fc = { ov, card, faces: [$(".ffront", ov), back], scrim: $(".fcscrim", ov), tile: cell, iso: cell.dataset.iso, item, row: item.ref ? item.ref.row : 0, g, phase: "opening", byKey };
   const done = () => { if (!fc || fc.phase !== "opening") return; fc.phase = "open"; if (fc.byKey) focusForKeys($(".fact", ov)); else focusQuietly($("#fc-name", ov)); };
   if (fcReduced()) { fp = { x: 0, y: 0, sx: .92, sy: .92, ry: 180, scrim: 0, op: 0 }; fcApply(); fcTween([{ to: { sx: 1, sy: 1, scrim: 1, op: 1 }, d: 220, e: FC_FADE }], done); }
@@ -262,8 +267,8 @@ function fcEnd(quiet) {
   cancelAnimationFrame(fraf); fraf = 0;
   const t = cardTile(), was = fc;
   if (t) t.style.visibility = ""; if (was.tile && was.tile !== t) was.tile.style.visibility = "";
-  was.ov.remove(); $("#main").inert = false; fc = null; fdrag = null;
-  if (!quiet && t) focusForKeys($(".pcb, .pill, .lce", t));
+  was.ov.remove(); fc = null; fdrag = null; cardUnder(false);
+  if (!quiet && t) focusForKeys(t.matches("button") ? t : $(".pcb, .pill, .lce", t));          /* a row or a month tile (version 51) is the button itself */
 }
 /** A button on the card: the card goes, and its view opens over the calendar, as from the swipe. */
 function fcAct(act) {

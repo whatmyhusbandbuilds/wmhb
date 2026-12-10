@@ -149,8 +149,10 @@ function findPick(id) {
   if (S.tab !== "clients") { S.backTo = null; go("clients"); }
   if (it.date && it.kind !== "cancelled") {                                /* to their month, and their card opens */
     const p = dParts(it.date), item = itemOf(it.id);
-    S.ym = [p.y, p.m]; S.yv = null; drawCal(); drawList(); drawBar(); scrollTo(0, 0);
-    const cell = $$("#grid [data-iso]").find(c => c.dataset.iso === it.date);
+    closeMonth(true);
+    S.ym = [p.y, p.m]; S.wst = null; drawCal(); drawList(); drawBar(); scrollTo(0, 0);      /* version 51: the key their month is under, that month picked */
+    /* the phone: out of their row in the panel, or out of their month's tile when the month holds more than two; the laptop: their day */
+    const cell = phone() ? $("#wpanel .yrow[data-item=\"" + it.id + "\"]") || $("#wtiles .wmt[aria-pressed=true]") : $$("#grid [data-iso]").find(c => c.dataset.iso === it.date);
     if (cell && item) { openDayCard(cell, item, keyed); return; }
   }
   openSheet(it.id);                                                        /* no date yet, or cancelled: their sheet */
@@ -168,7 +170,7 @@ const barHeight = () => { const b = $(".bar.ph"); return b ? b.getBoundingClient
 /** How far to pull: until the ring is in the middle of the screen (about 380 px on a 390 × 844 phone). */
 const pullNeed = () => Math.round(innerHeight / 2 - barHeight() + 34);
 const pullCanStart = () => phone() && !!S.data && PULL.state === "idle" && !busy && scrollY <= 0 && !dlg.open && !findOpen() &&
-  !(typeof fc !== "undefined" && fc) && !(typeof cube !== "undefined" && cube) && !$("#holdm") && !document.documentElement.classList.contains("held");      /* not with a sheet (More's too), the card, search or the day chooser open, while a month turns, or while a read runs */
+  !(typeof fc !== "undefined" && fc) && !(typeof cube !== "undefined" && cube) && !$("#holdm") && !$("#ymon") && !document.documentElement.classList.contains("held");      /* not with a sheet (More's too), the card, search or the day chooser open, while a month turns, or while a read runs */
 function ptrPlace(p, anim) {
   const root = document.documentElement, ptr = $("#ptr"), ring = $(".pring", ptr), hint = $(".phint", ptr), gap = $(".pgap", ptr);
   clearTimeout(PULL.timer);
@@ -206,7 +208,7 @@ async function pullLetGo(cancelled) {
   pullBack();
 }
 document.addEventListener("touchstart", e => {
-  if (e.touches.length !== 1 || !pullCanStart() || e.target.closest("#tbar, .fcov, .holdwrap, dialog")) { PULL.down = false; return; }
+  if (e.touches.length !== 1 || !pullCanStart() || e.target.closest("#tbar, .fcov, .holdwrap, .ymon, dialog")) { PULL.down = false; return; }
   PULL.down = true; PULL.lock = null; PULL.sx = e.touches[0].clientX; PULL.sy = e.touches[0].clientY; PULL.buzzed = false;
 }, { passive: true });
 document.addEventListener("touchmove", e => {

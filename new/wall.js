@@ -1,0 +1,409 @@
+"use strict";
+/* wmhb app, version 51: the calendar as a year wall (Aadil, 10 Dec 2026: "if there are events booked in another month I
+   actually have to swipe through all the months to see this").
+   Three keys in a sunk track (Past, Next 12 months, After that, each with its count), a key row (or the filter's line, with
+   Filter at its right), twelve month tiles drawn small with one dot per day, and under them a panel for the picked month:
+   its title, Open month (or See all N), a gold + to add, and its first two rows. A row opens the card a tap on its day opens
+   (card.js), out of the row and back into it. Open month raises the month as a sheet of its own (not the one <dialog>, so the
+   card and the sheets the card opens can go over it): the guestbook notes, round days that do what days do (clients.js:
+   calTap, "Which client?", the add card, press and hold), every row, and Add a booking. On a laptop the keys and the tiles sit
+   above the month grid, which stays, with its ‹ ›; picking a tile shows that month there.
+   Everything here comes from what the app already works out: S.items, match, statusWords, moneyOf, heldOf, lateOf, gbWarn. */
+
+/* ---------- months as numbers: a month is year × 12 + month ---------- */
+const monIx = (y, m) => y * 12 + m;
+const ixYm = n => [Math.floor(n / 12), ((n % 12) + 12) % 12];
+const isoIx = iso => monIx(+iso.slice(0, 4), +iso.slice(5, 7) - 1);
+const nowIx = () => isoIx(todayIso());
+const ymIx = () => monIx(S.ym[0], S.ym[1]);
+const ixName = (n, full) => { const [y, m] = ixYm(n); return (full ? MONTHS[m] : MO[m]) + " " + y; };
+/* The twelve months showing start at S.wst. Next 12 months always starts at this month, After that at the twelfth month on,
+   Past twelve months back; past those, a quiet line moves on (or back) by twelve. */
+S.wst = null;
+const WKEYS = [["Past", -12], ["Next 12 months", 0], ["After that", 12]];
+/** The first of the twelve months that hold month n. */
+const wallBase = n => { const t = nowIx(); return n >= t ? t + 12 * Math.floor((n - t) / 12) : t - 12 * Math.ceil((t - n) / 12); };
+/** Which key is lit for the twelve months from st: 0 Past, 1 Next 12 months, 2 After that (and anything further). */
+const wallKey = st => st < nowIx() ? 0 : st === nowIx() ? 1 : 2;
+/** The picked month is always among the twelve showing: when it isn't (search, ‹ ›, a swipe in the opened month), they follow. */
+function wallFix() { const n = ymIx(); if (S.wst == null || n < S.wst || n > S.wst + 11) S.wst = wallBase(n); }
+/** The order of what is on one day, as its day tile and "Which client?" have it: A and B first, then the most urgent, enquiries last. */
+const dayOrder = (a, b) => gbRank(a) - gbRank(b) || (a.booking ? URGENT[a.kind] : 9) - (b.booking ? URGENT[b.kind] : 9);
+/** What the filter shows in twelve months from st: [{ ix, its }], soonest first. */
+function wallMonths(st) {
+  const out = [], by = new Map();
+  for (let k = 0; k < 12; k++) { const mo = { ix: st + k, its: [] }; out.push(mo); by.set(st + k, mo); }
+  S.items.forEach(i => { if (!i.date || !match(i)) return; const mo = by.get(isoIx(i.date)); if (mo) mo.its.push(i); });
+  out.forEach(mo => mo.its.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : dayOrder(a, b)));
+  return out;
+}
+/** What is in one month, as the wall shows it. */
+const monthItems = n => wallMonths(n)[0].its;
+/** A key's count: what the filter shows in its twelve months; Next 12 months and After that leave out what is Done. */
+function keyCount(k) {
+  const st = nowIx() + WKEYS[k][1]; let n = 0;
+  S.items.forEach(i => { if (!i.date || !match(i)) return; const x = isoIx(i.date); if (x >= st && x < st + 12 && (k === 0 || i.kind !== "done")) n++; });
+  return n;
+}
+/** How many things the filter shows past the twelve months from st, the way the line under them goes: after (1) or before (−1). */
+function beyond(st, way) {
+  let n = 0;
+  S.items.forEach(i => { if (!i.date || !match(i)) return; const x = isoIx(i.date); if (way > 0 ? x > st + 11 : x < st) n++; });
+  return n;
+}
+
+/* ---------- the words: a month in words, why it needs him, and what a row's status line says ---------- */
+const KIND_WORDS = [["booked", "booked", "booked"], ["deposit", "deposit received", "deposit received"], ["waiting", "waiting on deposit", "waiting on deposit"], ["enquiry", "enquiry", "enquiries"], ["done", "done", "done"]];
+const monthSaid = its => KIND_WORDS.map(k => [k, its.filter(i => i.kind === k[0]).length]).filter(x => x[1]).map(x => x[1] + " " + (x[1] === 1 ? x[0][1] : x[0][2])).join(", ");
+/** Why a month needs him (the red "!"): money late, a hold that has ended, a follow-up due or an enquiry so close it would be
+    due now, a day with more bookings than guestbooks (or an enquiry on a day both are out), a bond to return. In words. */
+function needsOf(its) {
+  const why = [], add = w => { if (!why.includes(w)) why.push(w); }, own = i => plain(i) + "’s";
+  its.forEach(i => {
+    if (i.booking) {
+      const late = lateOf(i.ref), f = moneyOf(i.ref), hold = i.kind === "waiting" && heldOf(i.ref);
+      if (late) add(own(i) + " " + late.what.toLowerCase() + " " + late.days + " day" + (late.days === 1 ? "" : "s") + " late");
+      if (hold && hold.ended) add(own(i) + " hold ended");
+      if (f.past && !f.cancelled && f.bond === "held") add(own(i) + " bond to return");
+    } else {
+      if (i.due) add(own(i) + " follow-up due");
+      if (urgentEnquiry(i.ref)) add(plain(i) + " is close in");
+    }
+    const gb = gbWarn(i.date);
+    if (gb) add((gb === "over" ? "more bookings than guestbooks on " : "both guestbooks out on ") + fmt(i.date));
+  });
+  return why;
+}
+/** A row's status line, in words: where they are up to, then everything the day tile's marks used to say (version 51). */
+function rowWords(i) {
+  const out = [statusWords(i)];
+  if (i.booking) {
+    const f = moneyOf(i.ref), hold = i.kind === "waiting" && heldOf(i.ref), late = lateOf(i.ref);
+    if (hold) out.push(hold.words);
+    if (late) out.push(late.what + " " + late.days + " day" + (late.days === 1 ? "" : "s") + " late");
+    if (i.kind === "booked" && f.bond !== "none") out.push(f.bond === "held" || f.bond === "back" ? "Bond paid" : "Bond still to pay");
+    if (f.past && !f.cancelled && f.bond === "held") out.push("Bond to return");
+  } else {
+    if (i.due) out.push("Follow-up due");
+    if (urgentEnquiry(i.ref)) out.push("Close in: everything due when they book");
+  }
+  if (clashes(i)) out.push(i.booking ? "No guestbook free" : "Both guestbooks out");
+  return out;
+}
+/** A day's dot (a tile's) or round day (the opened month's): the most urgent booking on it, else an enquiry (red when a follow-up is due). */
+const dayTone = its => { const bk = its.filter(i => i.booking).sort((a, b) => URGENT[a.kind] - URGENT[b.kind])[0]; return bk ? bk.kind : its.length ? (its.some(i => i.due) ? "fu" : "enquiry") : ""; };
+const CHEV_R = "<svg aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\"><path d=\"M9 5l7 7-7 7\"/></svg>";
+const CHEV_L = "<svg aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\"><path d=\"M15 5l-7 7 7 7\"/></svg>";
+
+/* ---------- the wall's parts ---------- */
+/** The three keys, the key row (or the filter's line) with Filter, the twelve months, the line past them; the phone adds the panel. */
+function wallHtml(P) {
+  return "<div class=\"wall\" id=\"wall\"><div class=\"wkeys wm-track\" role=\"group\" aria-label=\"Which months\">" +
+    WKEYS.map((k, n) => "<button type=\"button\" class=\"wk wm-seg\" data-do=\"wkey\" data-k=\"" + n + "\" data-fid=\"wk-" + n + "\" aria-pressed=\"false\"><span>" + k[0] + "</span><span class=\"wkn\"></span></button>").join("") + "</div>" +
+    "<div class=\"wkrow\"><div class=\"wkey\" id=\"wkey\"></div>" +
+    (P ? "<div class=\"fline\" id=\"fline\" hidden><span id=\"fsum\"></span><button type=\"button\" class=\"flreset\" data-do=\"fline-reset\" data-fid=\"fline-reset\">Reset</button></div>" +
+      "<button type=\"button\" class=\"mfilt\" id=\"mfilt\" data-do=\"filter-open\" data-fid=\"mfilt\" aria-haspopup=\"dialog\" aria-label=\"Filter the calendar\"><svg aria-hidden=\"true\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\"><path d=\"M4 6h16M7 12h10M10 18h4\"/></svg><span>Filter</span></button>" : "") + "</div>" +
+    "<div class=\"wtiles\" id=\"wtiles\" role=\"group\" aria-label=\"Months\"></div><div class=\"wmore\" id=\"wmore\"></div>" +
+    (P ? "<section class=\"wpanel wm-card\" id=\"wpanel\" aria-labelledby=\"wp-title\"></section>" : "") + "</div>";
+}
+/** The key: Booked, Deposit in, Waiting, Enquiry; on Past, Done; and Done beside the others whenever a Done dot is showing. */
+function keyHtml(months, k) {
+  const shown = new Set(); months.forEach(mo => mo.its.forEach(i => shown.add(i.kind)));
+  const keys = (k === 0 ? [] : [["booked", "Booked"], ["deposit", "Deposit in"], ["waiting", "Waiting"], ["enquiry", "Enquiry"]])
+    .concat(k === 0 ? ["booked", "deposit", "waiting", "enquiry"].filter(x => shown.has(x)).map(x => [x, { booked: "Booked", deposit: "Deposit in", waiting: "Waiting", enquiry: "Enquiry" }[x]]) : [])
+    .concat(k === 0 || shown.has("done") ? [["done", "Done"]] : []);
+  return keys.map(x => "<span><i class=\"yd " + x[0] + "\" aria-hidden=\"true\"></i>" + x[1] + "</span>").join("");
+}
+/** One month's tile: one button with its name, its count, a red "!" when it needs him, and the month small, one dot per day. */
+function tileHtml(mo, first, today) {
+  const [y, m] = ixYm(mo.ix), its = mo.its, n = its.length, why = needsOf(its), on = mo.ix === ymIx();
+  const lead = (new Date(Date.UTC(y, m, 1)).getUTCDay() + 6) % 7, days = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(), by = new Map();
+  its.forEach(i => by.set(i.date, (by.get(i.date) || []).concat(i)));
+  let dots = "";
+  for (let c = 0; c < 42; c++) {
+    const d = c - lead + 1;
+    if (d < 1 || d > days) { dots += "<i class=\"o\"></i>"; continue; }
+    const iso = isoOf(y, m, d), on2 = by.get(iso) || [], tone = dayTone(on2);
+    dots += "<i class=\"" + (tone ? "s " + tone + (on2.length > 1 ? " x2" : "") : "") + (iso === today ? " t" : "") + "\"></i>";
+  }
+  const said = MONTHS[m] + " " + y + ": " + (n ? monthSaid(its) : "nothing on") + "." + (why.length ? " Needs you: " + why.join(", ") + "." : "");
+  return "<button type=\"button\" class=\"wmt" + (n ? " has" : "") + "\" data-do=\"wmonth\" data-ix=\"" + mo.ix + "\" data-fid=\"wt-" + mo.ix + "\" aria-pressed=\"" + on + "\" aria-label=\"" + esc(said) + "\">" +
+    "<span class=\"wth\"><span class=\"wtn\">" + MO[m] + (first || m === 0 ? " <i>" + y + "</i>" : "") + "</span><span class=\"wtr\">" + (why.length ? "<b class=\"wtb\">!</b>" : "") + (n ? "<b class=\"wtc\">" + n + "</b>" : "") + "</span></span>" +
+    "<span class=\"wtd\" aria-hidden=\"true\">" + dots + "</span></button>";
+}
+/** A row for one booking or enquiry in the picked month: the weekday and day, the name and the kind of event, then the status
+    line with its dot. On a day with two bookings the guestbook letter leads the name. where: "wp" (the panel) or "ym" (the opened month). */
+function wrowHtml(i, where) {
+  const p = dParts(i.date), kindOf = i.booking ? typeShown(i.ref) : i.type, words = rowWords(i), gb = i.booking && i.gb ? i.gb + ": " : "";
+  const title = gb + i.name + (kindOf ? ", " + kindOf : "");
+  const label = plain(i) + (i.booking && i.gb != null ? ", " + gbSaid(i) : "") + (kindOf ? ", " + kindOf : "") + ", " + fmt(i.date) + ": " + words.join(", ") + ". Open their card";
+  return "<button type=\"button\" class=\"yrow wm-track\" data-do=\"yrow\" data-item=\"" + i.id + "\" data-iso=\"" + i.date + "\" data-fid=\"" + where + "-" + i.id + "\" aria-haspopup=\"dialog\" aria-label=\"" + esc(label) + "\">" +
+    "<span class=\"yrd\" aria-hidden=\"true\"><span>" + p.wd + "</span><b>" + p.d + "</b></span>" +
+    "<span class=\"yrw\" aria-hidden=\"true\"><span class=\"yrn\">" + esc(title) + "</span><span class=\"yrs\"><i class=\"yd " + (i.booking ? i.kind : i.due ? "fu" : "enquiry") + "\"></i><span>" + esc(words.join(" · ")) + "</span></span></span>" + CHEV_R + "</button>";
+}
+/** What an empty month says: on Past, with a filter on, or free. */
+function emptyWords(n) {
+  const [y, m] = ixYm(n), name = MONTHS[m];
+  if (offStatus().length + offType().length) return "Nothing in " + name + " matches the filter.";
+  return n < nowIx() ? "No events in " + name + "." : "Nothing booked. Every date in " + name + " is free.";
+}
+const addWords = n => "Add a booking in " + MONTHS[ixYm(n)[1]];
+/** The panel under the twelve months: the picked month's title, Open month (or See all N), the gold +, its first two rows. */
+function panelHtml() {
+  const n = ymIx(), its = monthItems(n), past = n < nowIx();
+  return "<div class=\"wph\"><h2 id=\"wp-title\">" + ixName(n, true) + "</h2>" +
+    "<button type=\"button\" class=\"wpo\" data-do=\"wopen\" data-fid=\"wopen\" aria-haspopup=\"dialog\" aria-label=\"" + (its.length > 2 ? "See all " + its.length + " in " : "Open ") + MONTHS[S.ym[1]] + "\"><span>" + (its.length > 2 ? "See all " + its.length : "Open month") + "</span></button>" +
+    (!past && its.length ? "<button type=\"button\" class=\"wpa k-gold\" data-do=\"wadd\" data-fid=\"wadd\" aria-haspopup=\"dialog\" aria-label=\"" + addWords(n) + "\">" + ADD_PLUS + "</button>" : "") + "</div>" +
+    (its.length ? "<div class=\"wprows\">" + its.slice(0, 2).map(i => wrowHtml(i, "wp")).join("") + "</div>"
+      : "<div class=\"wpempty\"><p>" + esc(emptyWords(n)) + "</p>" + (past ? "" : "<button type=\"button\" class=\"wpwide k-gold\" data-do=\"wadd\" data-fid=\"wadd\" aria-haspopup=\"dialog\">" + addWords(n) + "</button>") + "</div>");
+}
+/** The quiet line under the months: what lies past them, and the way back once it has moved on. */
+function moreHtml(st) {
+  const k = wallKey(st), base = nowIx() + WKEYS[k][1], parts = [];
+  if (k === 2 && st > base) parts.push("<button type=\"button\" class=\"wmb\" data-do=\"wmore\" data-by=\"-12\" data-fid=\"wmore-back\">" + CHEV_L + "<span>Back to " + ixName(st - 12) + "</span></button>");
+  if (k === 0 && st < base) parts.push("<button type=\"button\" class=\"wmb\" data-do=\"wmore\" data-by=\"12\" data-fid=\"wmore-fwd\"><span>On to " + ixName(st + 12) + "</span>" + CHEV_R + "</button>");
+  const n = k === 1 ? 0 : beyond(st, k === 2 ? 1 : -1);
+  if (n && k === 2) parts.push("<button type=\"button\" class=\"wmb end\" data-do=\"wmore\" data-by=\"12\" data-fid=\"wmore-on\"><span>" + n + " more after " + ixName(st + 11) + "</span>" + CHEV_R + "</button>");
+  if (n && k === 0) parts.push("<button type=\"button\" class=\"wmb end\" data-do=\"wmore\" data-by=\"-12\" data-fid=\"wmore-on\">" + CHEV_L + "<span>" + n + " more before " + ixName(st) + "</span></button>");
+  return parts.join("");
+}
+
+/* ---------- drawing the wall ---------- */
+/** Draws the keys, the key row, the twelve months, the line past them and (phone) the panel, and the opened month if it is up.
+    how.slide: "r" or "l" when the months changed by a key or the line (they slide the way he went). */
+function drawWall(how) {
+  const wall = $("#wall"); if (!wall) return;
+  how = how || {};
+  wallFix();
+  const st = S.wst, k = wallKey(st), months = wallMonths(st), today = todayIso();
+  $$(".wk", wall).forEach((b, n) => { const c = keyCount(n); b.setAttribute("aria-pressed", n === k); $(".wkn", b).textContent = c; b.setAttribute("aria-label", WKEYS[n][0] + ", " + c + (n === 0 ? " in the last 12 months" : " still to come")); });
+  $("#wkey").innerHTML = keyHtml(months, k);
+  const tiles = $("#wtiles");
+  tiles.innerHTML = months.map((mo, n) => tileHtml(mo, n === 0, today)).join("") + "<i class=\"wring\" aria-hidden=\"true\"></i>";
+  if (how.slide) slideIn(tiles, how.slide);
+  $("#wmore").innerHTML = moreHtml(st);
+  drawPanel(false);
+  placeRing(false);
+  if ($("#ymon")) drawMonth(how.mslide);
+  if (typeof fc !== "undefined" && fc) cardRedrawn();          /* a card is out: its row (or day) stays empty */
+}
+/** The tiles (or the opened month's days) come in from the side he went; with Reduce Motion they fade (tabR and tabL do). */
+function slideIn(el, way) { el.classList.remove("w-r", "w-l"); void el.offsetWidth; el.classList.add(way === "r" ? "w-r" : "w-l"); }
+function drawPanel(fade) {
+  const p = $("#wpanel"); if (!p) return;
+  p.innerHTML = panelHtml();
+  if (fade) { p.classList.remove("wfade"); void p.offsetWidth; p.classList.add("wfade"); }
+}
+/** The yellow ring round the picked month: it moves to the new month (200 ms), or is put there when the months were drawn. */
+function placeRing(move) {
+  const ring = $("#wtiles .wring"), t = $("#wtiles .wmt[aria-pressed=true]"); if (!ring) return;
+  ring.hidden = !t; if (!t) return;
+  ring.classList.toggle("moving", !!move && !reduced());
+  ring.style.width = t.offsetWidth + "px"; ring.style.height = t.offsetHeight + "px";
+  ring.style.transform = "translate(" + t.offsetLeft + "px," + t.offsetTop + "px)";
+}
+addEventListener("resize", () => placeRing(false));
+/** A month picked on the wall: the ring moves, the panel's words change (phone) or the grid shows it (laptop). */
+function wallPick(n) {
+  closeHold(true);
+  S.ym = ixYm(n);
+  $$("#wtiles .wmt").forEach(b => b.setAttribute("aria-pressed", +b.dataset.ix === n));
+  placeRing(true);
+  if (phone()) { keepFocus(() => drawPanel(true)); return; }
+  keepFocus(() => { drawCal(); drawList(); });
+}
+/** A key: its twelve months, and the month it picks (this month; the first with something; the latest with something). */
+function wallKeyTo(k) {
+  const was = wallKey(S.wst), st = nowIx() + WKEYS[k][1], months = wallMonths(st), full = months.filter(mo => mo.its.length);
+  const pick = k === 1 ? st : k === 2 ? (full[0] || months[0]).ix : (full[full.length - 1] || months[11]).ix;
+  S.wst = st; S.ym = ixYm(pick);
+  closeHold(true);
+  keepFocus(() => { if (phone()) drawWall({ slide: k >= was ? "r" : "l" }); else { drawCal(); drawList(); slideIn($("#wtiles"), k >= was ? "r" : "l"); } });
+}
+/** The line past the months: twelve on (or back), picking the first month with something going on (the latest, going back). */
+function wallMore(by) {
+  const st = S.wst + by, months = wallMonths(st), full = months.filter(mo => mo.its.length);
+  const pick = by > 0 ? (full[0] || months[0]).ix : (full[full.length - 1] || months[11]).ix;
+  S.wst = st; S.ym = ixYm(pick);
+  keepFocus(() => { if (phone()) drawWall({ slide: by > 0 ? "r" : "l" }); else { drawCal(); drawList(); slideIn($("#wtiles"), by > 0 ? "r" : "l"); } });
+  focusQuietly($("#wtiles .wmt[aria-pressed=true]"));
+}
+/* Arrow keys move between the months (three across on a phone, six on a laptop); Enter or Space picks one. */
+document.addEventListener("keydown", e => {
+  const t = e.target.closest && e.target.closest("#wtiles .wmt"); if (!t || e.altKey || e.ctrlKey || e.metaKey) return;
+  const all = $$("#wtiles .wmt"), at = all.indexOf(t), across = getComputedStyle($("#wtiles")).gridTemplateColumns.split(" ").length;
+  const to = { ArrowRight: at + 1, ArrowLeft: at - 1, ArrowDown: at + across, ArrowUp: at - across, Home: 0, End: all.length - 1 }[e.key];
+  if (to == null || to < 0 || to >= all.length) return;
+  e.preventDefault(); all[to].focus();
+});
+
+/* ---------- the opened month: a sheet of its own over the wall ----------
+   Not the one <dialog>: a day's card (card.js) and the sheets the card opens (Money, Checklist, the docket) go over it, and
+   closing them comes back to it. It holds the page and everything under it while it is up; Escape, the Close key, a tap on the
+   dark layer and a swipe down close it, and focus goes back to the tile or row it came from. A swipe sideways on it goes to the
+   next or the last month (the wall's ring follows): it locks to whichever way the finger first goes 10 px, so the swipe down
+   and the page's own scrolling are left alone. */
+let ymFrom = "", ymDragged = 0;
+const UNDER = ["#main", "#tbar"];
+/** While the month is up, nothing under it can be reached; while a card is out, the month can't be either (card.js). */
+function monthUnder(on) { UNDER.forEach(s => { const el = $(s); if (el) el.inert = on; }); }
+function openMonth(from) {
+  if ($("#ymon") || !phone()) return;
+  closeHold(true);
+  ymFrom = from && from.dataset.fid || "";
+  const wrap = document.createElement("div"); wrap.className = "ymon"; wrap.id = "ymon";
+  wrap.innerHTML = "<button class=\"ymscrim\" type=\"button\" data-do=\"ym-close\" tabindex=\"-1\" aria-label=\"Close the month\"></button>" +
+    "<div class=\"ymsheet wm-sheet\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"ym-title\">" + GRAB +
+    "<div class=\"ymhead\"><h2 id=\"ym-title\" tabindex=\"-1\"></h2><button type=\"button\" class=\"ymx\" data-do=\"ym-close\" data-fid=\"ym-close\" aria-label=\"Close the month\"><svg aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\"><path d=\"M6 6l12 12M18 6L6 18\"/></svg></button></div>" +
+    "<div class=\"ymbody\" id=\"ymbody\"></div></div>";
+  $("#app").appendChild(wrap);
+  monthUnder(true); lockPage();
+  drawMonth();
+  if (keyed) focusForKeys($(".ymx", wrap)); else focusQuietly($("#ym-title", wrap));
+}
+/** quiet: something else takes focus next (or the screen is going). */
+function closeMonth(quiet) {
+  const wrap = $("#ymon"); if (!wrap || wrap.classList.contains("going")) return;
+  closeHold(true);
+  const sheet = $(".ymsheet", wrap), done = () => {
+    wrap.remove(); monthUnder(false); if (!dlg.open) unlockPage();
+    const back = ymFrom && $("[data-fid=\"" + ymFrom + "\"]");
+    if (!quiet && back) focusQuietly(back);
+  };
+  if (quiet) { done(); return; }
+  wrap.classList.add("going");
+  const fade = reduced(); sheet.style.transition = fade ? "opacity 200ms ease" : "transform 280ms cubic-bezier(.32,.72,0,1)";
+  if (fade) sheet.style.opacity = "0"; else sheet.style.transform = "translateY(" + (sheet.offsetHeight + 40) + "px)";
+  setTimeout(done, fade ? 210 : 290);
+}
+/** The opened month's days: round, Monday first, real numbers. Each does what a day does today (clients.js: TAPS item, day,
+    empty; the hold), so the ids and the data-do are the calendar's own. */
+function monthDays(y, m, its) {
+  const today = todayIso(), lead = (new Date(Date.UTC(y, m, 1)).getUTCDay() + 6) % 7, days = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(), by = new Map();
+  its.forEach(i => by.set(i.date, (by.get(i.date) || []).concat(i)));
+  let h = "";
+  for (let c = 0; c < Math.ceil((lead + days) / 7) * 7; c++) {
+    const d = c - lead + 1;
+    if (d < 1 || d > days) { h += "<div class=\"ydy out\"></div>"; continue; }
+    const iso = isoOf(y, m, d), on = (by.get(iso) || []).slice().sort(dayOrder), tone = dayTone(on), gbDay = on.filter(i => i.booking && i.gb).length > 1;
+    const cls = "ydy" + (tone ? " st-" + tone : "") + (iso === today ? " today" : "") + (iso < today ? " past" : "") + (on.length > 1 ? " x2" : "");
+    const num = "<span class=\"num\">" + d + "</span>" + (on.length > 1 ? "<b class=\"ytwo\" aria-hidden=\"true\">" + on.length + "</b>" : "");
+    if (on.length > 1) h += "<div class=\"" + cls + "\" data-iso=\"" + iso + "\"><button type=\"button\" class=\"pcb\" data-do=\"day\" data-day=\"" + iso + "\" data-fid=\"c-" + iso + "\" aria-haspopup=\"true\" aria-label=\"" + (gbDay ? esc(gbLabel(iso, on)) : on.length + " things on " + fmt(iso) + ": " + esc(on.map(i => i.name + ", " + word(i)).join("; "))) + "\">" + num + "</button></div>";
+    else if (on.length) h += "<div class=\"" + cls + "\" data-iso=\"" + iso + "\"><button type=\"button\" class=\"pcb\" data-do=\"item\" data-item=\"" + on[0].id + "\" data-fid=\"c-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"Open " + esc(on[0].name) + ", " + word(on[0]) + ", " + fmt(iso) + "\">" + num + "</button></div>";
+    else if (freeDay(iso, false)) h += "<div class=\"" + cls + "\" data-iso=\"" + iso + "\"><button type=\"button\" class=\"pcb\" data-do=\"empty\" data-fid=\"c-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"" + fmt(iso) + ", nothing booked. Add a booking\">" + num + "</button></div>";
+    else h += "<div class=\"" + cls + "\" data-iso=\"" + iso + "\">" + num + "</div>";      /* gone, or someone the filter hides is on it */
+  }
+  return h;
+}
+/** Draws the opened month for the picked month. slide: "r" or "l" after a swipe sideways. */
+function drawMonth(slide) {
+  const wrap = $("#ymon"); if (!wrap) return;
+  const n = ymIx(), [y, m] = S.ym, its = monthItems(n), past = n < nowIx(), key = isoOf(y, m, 1).slice(0, 7);
+  $("#ym-title", wrap).textContent = ixName(n, true).toLowerCase();
+  $(".ymsheet", wrap).setAttribute("aria-label", ixName(n, true));
+  const notes = [...S.gb].filter(e => e[1].live && e[0].slice(0, 7) === key).sort().map(([iso, d]) => {
+    const q = d.enq[0], calm = d.kind === "two";
+    return "<div class=\"clash wm-card" + (calm ? " gbcalm" : "") + "\"><span class=\"bang\" aria-hidden=\"true\">" + (calm ? GUESTBOOKS : "!") + "</span><span class=\"t\">" + gbNote(iso, d) + "</span>" + (q ? "<button class=\"cardbtn wm-card\" type=\"button\" data-do=\"item\" data-item=\"" + q.id + "\" data-fid=\"x-" + iso + "\" aria-haspopup=\"dialog\">Open</button>" : "") + "</div>";
+  }).join("");
+  const body = $("#ymbody", wrap);
+  body.innerHTML = notes + "<div class=\"ymdows\" aria-hidden=\"true\">" + ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(d => "<span>" + d + "</span>").join("") + "</div>" +
+    "<div class=\"ymgrid\" id=\"grid\">" + monthDays(y, m, its) + "</div>" +
+    "<div class=\"ymrows\">" + (its.length ? its.map(i => wrowHtml(i, "ym")).join("") : "<p class=\"ymempty\">" + esc(emptyWords(n)) + "</p>") + "</div>" +
+    (past ? "" : "<button type=\"button\" class=\"ymadd k-gold\" data-do=\"wadd\" data-fid=\"ym-add\" aria-haspopup=\"dialog\">" + addWords(n) + "</button>");
+  if (slide) slideIn(body, slide);
+}
+/** The opened month moves on (or back) one month; the wall's ring and panel follow, and its twelve months if it leaves them. */
+function monthStep(by) {
+  closeHold(true);
+  S.ym = ixYm(ymIx() + by);
+  keepFocus(() => drawWall({ mslide: by > 0 ? "r" : "l" }));
+}
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape" || e.defaultPrevented || !$("#ymon") || dlg.open || (typeof fc !== "undefined" && fc) || $("#holdm") || (typeof findOpen === "function" && findOpen())) return;
+  e.preventDefault(); closeMonth();
+});
+/* While the month is up, Tab stays in it. */
+document.addEventListener("keydown", e => {
+  const wrap = $("#ymon"); if (e.key !== "Tab" || !wrap || dlg.open || (typeof fc !== "undefined" && fc) || $("#holdm")) return;
+  const all = $$("button:not([tabindex='-1']), a[href]", $(".ymsheet", wrap)).filter(b => b.offsetParent !== null); if (!all.length) return;
+  const first = all[0], last = all[all.length - 1], a = document.activeElement;
+  if (!wrap.contains(a)) { e.preventDefault(); first.focus(); }
+  else if (e.shiftKey && (a === first || a === $("#ym-title"))) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && a === last) { e.preventDefault(); first.focus(); }
+});
+/* A sheet (or the docket) opened over the month and closed again: the page is held again, as it was. */
+dlg.addEventListener("close", () => { if ($("#ymon")) setTimeout(() => { if ($("#ymon") && !dlg.open) lockPage(); }, 0); });
+
+/* ---------- a finger on the opened month: down closes it, sideways goes to the next or the last month ---------- */
+let ymd = null;
+document.addEventListener("touchstart", e => {
+  ymd = null;
+  const sheet = e.target.closest && e.target.closest("#ymon .ymsheet"), wrap = $("#ymon");
+  if (!wrap) return;
+  if (!sheet) { if (e.target.closest && e.target.closest(".ymscrim")) ymd = { scrim: true }; return; }
+  if (e.touches.length !== 1 || wrap.classList.contains("going")) return;
+  const t = e.touches[0], r = sheet.getBoundingClientRect();
+  ymd = { sheet, body: $("#ymbody", sheet), x: t.clientX, y: t.clientY, top: t.clientY - r.top < 64 || !!e.target.closest(".grab, .ymhead"), at0: sheet.scrollTop, way: "", dx: 0, dy: 0, hist: [[t.clientX, t.clientY, e.timeStamp]] };
+}, { passive: true });
+document.addEventListener("touchmove", e => {
+  const d = ymd; if (!d) return;
+  if (d.scrim) { if (e.cancelable) e.preventDefault(); return; }       /* the dark layer never scrolls the page */
+  if (d.off || e.touches.length !== 1) return;
+  const t = e.touches[0], dx = t.clientX - d.x, dy = t.clientY - d.y;
+  if (!d.way) {
+    if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+    if (typeof dayHold !== "undefined" && dayHold && dayHold.fired) { d.off = true; return; }      /* a hold opened the add card */
+    if (Math.abs(dx) > Math.abs(dy)) d.way = "x";
+    else if (dy > 0 && (d.top || d.sheet.scrollTop <= 0)) d.way = "y";
+    else { d.off = true; return; }                                    /* up, or down inside the scrolled sheet: it scrolls */
+    closeHold(true);
+  }
+  if (e.cancelable) e.preventDefault();
+  d.dx = dx; d.dy = dy;
+  d.hist.push([t.clientX, t.clientY, e.timeStamp]); while (d.hist.length > 2 && e.timeStamp - d.hist[0][2] > 100) d.hist.shift();
+  if (reduced()) return;                                              /* with Reduce Motion nothing follows the finger */
+  if (d.way === "x") { d.body.style.transition = "none"; d.body.style.transform = "translateX(" + dx + "px)"; d.body.style.opacity = String(Math.max(.4, 1 - Math.abs(dx) / 500)); }
+  else { d.sheet.style.transition = "none"; d.sheet.style.transform = "translateY(" + Math.max(0, dy) + "px)"; }
+}, { passive: false });
+const ymLetGo = e => {
+  const d = ymd; ymd = null;
+  if (!d || d.scrim || !d.way) return;
+  ymDragged = performance.now();
+  const a = d.hist[0], z = d.hist[d.hist.length - 1], still = e.timeStamp - z[2] > 100;
+  const vx = still ? 0 : (z[0] - a[0]) / Math.max(1, z[2] - a[2]), vy = still ? 0 : (z[1] - a[1]) / Math.max(1, z[2] - a[2]);
+  const ease = "cubic-bezier(.23,1,.32,1)";
+  if (d.way === "x") {
+    const by = Math.abs(d.dx) > 70 || Math.abs(vx) > .45 ? (d.dx < 0 ? 1 : -1) : 0;
+    d.body.style.transition = reduced() ? "none" : "transform 240ms " + ease + ", opacity 240ms " + ease;
+    d.body.style.transform = ""; d.body.style.opacity = "";
+    if (by) { d.body.style.transition = "none"; monthStep(by); }
+    return;
+  }
+  const away = d.dy > d.sheet.offsetHeight * .25 || (vy > .5 && d.dy > 10);
+  if (away) { closeMonth(); return; }
+  d.sheet.style.transition = reduced() ? "none" : "transform 380ms cubic-bezier(.32,.72,0,1)"; d.sheet.style.transform = "";
+};
+document.addEventListener("touchend", ymLetGo); document.addEventListener("touchcancel", ymLetGo);
+/* the tap that ends a swipe opens nothing */
+document.addEventListener("click", e => { if (performance.now() - ymDragged < 400 && e.target.closest && e.target.closest("#ymon")) { e.preventDefault(); e.stopPropagation(); } }, true);
+
+/* ---------- taps ---------- */
+Object.assign(TAPS, {
+  "wkey": el => wallKeyTo(+el.dataset.k),
+  "wmonth": el => wallPick(+el.dataset.ix),
+  "wmore": el => wallMore(+el.dataset.by),
+  "wopen": el => openMonth(el),
+  "ym-close": () => closeMonth(),
+  /* a row: the card its day opens, out of the row (card.js) */
+  "yrow": el => { const i = itemOf(el.dataset.item); if (i) openDayCard(el, i, keyed); },
+  /* the booking docket, its Date calendar on the picked month (keen.js) */
+  "wadd": () => { const [y, m] = S.ym; openNew({}, "", null, { dk: { calM: isoOf(y, m, 1) } }); }
+});
+/* Phone and laptop draw the Calendar differently: crossing between them draws it again. */
+let wallPhone = phone();
+addEventListener("resize", () => {
+  const p = phone(); if (p === wallPhone) return;
+  wallPhone = p;
+  closeMonth(true);
+  if (S.tab === "clients" && S.data && $("#view [data-screen=clients]") && !dlg.open) { if (typeof fc !== "undefined" && fc) fcEnd(true); go("clients"); }
+});
