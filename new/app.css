@@ -2316,3 +2316,4 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 /* version 50: the email preview's stand-in for the logo the draft links to (the app only loads its own pictures) */
 .em-logo{display:grid;place-items:center;width:116px;height:116px;border-radius:10px;background:#1C1B15;color:#F1C22D;font:900 30px var(--font);letter-spacing:-.05em}
 .em-card table{max-width:100%}
+.em-card td>a{text-decoration:none}
