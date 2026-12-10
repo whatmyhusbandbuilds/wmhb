@@ -220,7 +220,10 @@ function demoServer(fn, arg) {
   const blank = { phone: "", email: "", insta: "", source: "", referredBy: "", suburb: "", region: "", pkg: "", customPrice: 0, cancelled: "", notes: "", gotInTouch: "", handle: "", cancelReason: "", refund: "", refundSent: "", hostHours: 0, noPowerPoint: "", eventDay: { hours: "3" }, videos: {}, designs: {} };
   const book = fields => { row = next(db.bookings.map(b => b.row)); id = ref("B", row - 4); invoice = ref("INV", next(db.bookings.map(b => +b.invoice.slice(4)))); const pk = db.packs.find(p => p[0] === fields.pkg), hours = pk && pk[3] !== "" ? pk[3] + num(fields.extraHours) : 3;      /* as the tracker's Event day Hours: the package's hours and any extra hours (version 48) */
     db.bookings.push(Object.assign({}, blank, { row, id, invoice, eventDay: { hours: String(hours) }, videos: {}, designs: {} }, fields)); };
-  if (fn === "setEnquiryStatus") {
+  /* version 50: a save sent again with its once id is answered from the first time and writes nothing, as once_ in Code.gs does */
+  const onceKey = arg && typeof arg.once === "string" && arg.once.length >= 8 ? arg.once : "", kept = onceKey && db.onceKept && db.onceKept[onceKey];
+  if (kept) { id = kept.id; invoice = kept.invoice; row = kept.row; more = Object.assign({}, kept.more, { again: true }); }
+  else if (fn === "setEnquiryStatus") {
     const q = db.enquiries.find(x => x.row === arg.row && x.name === arg.name); if (!q) throw told("That enquiry is no longer there. Press Refresh.");
     if (q.what === "Moved to bookings" || q.bookingId) throw told("This enquiry is already booking " + (q.bookingId || "on the Clients tab") + ". Change it on the Clients tab.");
     q.status = arg.status; q.what = arg.status === "Cancelled" ? "Cancelled" : ""; q.bookingId = ""; if (arg.status === "Waiting on response" && !arg.keep) q.lastReached = t;      /* keep: an Undo (version 46) */      /* version 44: a reply went out today */
@@ -485,6 +488,7 @@ function demoServer(fn, arg) {
     return new Promise(done => setTimeout(() => done({ saved: true }), 350));
   }
 
+  if (onceKey && !kept) { db.onceKept = db.onceKept || {}; db.onceKept[onceKey] = { id, row, invoice, more: Object.assign({}, more) }; }
   /* ---------- what the tracker's formulas would work out ---------- */
   /* Status and Deposit as formulaStatus and formulaDeposit above; removed payments don't count */
   const bookings = db.bookings.map(b => {

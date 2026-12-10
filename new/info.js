@@ -90,7 +90,7 @@ function notesView(b) {
 /** What opens, top to bottom. */
 function infoView(b) {
   const f = moneyOf(b);
-  return infoHead(b, f) + infoContact(b) + whenRows(b, f) + bookingRows(b) + notesView(b) + (f.cancelled ? "" : linksPart(b));
+  return infoHead(b, f) + emailBlock(b) + infoContact(b) + whenRows(b, f) + bookingRows(b) + notesView(b) + (f.cancelled ? "" : linksPart(b));
 }
 /** The bottom of what opens: nothing to confirm, only what was saved (or went wrong), and only when there is something to say. */
 const infoFoot = (said, wrong) => said || wrong ? "<div class=\"sfoot ci-vfoot\" id=\"sfoot\"><p class=\"said\" id=\"said\" role=\"status\">" + esc(said || "") + "</p><p class=\"err\" id=\"err\" role=\"alert\">" + esc(wrong || "") + "</p></div>" : "";

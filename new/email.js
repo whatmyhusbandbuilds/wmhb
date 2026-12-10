@@ -17,6 +17,7 @@ const EMAIL_WORDS = {
   saving: "Putting it in Gmail drafts…",
   done: who => "The booking email for " + who + " is in Gmail drafts. Check it there and press send.",
   pillDraft: "Booking email: draft in Gmail",
+  pillNone: "No booking email yet",
   pillSent: iso => "Invoice sent " + dParts(iso).d + " " + dParts(iso).mo,
   logo: "https://wmhb.co.nz/assets/email-logo.png"
 };
@@ -25,7 +26,7 @@ const EMAIL_EVENT = { "Wedding": "wedding", "Engagement party": "engagement part
   "Other celebration": "celebration", "Brand / corporate": "event", "Expo / show": "show", "Market / fair": "market" };
 /** The card's pill: where the booking email is up to (card-pill.png). */
 const emailPill = b => isFree(b) ? "" : bookedOffered(b) ? (/^\d{4}-\d{2}-\d{2}$/.test(txt(b.bookedSent)) ? BOOKED_WORDS.pillSent(b.bookedSent) : txt(b.bookedDraft) ? BOOKED_WORDS.pillDraft : BOOKED_WORDS.pillReady)      /* version 41 */
-  : /^\d{4}-\d{2}-\d{2}$/.test(txt(b.invoiceSent)) ? EMAIL_WORDS.pillSent(b.invoiceSent) : txt(b.emailDraft) ? EMAIL_WORDS.pillDraft : "";
+  : /^\d{4}-\d{2}-\d{2}$/.test(txt(b.invoiceSent)) ? EMAIL_WORDS.pillSent(b.invoiceSent) : txt(b.emailDraft) ? EMAIL_WORDS.pillDraft : txt(b.invoice) && !moneyOf(b).cancelled ? EMAIL_WORDS.pillNone : "";      /* version 50: says so when there is none */
 const emMoney = n => Number.isInteger(n) ? money(n) : pdfMoney(n);
 
 /**
@@ -166,4 +167,83 @@ Object.assign(TAPS, {
   "em-go": () => emailToDrafts(false),
   "em-yes": () => emailToDrafts(true),
   "em-no": () => { if (pd && pd.email) { pd.email.ask = false; pdDraw(); } }
+});
+
+/* ---------- version 50: the booking email made at the moment of booking, and its block on the booking's sheet ----------
+   Book (keen.js) saves the booking, then makes the invoice and agreement PDFs and the Gmail draft at once, with every check the
+   Booking email sheet makes. The booking's sheet (info.js) then opens with this block near the top: where the booking email is
+   up to, See the email (today's sheet) and Make another, or an email box when there is none yet. The app still never sends. */
+const ebState = {};                  /* row: {said: "made" | "again", why: a reason it wasn't made, busy: the words while it works} */
+/** Why a booking email can't be made for this booking, in the Booking email sheet's words, or "". */
+function bookingDraftStop(b) {
+  const pay = S.data.pay, invoiceStop = !pay ? PDF_WORDS.oldScript : !txt(pay.accountNumber) ? PDF_WORDS.noAccount : pdfLinesOff(b);
+  return invoiceStop || emailStop(b, "");
+}
+/**
+ * Makes the booking email's draft: both PDFs, then the call (never a send). once = this draft's save id, so a retry never makes a
+ * second one (and the script refuses a second draft unless replace). step(words) shows how far it is. Gives back {ok, why}.
+ */
+async function bookingDraft(row, once, step, replace) {
+  const b = bookingAt(row); if (!b) return { ok: false, why: "The booking isn’t on the tracker yet. Press Refresh." };
+  const stop = bookingDraftStop(b);
+  if (stop.trim()) return { ok: false, why: stop };
+  if (step) step("Making the invoice and agreement");
+  let files;
+  try { files = [{ name: pdfInvoiceName(b), blob: await invoicePdf(invoiceOf(b)) }, { name: pdfAgreementName(txt(b.client)), blob: await agreementPdf(agreementOf(b)) }]; }
+  catch (x) { return { ok: false, why: PDF_WORDS.failed }; }
+  if (step) step("Putting the email in Gmail drafts");
+  const e = bookingEmail(b);
+  const arg = { row, id: b.id, subject: e.subject, plain: e.plain, html: e.html, replace: !!replace, once, files: await Promise.all(files.map(async f => ({ name: f.name, data: await emB64(f.blob) }))) };
+  const res = await save("createBookingDraft", arg, () => {});
+  if (!res) return { ok: false, why: ($("#err", dlg) && $("#err", dlg).textContent) || $("#toast").textContent || "That didn’t save." };
+  return { ok: true, exists: !!res.exists };
+}
+/** The block near the top of a paid booking's sheet. */
+function emailBlock(b) {
+  const f = moneyOf(b); if (f.free || f.cancelled || !txt(b.invoice)) return "";
+  const st = ebState[b.row] || {}, to = txt(b.email), sent = /^\d{4}-\d{2}-\d{2}$/.test(txt(b.invoiceSent)) ? b.invoiceSent : "", draft = txt(b.emailDraft);
+  const hold = f.stage === "waiting" && f.deposit != null && f.hold.until && !f.hold.ended ? money(f.deposit) + " deposit locks in the date, held until " + heldDay(f.hold.until) + "." : "";
+  const busy = st.busy ? " busy" : "", off = st.busy ? " aria-disabled=\"true\"" : "";
+  const key = (cls, tap, words, fid) => "<button type=\"button\" class=\"k " + cls + busy + " eb-k\" data-do=\"" + tap + "\" data-row=\"" + b.row + "\" data-fid=\"" + fid + "\"" + off + "><span class=\"dk-fill\" aria-hidden=\"true\"></span><span class=\"dk-lbl\">" + esc(st.busy && st.busyKey === fid ? st.busy : words) + "</span></button>";
+  const head = (title, line) => "<div class=\"eb-t\"><span class=\"eb-i\" aria-hidden=\"true\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><path d=\"M3.5 6.5l8.5 6.5 8.5-6.5\"/></svg></span><div><h3 class=\"eb-h\" id=\"eb-h\">" + title + "</h3><p class=\"eb-p\">" + line + "</p></div></div>";
+  const taken = depositTold(b).kind === "taken" ? emailTakenNote(b, "booking") : "";
+  let body;
+  if (st.why && !draft) body = head("The booking email wasn’t made", esc(st.why)) + (dkEmailOk(to) ? key("k-gold wide", "eb-make", "Try again", "eb-make") : ebBox(b, key));
+  else if (draft || sent) body = head(sent ? "Booking email sent " + esc(fmt(sent)) : "Booking email is in Gmail drafts", "To " + esc(to || "no email yet") + ", with the invoice and hire agreement." + (sent ? "" : " Send it from Gmail on the laptop.")) +
+    "<div class=\"eb-two\"><button type=\"button\" class=\"k k-ivory\" data-do=\"eb-see\" data-row=\"" + b.row + "\" data-fid=\"eb-see\"" + off + ">See the email</button>" + key("k-dark", "eb-again", "Make another", "eb-again") + "</div>" +
+    (st.said === "again" ? "<p class=\"eb-said\" role=\"status\">A new booking email is in Gmail drafts.</p>" : "");
+  else if (dkEmailOk(to)) body = head("No booking email yet", "To " + esc(to) + ", with the invoice and hire agreement.") + key("k-gold wide", "eb-make", "Make the booking email", "eb-make");
+  else body = head("No booking email yet", "Add the email and the invoice, agreement and email are made straight away.") + ebBox(b, key);
+  return "<section class=\"eb\" role=\"group\" aria-labelledby=\"eb-h\">" + taken + body + (hold ? "<p class=\"eb-hold\">" + esc(hold) + "</p>" : "") + "<p class=\"err eb-err\" id=\"eb-err\" role=\"alert\">" + esc(st.err || "") + "</p></section>";
+}
+/** The email box and its key, for a booking with no email yet. */
+function ebBox(b, key) {
+  const st = ebState[b.row] || {};
+  return "<div class=\"fld eb-box\"><label class=\"sr\" for=\"eb-email\">Their email</label><input class=\"inp wm-card\" id=\"eb-email\" data-fid=\"eb-email\" type=\"email\" inputmode=\"email\" autocapitalize=\"off\" spellcheck=\"false\" autocomplete=\"off\" placeholder=\"name@example.com\" value=\"" + esc(st.typed || "") + "\"" + (st.busy ? " disabled" : "") + "></div>" +
+    key("k-gold wide", "eb-make", "Make the booking email", "eb-make");
+}
+/** Draws the booking's sheet again, keeping focus where it was. */
+const ebRedraw = row => { if (dlg.open && sheetKind === "client" && sheetFor === "b" + row) keepFocus(() => openSheet("b" + row, true)); };
+/** Make the booking email (or Try again, or Make another): saves an email typed in the block first, then makes the draft. */
+async function ebMake(row, replace) {
+  const b = bookingAt(row), st = ebState[row] = Object.assign({}, ebState[row] || {}), fid = replace ? "eb-again" : "eb-make"; if (!b || st.busy) return;
+  const box = $("#eb-email", dlg), typed = box ? txt(box.value) : "";
+  if (box) {
+    st.typed = typed;
+    if (!dkEmailOk(typed)) { st.err = typed ? KEEN_WORDS.badEmail : "Type their email first."; ebRedraw(row); focusQuietly($("#eb-email", dlg)); return; }
+  }
+  st.err = ""; st.busyKey = fid; st.busy = box ? "Saving the email" : "Making the invoice and agreement"; ebRedraw(row);
+  if (box) {
+    const ok = await save("saveClient", { kind: "booking", row, id: b.id, invoice: b.invoice, details: { "Email": typed } }, data => { const y = data.bookings.find(r => r.row === row); if (y) y.email = typed; });
+    if (!ok) { st.busy = ""; st.err = ($("#err", dlg) && $("#err", dlg).textContent) || "That didn’t save."; ebRedraw(row); return; }
+  }
+  const made = await bookingDraft(row, onceId(), w => { st.busy = w; ebRedraw(row); }, !!replace);
+  ebState[row] = made.ok ? { said: replace ? "again" : "made" } : { why: made.why, typed };
+  ebRedraw(row);
+  const k = $("[data-fid=eb-see], [data-fid=eb-make]", dlg); if (k) focusQuietly(k);
+}
+Object.assign(TAPS, {
+  "eb-see": el => openEmailSheet(+el.dataset.row, "booking"),
+  "eb-make": el => ebMake(+el.dataset.row, false),
+  "eb-again": el => ebMake(+el.dataset.row, true)
 });

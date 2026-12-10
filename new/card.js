@@ -171,9 +171,9 @@ function cardFace(item) {
     "<span class=\"fbm2 floc\">" + cardIcon(PIN, 15) + "<span>" + esc(lines[2]) + "</span></span></button></div>" +
     (leaf ? leafHtml(item, leaf) : "") +
     "<div class=\"facts fthree\">" + CARD_ACTS.map(a => a[0] === "details" ? checklistBtn(b) : a[0] === "design" ? designTile(b) : "<button type=\"button\" class=\"fact\" data-act=\"" + a[0] + "\" data-fid=\"fc-" + a[0] + "\" aria-label=\"" + a[1] + ", " + esc(b.client) + "\">" + cardIcon(QUICK_ICON[a[0]], 26) + "<span>" + a[1] + "</span></button>").join("") +
-      /* once the deposit is in, the You're booked email takes its place (version 41); a free event has neither (version 46) */
-      (f.free ? "</div>" : bookedOffered(b) ? "<button type=\"button\" class=\"fact fdoc\" data-act=\"booked\" data-fid=\"fc-booked\" aria-haspopup=\"dialog\" aria-label=\"" + BOOKED_WORDS.action + ", " + esc(b.client) + "\">" + cardIcon(DOC_ICON, 22) + "<span>" + BOOKED_WORDS.action + "</span></button></div>"
-        : "<button type=\"button\" class=\"fact fdoc\" data-act=\"docs\" data-fid=\"fc-docs\" aria-haspopup=\"dialog\" aria-label=\"Booking email, " + esc(b.client) + "\">" + cardIcon(DOC_ICON, 22) + "<span>Booking email</span></button></div>") +
+      /* once the deposit is in, the You're booked email (version 41); a free event has none (version 46). Version 50: the wide Booking
+         email button is gone, since Book makes it and the booking's sheet holds it */
+      (!f.free && bookedOffered(b) ? "<button type=\"button\" class=\"fact fdoc\" data-act=\"booked\" data-fid=\"fc-booked\" aria-haspopup=\"dialog\" aria-label=\"" + BOOKED_WORDS.action + ", " + esc(b.client) + "\">" + cardIcon(DOC_ICON, 22) + "<span>" + BOOKED_WORDS.action + "</span></button></div>" : "</div>") +
     /* along the bottom (version 26): the invoice number, and the swipe's Cancel as "Cancel or change date" */
     "<div class=\"fbot\"><span class=\"finv\">" + esc(f.free ? "Free event, no invoice" : txt(b.invoice)) + "</span><button type=\"button\" class=\"fcx\" data-act=\"cancel\" data-fid=\"fc-cancel\" aria-haspopup=\"dialog\" aria-label=\"Cancel or change date, " + esc(b.client) + "\">Cancel or change date</button></div></div>";
 }
