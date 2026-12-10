@@ -56,6 +56,8 @@ function demoServer(fn, arg) {
   const told = msg => { const x = new Error(msg); x.told = true; return x; };
   if (!demoDb) {
     const far = dParts(at(62));
+    /* version 51: a day in the month k months from this one (day d, or its last day), so the year wall's months hold what they should whatever today is */
+    const mon = (k, d) => { const t = dParts(todayIso()), n = t.y * 12 + t.m + k, y = Math.floor(n / 12), m = n - y * 12; return isoOf(y, m, Math.min(d, new Date(Date.UTC(y, m + 1, 0)).getUTCDate())); };
     const day = { hours: "3", powerPoint: "Yes", setupTime: "", startTime: "", runningIt: "", venueConfirmed: "", powerSorted: "", feePaid: "", bondPaid: "", designApproved: "", startSet: "", packed: "", packedItems: "", notes: "" };
     const design = { customBoard: "", board: "", screen: "", canva: "", stickerPrinted: "", names: "", line2: "", defaultWording: "", thanksWording: "", colours: "", notes: "", photos: "", madeOn: "" };
     const bk = (row, inv, client, date, type, venue, pkg, price, more) => Object.assign({
@@ -90,7 +92,19 @@ function demoServer(fn, arg) {
           { stickerWidth: 450, files: { screen: "", sticker: "sampledesignfile000201", top: "", bottom: "" } }),      /* version 35: a sticker page with a mark above the wording, at 450 mm */
         /* version 37: a second booking on Tane Rewi's day, so the guestbooks show: Tane (INV-0004) has A, Priya B */
         /* version 40: Aroha's booking email is a draft in Gmail; Priya's went yesterday, so her deposit is due tomorrow */
-        bk(15, 11, "Priya", at(11), "Birthday", "Sports Club", "Celebration hire", 450, { emailDraft: "sampledraft2", emailThread: "samplethread2", invoiceSent: at(-1), phone: "021 555 0188", gotInTouch: "Text or call", handle: "021 555 0188" })
+        bk(15, 11, "Priya", at(11), "Birthday", "Sports Club", "Celebration hire", 450, { emailDraft: "sampledraft2", emailThread: "samplethread2", invoiceSent: at(-1), phone: "021 555 0188", gotInTouch: "Text or call", handle: "021 555 0188" }),
+        /* version 51, the year wall: something this week, its deposit late (close in, everything was due 48 hours after its email);
+           a month six on with four things in it, two bookings and an enquiry on one day (one waiting with its date held, one with
+           its deposit in) and one booked with its bond still to pay; a wedding more than 12 months out, one 22 months out, one
+           past the 24 months the keys show, and a free event done before the last twelve months */
+        bk(16, 12, "Moana", at(2), "Birthday", "Sample Hall", "Celebration hire", 450, { invoiceSent: at(-4), email: "moana@example.com", gotInTouch: "Email" }),
+        bk(17, 13, "Ella and Noah", mon(6, 12), "Wedding", "Sample Estate", "Forever", 1170, { invoiceSent: at(-2), email: "ellanoah@example.com", gotInTouch: "Email" }),
+        bk(18, 14, "Grace", mon(6, 12), "Birthday", "Sample Club", "Celebration hire", 910, { invoiceSent: at(-6), gotInTouch: "Instagram", handle: "@sample.grace" }),
+        bk(19, 15, "Liam", mon(6, 26), "Engagement party", "Sample Rooftop", "Celebration hire", 910, { invoiceSent: at(-9), gotInTouch: "Text or call", handle: "021 555 0111" }),
+        bk(20, 16, "Aria and Ben", mon(14, 20), "Wedding", "Sample Vineyard", "Forever", 1170, { invoiceSent: at(-30), gotInTouch: "Instagram", handle: "@sample.ariaben" }),
+        bk(21, 17, "Kate and Wiremu", mon(22, 14), "Wedding", "Sample Gardens", "Forever", 1170, { invoiceSent: at(-14), gotInTouch: "Email", email: "katewiremu@example.com" }),
+        bk(22, 18, "Isla", mon(27, 6), "Wedding", "Sample Lodge", "Forever", 1170, { invoiceSent: at(-8), gotInTouch: "Instagram", handle: "@sample.isla" }),
+        bk(23, 0, "Sample Community Fair", mon(-14, 5), "Expo / show", "Sample Park", "Free event", 0, { invoice: "" })
       ],
       enquiries: [
         eq(2, "Rangi", "Instagram @sample.rangi", "Wedding", "", "", "Cancelled", "Cancelled"),
@@ -102,12 +116,16 @@ function demoServer(fn, arg) {
         /* version 42: two far out, so the Enquiries list shows months apart: one waiting on response, one with a month and no day */
         eq(8, "Sione Fifita", "Phone 021 555 0133", "Wedding", long(at(125)), "Venue: Sample Lodge", "Waiting on response", "", "", "", "", at(-1)),
         eq(9, "Ella Morgan", "Instagram @sample.ella", "Birthday", MONTHS[dParts(at(245)).m] + " " + dParts(at(245)).y, "", "New"),
-        eq(7, "Hannah Reid", "Phone 021 555 0123", "Wedding", long(at(108)), "Venue: Waikato", "Waiting on deposit", "Moved to bookings", "B-0006")
+        eq(7, "Hannah Reid", "Phone 021 555 0123", "Wedding", long(at(108)), "Venue: Waikato", "Waiting on deposit", "Moved to bookings", "B-0006"),
+        /* version 51: an enquiry on the day both guestbooks are out, six months on (the wall's red "!" for that month) */
+        eq(10, "Hana", "Instagram @sample.hana", "Birthday", long(mon(6, 12)), "", "New")
       ],
       payments: [
         pay(-45, 5, 240, "Hire"), pay(-40, 2, 240, "Hire"), pay(-36, 1, 250, "Hire"), pay(-30, 4, 240, "Hire"),
         pay(-20, 2, 670, "Hire"), pay(-20, 2, 250, "Bond in"), pay(-12, 3, 240, "Hire"), pay(-9, 4, 670, "Hire"), pay(-9, 4, 250, "Bond in"),
-        pay(-7, 6, 240, "Hire"),      /* version 44: Olivia's bond hasn't gone back yet, so her past day shows the red ! */ pay(-5, 5, 1030, "Hire")
+        pay(-7, 6, 240, "Hire"),      /* version 44: Olivia's bond hasn't gone back yet, so her past day shows the red ! */ pay(-5, 5, 1030, "Hire"),
+        /* version 51: Grace's deposit; Liam paid in full (no bond yet); the far weddings' deposits */
+        pay(-4, 14, 240, "Hire"), pay(-8, 15, 240, "Hire"), pay(-3, 15, 670, "Hire"), pay(-28, 16, 240, "Hire"), pay(-12, 17, 240, "Hire"), pay(-6, 18, 240, "Hire")
       ],
       expenses: [
         cost(-60, "Cable box", "Equipment", 250), cost(-52, "Monitor arm", "Equipment", 95), cost(-38, "Host for the day", "Contractor", 240),

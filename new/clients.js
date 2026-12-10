@@ -29,7 +29,7 @@ const STATUS_KEYS = [["booked", "Booked", "Deposit in. Paid, or balance to pay"]
 /* How urgent each stage is, for a day with more than one booking: red over yellow over green, then grey. */
 const URGENT = { waiting: 0, deposit: 1, booked: 2, done: 3 };
 const TYPE_KEYS = ["Celebrations", "Weddings", "Corporate", "Markets"];
-Object.assign(S, { ym: null, yv: null, f: {}, acc: "status", items: [], refunds: [], gb: new Map(), toAnswer: 0, toFollow: 0, toChase: 0 });      /* toFollow: follow-ups due (version 44) */      /* yv: the year the year view shows; null in the month view */
+Object.assign(S, { ym: null, f: {}, acc: "status", items: [], refunds: [], gb: new Map(), toAnswer: 0, toFollow: 0, toChase: 0 });      /* toFollow: follow-ups due (version 44) */      /* ym: the month picked on the wall (version 51) */
 STATUS_KEYS.forEach(k => S.f[k[0]] = true); TYPE_KEYS.forEach(k => S.f[k] = true);
 { const t = todayIso(); S.ym = [+t.slice(0, 4), +t.slice(5, 7) - 1]; }
 
@@ -100,7 +100,6 @@ const gbNote = (iso, d) => d.kind === "two" ? "Both guestbooks out on " + fmt(is
   : "<b>Both guestbooks are out on " + fmt(iso) + ".</b> Check before booking " + esc(listAnd(d.enq.map(plain))) + ".";
 const match = i => S.f[i.fkey] && S.f[i.group];
 const ymKey = () => isoOf(S.ym[0], S.ym[1], 1).slice(0, 7);
-const inMonth = i => i.date && i.date.slice(0, 7) === ymKey();
 /* on a day whose guestbooks are short, the booking without one and the enquiry are the ones to sort out */
 const clashes = i => !!gbWarn(i.date) && (i.booking ? i.gb === "" : true);
 const itemOf = id => S.items.find(i => i.id === id);
@@ -121,16 +120,13 @@ const word = i => i.kind === "booked" ? "booked" : i.kind === "deposit" ? "depos
 SCREENS.clients = {
   /* no Add a booking button in the top bar (version 23): bookings are added from an empty day on the calendar (card.js) */
   html() {
-    /* no Filters row above the calendar on the phone (version 26): a quiet Filter button in the calendar's header instead */
+    /* version 51: the phone opens on the year wall (wall.js), the month grid is what a month opens into; the laptop keeps its
+       filter panel, its month grid with ‹ › and its list, with the wall's keys and twelve months above the grid */
+    if (phone()) return "<div class=\"cols\" data-screen=\"clients\">" + wallHtml(true) + "<div class=\"list\" id=\"list\"></div></div>";
     return "<div class=\"cols\" data-screen=\"clients\"><div class=\"panel wm-card lp\" id=\"panel\" aria-label=\"Filter the calendar\"></div>" +
-      "<div class=\"cal\"><div id=\"clashes\"></div>" +
-      "<div class=\"caltile\"><div class=\"mbar\"><button type=\"button\" class=\"mlabel\" id=\"mlabel\" data-do=\"mlabel\" data-fid=\"mlabel\" aria-live=\"polite\"></button>" +
-      "<div class=\"mpair\"><button type=\"button\" data-do=\"month\" data-by=\"-1\" data-fid=\"prev\" aria-label=\"Previous month\">" + TURN_L + "</button><button type=\"button\" data-do=\"month\" data-by=\"1\" data-fid=\"next\" aria-label=\"Next month\">" + TURN_R + "</button></div>" +
-      "<button type=\"button\" class=\"mcounts\" id=\"mcounts\" data-do=\"mkey\" data-fid=\"mcounts\" aria-expanded=\"false\" aria-controls=\"mkey\"></button>" +
-      "<button type=\"button\" class=\"mfilt ph\" id=\"mfilt\" data-do=\"filter-open\" data-fid=\"mfilt\" aria-haspopup=\"dialog\" aria-label=\"Filter the calendar\"><svg aria-hidden=\"true\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\"><path d=\"M4 6h16M7 12h10M10 18h4\"/></svg><span>Filter</span></button></div>" +
-      "<div class=\"mkey\" id=\"mkey\" hidden><span><i class=\"dot\" aria-hidden=\"true\"></i>Booked</span><span><i class=\"dot deposit\" aria-hidden=\"true\"></i>Deposit received</span><span><i class=\"dot waiting\" aria-hidden=\"true\"></i>Waiting on deposit</span><span><i class=\"keyq\" aria-hidden=\"true\"></i>Enquiry</span><span><i class=\"dot done\" aria-hidden=\"true\"></i>Done</span><span><i class=\"bang\" aria-hidden=\"true\">!</i>Clash</span></div>" +
-      /* when a filter is on (phone): what it shows, and Reset, between the header and the days */
-      "<div class=\"fline ph\" id=\"fline\" hidden><span id=\"fsum\"></span><button type=\"button\" class=\"flreset\" data-do=\"fline-reset\" data-fid=\"fline-reset\">Reset</button></div>" +
+      "<div class=\"cal\">" + wallHtml(false) + "<div id=\"clashes\"></div>" +
+      "<div class=\"caltile\"><div class=\"mbar\"><h2 class=\"mlabel\" id=\"mlabel\" aria-live=\"polite\"></h2>" +
+      "<div class=\"mpair\"><button type=\"button\" data-do=\"month\" data-by=\"-1\" data-fid=\"prev\" aria-label=\"Previous month\">" + TURN_L + "</button><button type=\"button\" data-do=\"month\" data-by=\"1\" data-fid=\"next\" aria-label=\"Next month\">" + TURN_R + "</button></div></div>" +
       "<div class=\"calwrap\"><div class=\"grid dows\" aria-hidden=\"true\">" + ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(d => "<div class=\"dow\">" + d + "</div>").join("") + "</div>" +
       "<div class=\"czoom\"><div class=\"ccube\"><div class=\"cface c0\"><div class=\"grid\" id=\"grid\"></div><i class=\"cshade\"></i></div><div class=\"cface c1\" aria-hidden=\"true\" inert><div class=\"grid\" id=\"gridnext\"></div><i class=\"cshade\"></i></div></div></div></div></div></div>" +
       "<div class=\"list\" id=\"list\"></div></div>";
@@ -155,8 +151,9 @@ const filterHead = "<div class=\"f-head\"><h2 id=\"dlg-title\">filter</h2><butto
 function drawFilter() {
   const on = offStatus().length + offType().length > 0, sum = filterSummary();
   /* the phone's Filter button turns into a white "Filter on", and the line under the header says what is showing (version 26) */
-  const fb = $("#mfilt"); if (fb) { fb.classList.toggle("on", on); $("span", fb).textContent = on ? "Filter on" : "Filter"; fb.setAttribute("aria-label", on ? "Filter the calendar, on: " + sum : "Filter the calendar"); if ($("#mlabel .mlt")) fitTitle(); }      /* "Filter on" is wider: the month's name fits again */
-  const fl = $("#fline"); if (fl) { fl.hidden = !on; $("#fsum").textContent = sum; }
+  const fb = $("#mfilt"); if (fb) { fb.classList.toggle("on", on); $("span", fb).textContent = on ? "Filter on" : "Filter"; fb.setAttribute("aria-label", on ? "Filter the calendar, on: " + sum : "Filter the calendar"); }
+  /* version 51: on the wall the filter's line takes the key's place, at the left of Filter */
+  const fl = $("#fline"); if (fl) { fl.hidden = !on; $("#fsum").textContent = sum; const key = $("#wkey"); if (key) key.hidden = on; }
   const panel = $("#panel");
   if (!panel || phone()) return;
   if (!panel.firstChild) panel.innerHTML = filterHead.replace(" id=\"dlg-title\"", "") + "<h3 class=\"fh\">Bookings</h3>" + ticksS() + "<h3 class=\"fh\">Event type</h3>" + ticksT() + "<p class=\"fnote\"></p>";
@@ -263,10 +260,9 @@ function tileDeco(its, bk, clash) {      /* clash: "over" or "full" (version 37:
   if (clash) h += "<span class=\"bang\" role=\"img\" aria-label=\"" + (clash === "over" ? "More bookings than guestbooks" : "Both guestbooks are out") + "\">!</span>";
   return h;
 }
-/* the month's name (or the year's) is a button: it switches between the month and the year view (version 22) */
-/* the calendar's title (Aadil's layout A, version 23): the month large on the left with its year lighter beside it and a small
-   chevron (turned up in the year view), the month's counts under it, and one metal button on the right split into ‹ and › */
-const CHEV = "<svg class=\"mchev\" aria-hidden=\"true\" width=\"13\" height=\"13\" viewBox=\"0 0 24 24\"><path d=\"M6 9l6 6 6-6\"/></svg>";
+/* the laptop calendar's title (Aadil's layout A, version 23): the month large on the left with its year lighter beside it, and
+   one metal button on the right split into ‹ and ›. Version 51: no year view behind it and no counts under it (the wall above
+   the grid does their job, wall.js) */
 const turnIcon = d => "<svg class=\"mtch\" aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\"><path d=\"" + d + "\"/></svg>";
 const TURN_L = turnIcon("M15 5l-7 7 7 7"), TURN_R = turnIcon("M9 5l7 7-7 7");
 /** A long month on a narrow phone ("September 2026" at 340 or 375 px) would run under the ‹ › button: the title gets just
@@ -287,23 +283,22 @@ function fitTitle() {
   if (lab.offsetWidth > room) lab.style.fontSize = Math.max(18, size()) + "px";
 }
 addEventListener("resize", () => { if ($("#mlabel")) fitTitle(); });
-/** big = "December" (or the year in the year view), small = its year beside it, lighter (none in the year view). */
-function calHead(big, small, action, unit) {
-  const words = big + (small ? " " + small : ""), lab = $("#mlabel");
-  lab.innerHTML = "<span class=\"mlt\">" + esc(big) + (small ? "<i class=\"mly\">" + esc(small) + "</i>" : "") + "</span>" + CHEV; lab.setAttribute("aria-label", words + ". " + action);
+/** big = "December", small = its year beside it, lighter. */
+function calHead(big, small) {
+  const lab = $("#mlabel");
+  lab.innerHTML = "<span class=\"mlt\">" + esc(big) + (small ? "<i class=\"mly\">" + esc(small) + "</i>" : "") + "</span>"; lab.setAttribute("aria-label", big + (small ? " " + small : ""));
   fitTitle();
-  $$(".mbar [data-do=month]").forEach(b => b.setAttribute("aria-label", (+b.dataset.by < 0 ? "Previous " : "Next ") + unit));
-  $(".caltile").classList.toggle("yv", unit === "year");
 }
 /** An empty day that flips into its small card (version 23): from today on, in the month shown, with nobody on it at all
     (a day whose clients are only hidden by the filters is not empty). */
 const freeDay = (iso, out) => !out && iso >= todayIso() && !S.items.some(i => i.date === iso);
 function drawCal() {
+  if (phone()) { drawWall(); return; }           /* version 51: the phone's calendar is the year wall (wall.js) */
   if (!$("#grid")) return;
   if (cube) cubeClear();                         /* drawn again mid-turn (fresh data): the turn stops where the title is */
-  if (S.yv != null) { drawYear(); return; }
-  calHeadNow(); $("#grid").classList.remove("yv");
+  wallFix(); calHeadNow();
   $("#grid").innerHTML = monthGrid(S.ym[0], S.ym[1]);
+  drawWall();                                    /* the keys and the twelve months above the grid, the picked one ringed */
   if (typeof fc !== "undefined" && fc) cardRedrawn();          /* a card is out: its day stays empty */
   /* a day still to come with more than one booking (version 37): calm for two, with a plain "2"; a warning for a real clash */
   $("#clashes").innerHTML = [...S.gb].filter(e => e[1].live && e[0].slice(0, 7) === ymKey()).sort().map(([iso, d]) => {
@@ -350,46 +345,14 @@ function monthGrid(y, m) {
   }
   return h;
 }
-/** The title and the counts of what the calendar shows now: a month, or in the year view a year. */
-function calHeadNow() {
-  if (S.yv != null) { calHead(String(S.yv), "", "Back to " + MONTHS[S.ym[1]] + " " + S.ym[0], "year"); $("#mcounts").hidden = true; showKey(false); return; }
-  calHead(MONTHS[S.ym[1]], String(S.ym[0]), "Show the year", "month"); $("#mcounts").hidden = false; drawCounts();
-}
+/** The laptop grid's title: the month it shows. */
+function calHeadNow() { calHead(MONTHS[S.ym[1]], String(S.ym[0])); }
 
-/* ---------- the year view: twelve month tiles (version 22; Aadil's layout 2 since version 23) ----------
-   Tapping the month's name shows its year. Each month shows its short name, its counts in small squares of their status
-   colours, and its income large at the bottom. A month that is over shows only how many events were done; this month and
-   the months ahead show enquiries, waiting on deposit, deposit in, booked and done, where there are any. Income is the hire
-   money on the tracker's Payments tab dated in that month, not removed: no bonds, nothing still owed or expected, no costs
-   taken off. It counts by the day the money came in, like a bank statement (a deposit paid on 4 Nov for a December event
-   counts in November), so this month shows its income so far and months ahead have none yet. A month with nothing is dim.
-   Tapping a month opens it; tapping the year goes back to the month that was showing. < and > change the year. */
-/** The hire money that came in during one month ("2026-11"). */
-const incomeIn = key => sum(kept(S.data.payments).filter(p => p.what === "Hire" && txt(p.date).slice(0, 7) === key));
-/** The year tile's squares, in Aadil's order: [kind, one, many]. */
-const YEAR_SQ = [["enquiry", "enquiry", "enquiries"], ["waiting", "waiting on deposit", "waiting on deposit"], ["deposit", "deposit in", "deposit in"], ["booked", "booked", "booked"], ["done", "done", "done"]];
-function yearTile(Y, m, today) {
-  const key = isoOf(Y, m, 1).slice(0, 7), income = incomeIn(key), over = key < today.slice(0, 7);
-  const on = S.items.filter(i => i.date && i.date.slice(0, 7) === key && match(i));
-  const sq = YEAR_SQ.filter(k => !over || k[0] === "done").map(k => [k, on.filter(i => i.kind === k[0]).length]).filter(x => x[1] > 0);
-  const said = sq.map(x => x[1] + " " + (x[1] === 1 ? x[0][1] : x[0][2])).concat(income > 0 ? [money(income) + " income"] : []);
-  return "<button type=\"button\" class=\"ymt" + (sq.length || income > 0 ? "" : " dim") + (key === today.slice(0, 7) ? " now" : "") + "\" data-do=\"ymonth\" data-m=\"" + m + "\" data-fid=\"ym-" + m + "\" aria-label=\"" +
-    esc(MONTHS[m] + " " + Y + ": " + (said.length ? said.join(", ") : "nothing") + ". Open " + MONTHS[m]) + "\">" +
-    "<span class=\"ymn\">" + MONTHS[m].slice(0, 3) + "</span>" +
-    (sq.length ? "<span class=\"ysq\" aria-hidden=\"true\">" + sq.map(x => "<b class=\"ys-" + x[0][0] + "\">" + x[1] + "</b>").join("") + "</span>" : "") +
-    (income > 0 ? "<span class=\"yinc\" aria-hidden=\"true\">" + esc(money(income)) + "</span>" : "") + "</button>";
-}
-function drawYear() {
-  calHeadNow();
-  const g = $("#grid"); g.classList.add("yv"); g.innerHTML = yearGrid(S.yv);
-}
-const yearGrid = Y => { const today = todayIso(); return MONTHS.map((x, m) => yearTile(Y, m, today)).join(""); };
-/** One month (or in the year view one year) on: < and >, and a swipe across. */
+/** One month on (or back): < and >, when a turn can't be shown. */
 function shiftCal(by) {
-  if (S.yv != null) S.yv += by;
-  else { const n = S.ym[0] * 12 + S.ym[1] + by; S.ym = [Math.floor(n / 12), n % 12]; }
+  const n = S.ym[0] * 12 + S.ym[1] + by; S.ym = [Math.floor(n / 12), ((n % 12) + 12) % 12];
   closeHold(true);
-  keepFocus(() => { drawCal(); if (S.yv == null) drawList(); });
+  keepFocus(() => { drawCal(); drawList(); });
 }
 
 /* ---------- turning the months like a cube (Aadil's "Step back", version 23; a sideways slide in version 22) ----------
@@ -399,24 +362,24 @@ function shiftCal(by) {
    It follows the finger (the grid's width is 110°): let go past 45°, or with a flick, and it finishes; otherwise it springs
    back. Only a clearly sideways drag counts (10 px, and more sideways than up or down), so the page still scrolls and a tap
    still opens a day. A new touch while it turns takes it where it is. < and > turn it in 620 ms. The box is as tall as the
-   taller of the two months. The year view turns its years the same way. With Reduce Motion it crossfades instead. */
+   taller of the two months. With Reduce Motion it crossfades instead. Version 51: the laptop's grid only (the phone has the wall). */
 let cube = null, cubeSw = null, calDragged = -1e9, cubeEases = null;
 const cubeEase = () => cubeEases || (cubeEases = { eio: cardEase(.65, 0, .35, 1), eo: cardEase(.22, .9, .24, 1) });
 function cubeBox() {
   const w = $(".caltile .calwrap"); if (!w || !$(".czoom", w)) return null;
   return { w, zoom: $(".czoom", w), box: $(".ccube", w), f0: $(".c0", w), f1: $(".c1", w), s0: $(".c0 .cshade", w), s1: $(".c1 .cshade", w), next: $("#gridnext") };
 }
-/** Shows the title and counts of a place on the calendar: { ym: [year, month] } or { yv: year }. */
-function calGoTo(t) { if (t.yv != null) S.yv = t.yv; else S.ym = t.ym.slice(); calHeadNow(); }
+/** Shows the title of a month on the calendar: { ym: [year, month] }. */
+function calGoTo(t) { S.ym = t.ym.slice(); calHeadNow(); }
 /** Sets up the box for a turn by d (1 = on, −1 = back), the face coming in drawn on its side. */
 function cubeStart(d) {
   const b = cubeBox(); if (!b) return false;
   if (cube && cube.past) calGoTo(cube.from);                 /* it was turning the other way, past halfway: its title goes back */
-  const from = cube ? cube.from : S.yv != null ? { yv: S.yv } : { ym: S.ym.slice() };
-  const n = from.ym ? from.ym[0] * 12 + from.ym[1] + d : 0, to = from.yv != null ? { yv: from.yv + d } : { ym: [Math.floor(n / 12), n % 12] };
+  const from = cube ? cube.from : { ym: S.ym.slice() };
+  const n = from.ym[0] * 12 + from.ym[1] + d, to = { ym: [Math.floor(n / 12), ((n % 12) + 12) % 12] };
   if (cube) cancelAnimationFrame(cube.raf);
-  b.next.className = "grid" + (to.yv != null ? " yv" : "");
-  b.next.innerHTML = to.yv != null ? yearGrid(to.yv) : monthGrid(to.ym[0], to.ym[1]);
+  b.next.className = "grid";
+  b.next.innerHTML = monthGrid(to.ym[0], to.ym[1]);
   b.w.classList.add("turning");
   const W = b.w.clientWidth, h0 = $("#grid").offsetHeight, h1 = b.next.offsetHeight, H = Math.max(h0, h1);
   b.zoom.style.height = H + "px"; b.s0.style.height = h0 + "px"; b.s1.style.height = h1 + "px";
@@ -457,12 +420,12 @@ function cubeClear() {
   [b.zoom, b.box, b.f0, b.f1].forEach(e => { e.style.transform = ""; e.style.opacity = ""; });
   b.zoom.style.height = ""; b.next.innerHTML = "";
 }
-/** The turn is done: the calendar is the new month (or year). */
+/** The turn is done: the calendar is the new month (and the wall's ring follows it). */
 function cubeFinish() {
   const to = cube.to; cubeClear();
-  if (to.yv != null) S.yv = to.yv; else S.ym = to.ym.slice();
+  S.ym = to.ym.slice();
   closeHold(true);
-  keepFocus(() => { drawCal(); if (S.yv == null) drawList(); });
+  keepFocus(() => { drawCal(); drawList(); });
 }
 /** < and >: a whole turn, 620 ms, or a quick crossfade with Reduce Motion. A tap while one turns finishes it first. */
 function calTurn(d) {
@@ -520,27 +483,6 @@ document.addEventListener("touchend", cubeLetGo); document.addEventListener("tou
 /* the tap that ends a swipe opens no day */
 document.addEventListener("click", e => { if (performance.now() - calDragged < 400 && e.target.closest && e.target.closest("#grid")) { e.preventDefault(); e.stopPropagation(); } }, true);
 
-/* ---------- the month's counts, under its name: a quiet row of dots and numbers, no words (version 21) ----------
-   Booked, deposit received, waiting on deposit, enquiries and done (version 22) in the month on screen, as the filter shows
-   them; a count of none is left out. Tapping the row shows the key in words. */
-const COUNTS = [["booked", "booked", "<i class=\"dot\" aria-hidden=\"true\"></i>"], ["deposit", "deposit received", "<i class=\"dot deposit\" aria-hidden=\"true\"></i>"],
-  ["waiting", "waiting on deposit", "<i class=\"dot waiting\" aria-hidden=\"true\"></i>"], ["enquiry", "enquiries", "<i class=\"keyq\" aria-hidden=\"true\"></i>"],
-  ["done", "done", "<i class=\"dot done\" aria-hidden=\"true\"></i>"]];
-function drawCounts() {
-  const el = $("#mcounts"); if (!el) return;
-  const month = S.items.filter(i => inMonth(i) && match(i)), n = k => month.filter(i => i.kind === k).length;
-  const shown = COUNTS.filter(c => n(c[0]) > 0);
-  el.innerHTML = shown.map(c => "<span class=\"mc\">" + c[2] + "<b>" + n(c[0]) + "</b></span>").join("") || "<span class=\"mc none\">·</span>";
-  el.setAttribute("aria-label", (shown.length ? MONTHS[S.ym[1]] + ": " + shown.map(c => n(c[0]) + " " + (c[0] === "enquiry" && n(c[0]) === 1 ? "enquiry" : c[1])).join(", ") : "Nothing in " + MONTHS[S.ym[1]]) + ". Show the key");
-}
-function showKey(open) {
-  const key = $("#mkey"), btn = $("#mcounts"); if (!key || !btn) return;
-  key.hidden = !open; btn.setAttribute("aria-expanded", open);
-}
-document.addEventListener("click", e => {                     /* a tap anywhere else puts the key away */
-  const key = $("#mkey"); if (!key || key.hidden) return;
-  if (!e.target.closest || !e.target.closest("#mkey, #mcounts")) showKey(false);
-});
 
 /* ---------- the list ---------- */
 /* The round buttons behind a booking's row swiped left (look B): Board, Screen, Money, Details and Cancel (version 22). [tap, words, icon] */
@@ -668,9 +610,6 @@ Object.assign(TAPS, {
   "acc": el => { S.acc = S.acc === el.dataset.acc ? "" : el.dataset.acc; SHEETS.filter.sync(); },
   "tick": el => { S.f[el.dataset.tick] = !S.f[el.dataset.tick]; filterChanged(); },
   "month": el => calTurn(+el.dataset.by),
-  "mlabel": () => { S.yv = S.yv == null ? S.ym[0] : null; keepFocus(() => drawCal()); },                    /* the month view and the year view */
-  "ymonth": el => { S.ym = [S.yv, +el.dataset.m]; S.yv = null; drawCal(); drawList(); focusForKeys($("#mlabel")); },
-  "mkey": () => { const key = $("#mkey"); if (key) showKey(key.hidden); },
   "item": (el, e) => {
     if (el.closest("#grid")) { calTap(el, keyed); return; }             /* a day or a name on the calendar: the menu (version 22) */
     const sr = el.closest(".srow");
@@ -822,14 +761,14 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && $("#holdm"
    neither. An empty day held does what its tap does. Today and later only, the days a new booking can go on. */
 const HOLD_MS = 450, HOLD_SLOP = 8;
 let dayHold = null, holdSwallow = 0;
-/** The phone's day under a finger that can be held: today or later, in the month shown. */
+/** The phone's day under a finger that can be held: today or later, in the month shown (version 51: the opened month's round days). */
 function holdTile(t) {
-  const b = t && t.closest && t.closest("#grid .pcb"), cell = b && b.closest(".pc[data-iso]");
+  const b = t && t.closest && t.closest("#grid .pcb"), cell = b && b.closest("[data-iso]");
   return cell && cell.dataset.iso >= todayIso() ? cell : null;
 }
 document.addEventListener("touchstart", e => {
   holdCancel();
-  if (e.touches.length !== 1 || dlg.open || (typeof fc !== "undefined" && fc) || cube || S.yv != null) return;
+  if (e.touches.length !== 1 || dlg.open || (typeof fc !== "undefined" && fc) || cube) return;
   const cell = holdTile(e.target); if (!cell) return;
   const t = e.touches[0];
   dayHold = { cell, x: t.clientX, y: t.clientY, fired: false, timer: setTimeout(holdFire, HOLD_MS) };
