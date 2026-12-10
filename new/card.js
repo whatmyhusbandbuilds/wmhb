@@ -268,7 +268,8 @@ function fcEnd(quiet) {
   const t = cardTile(), was = fc;
   if (t) t.style.visibility = ""; if (was.tile && was.tile !== t) was.tile.style.visibility = "";
   /* version 52: a card still out (a button on it opens a sheet next) fades as the sheet slides up over it, never a blink */
-  if (quiet && was.phase !== "closing") { const ov = was.ov; moveOff(ov); ov.animate([{ opacity: 1 }, { opacity: 0 }], { duration: MOVE.fade, easing: "ease", fill: "forwards" }).onfinish = () => ov.remove(); setTimeout(() => ov.remove(), 600); }
+  /* it starts once the sheet coming up over it has been drawn, so a slow first frame of that sheet can't eat the fade */
+  if (quiet && was.phase !== "closing") { const ov = was.ov; moveOff(ov); requestAnimationFrame(() => requestAnimationFrame(() => { if (ov.isConnected) ov.animate([{ opacity: 1 }, { opacity: 0 }], { duration: MOVE.fade, easing: "ease", fill: "forwards" }).onfinish = () => ov.remove(); })); setTimeout(() => ov.remove(), 1000); }
   else was.ov.remove();
   fc = null; fdrag = null; cardUnder(false);
   if (!quiet && t) focusForKeys(t.matches("button") ? t : $(".pcb, .pill, .lce", t));          /* a row or a month tile (version 51) is the button itself */

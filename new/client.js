@@ -67,7 +67,7 @@ function openSheet(id, keep, said, part) {
     : sheetFoot("<button class=\"btn big confirm\" type=\"button\" data-do=\"cs-confirm\" data-fid=\"cs-confirm\"" + (held.saving ? " disabled" : "") + ">" + (held.saving ? "Saving…" : "Confirm") + "</button>", said || slotSaid, said ? "" : slotErr)));
   dlg.setAttribute("aria-label", !booking ? "Enquiry" : money ? "Money" : editing ? "Edit details" : "Client");
   if (money && !f.cancelled) growBar(id, f);
-  if (info) { sheetReturn = editing ? infoBack : null; if (editing) growNotes(); }        /* Edit's Cancel, Escape, the dark layer and a swipe down go back to the view */
+  if (info) { sheetReturn = editing ? infoBack : null; if (editing) { growNotes(); ciFit(); } }        /* Edit's Cancel, Escape, the dark layer and a swipe down go back to the view */
 }
 SHEETS.client = {
   sync() { if (!whoOf(sheetFor)) { hide(); return; } keepFocus(() => openSheet(sheetFor, true)); },

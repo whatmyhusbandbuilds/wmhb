@@ -593,17 +593,18 @@ function dlgLeave(v) {
    while it does). swapNext = the next show() is such a change even though it is the same kind of sheet. */
 let swapNext = false, swapSkip = false;
 function swapTo(old) {
-  const layer = document.createElement("div"), kids = [...dlg.children];
+  const layer = document.createElement("div");
   layer.className = "swapold"; old.nodes.forEach(n => layer.appendChild(n)); moveOff(layer);
   dlg.appendChild(layer);
   queueMicrotask(() => {                                         /* after the code that drew it has set the sheet's scroll */
     if (!layer.isConnected) return;
     layer.style.top = (dlg.scrollTop - old.scroll) + "px";
+    layer.style.minHeight = (old.scroll + dlg.clientHeight) + "px";      /* down to the sheet's bottom edge, whatever comes in */
     const fade = lessMotion(), d = old.top - dlg.getBoundingClientRect().top;
-    /* what comes in is all there before what was there starts to go, so what both have never dims */
-    layer.animate([{ opacity: 1 }, { opacity: 1, offset: .45 }, { opacity: 0 }], { duration: fade ? MOVE.fade + 60 : 260, easing: "linear", fill: "forwards" }).onfinish = () => layer.remove();
+    /* what was there lies over what comes in, on the sheet's own colour, and fades: one layer moves, so what both have never
+       dims and nothing is half drawn (fading each part that comes in on its own made every frame slow in WebKit) */
+    layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: fade ? MOVE.fade : 260, easing: "ease", fill: "forwards" }).onfinish = () => layer.remove();
     setTimeout(() => layer.remove(), 700);
-    kids.forEach(k => k.animate([{ opacity: 0 }, { opacity: 1 }], { duration: fade ? MOVE.fade : 180, easing: "ease-out", fill: "backwards" }));
     if (fade || Math.abs(d) < 1) return;
     if (phone()) dlg.classList.add("swapping");
     const a = dlg.animate([{ transform: "translateY(" + d + "px)" }, { transform: "translateY(0)" }], { duration: old.open ? MOVE.open : 300, easing: MOVE.ease });

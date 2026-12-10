@@ -90,7 +90,7 @@ html.held{overflow:hidden}                       /* a sheet is open: the page be
 dialog.dcopy{position:fixed;inset:auto;right:auto;bottom:auto;margin:0;max-width:none;max-height:none;box-sizing:border-box;overflow:hidden;pointer-events:none;animation:none !important}
 .dcopy-scrim{position:fixed;inset:0;pointer-events:none}
 /* one sheet becoming another: what was in it fades out on top (app.js: swapTo), and the sheet's colour fills under it while its top edge eases */
-.swapold{position:absolute;left:0;right:0;top:0;padding:inherit;pointer-events:none}
+.swapold{position:absolute;z-index:4;left:0;right:0;top:0;padding:inherit;background:#17181A;pointer-events:none}      /* over the sheet's footer (3), in the sheet's own colour */
 dialog.swapping{box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 -18px 40px rgba(0,0,0,.6),0 50vh 0 50vh #17181A}
 body{margin:0;background:#0E0E0F;color:var(--text);font:500 16px var(--font)}
 body.lock{overflow:hidden}
@@ -1686,6 +1686,9 @@ dialog .mq-rows{margin-top:8px}
 .wm-root .ci-rb:active{transform:none}
 .ci-rl{flex:none;width:112px;font-size:14px;font-weight:700;line-height:1.25;color:var(--mute)}
 .ci-rv{flex:1;min-width:0;font-size:16px;font-weight:800;line-height:1.3;overflow-wrap:anywhere}
+.ci-nb{white-space:nowrap}      /* a piece of an email or a handle is never broken inside: it breaks after the @ or a dot (version 52) */
+.ci-r.stack>.ci-rb{flex-wrap:wrap;row-gap:2px;padding:10px 0 12px}.ci-r.stack .ci-rl{flex:1 1 0}.ci-r.stack .ci-rv{order:1;flex:1 0 100%}      /* a piece too wide beside the label: label above, value below at full width */
+.ci-r.stack .ci-nb{white-space:normal}      /* only a piece wider than the whole row may still break, rather than run off the card */
 .ci-srcv{display:inline-flex;align-items:center;gap:8px}
 .ci-srcv svg{flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;color:var(--mute)}
 .ci-chev{flex:none;fill:none;stroke:var(--mute);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform 260ms cubic-bezier(.23,1,.32,1)}

@@ -135,8 +135,27 @@ function ciValue(r, b) {
   if (k === "src") { const src = held.source || sourceOf(b, false); return src.source ? "<span class=\"ci-srcv\">" + sourceIcon(src.source, 16) + esc(src.source) + "</span>" : dkAdd("Add"); }
   if (k === "date") { const f = moneyOf(b); return f.date ? esc(fullDay(f.date)) : dkAdd("Add"); }
   if (r[2] === "time") return isClock(h[r[3]]) ? esc(dkClockWords(h[r[3]])) : dkAdd("Add");
-  return txt(h[r[3]]) ? esc(txt(h[r[3]])) : dkAdd("Add");
+  return txt(h[r[3]]) ? ciPieces(k, txt(h[r[3]])) : dkAdd("Add");
 }
+/* A long email breaks only after its @, a handle only after a dot: each piece is kept whole (it never breaks inside a word),
+   and a piece that still won't fit beside the label stacks its row, label above and the value below at full width (ciFit). */
+const ciNb = s => "<span class=\"ci-nb\">" + esc(s) + "</span>";
+function ciPieces(k, v) {
+  if (k === "email" && v.indexOf("@") > 0) { const at = v.indexOf("@") + 1; return ciNb(v.slice(0, at)) + "<wbr>" + ciNb(v.slice(at)); }
+  if (k === "insta" && v.indexOf(".") >= 0) return v.split(".").map((p, i, a) => p + (i < a.length - 1 ? "." : "")).filter(Boolean).map(ciNb).join("<wbr>");
+  return esc(v);
+}
+/** Stack each row whose value has a piece too wide to sit beside its label; it goes back beside the label when it fits. */
+function ciFit() {
+  if (!dlg.open || sheetKind !== "client") return;
+  $$(".ci-r", dlg).forEach(row => {
+    const v = $(".ci-rv", row);
+    row.classList.toggle("stack", false);
+    if (v && $(".ci-nb", v) && v.scrollWidth > v.clientWidth + 1) row.classList.toggle("stack", true);
+  });
+}
+addEventListener("resize", ciFit);
+if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", ciFit);
 /** The control under a text row: one box, 16 px, the right keyboard; the keyboard's Done (Enter) closes the row. */
 const ciText = r => "<input class=\"inp wm-card\" id=\"ci-" + r[0] + "\" data-ci=\"" + r[3] + "\" data-fid=\"ci-" + r[0] + "\" type=\"" + r[2] + "\" value=\"" + esc(held.edit[r[3]]) + "\" autocomplete=\"off\" enterkeyhint=\"done\" aria-label=\"" + r[1] + "\"" + (r[4] || "") + ciOff() + ">";
 /** The chips from the tracker's list, as the docket's Event row. A value the list no longer has stays as a chip of its own, so it
@@ -199,7 +218,7 @@ function ciOpen(k, focus) {
 /** After a pick: the row's value and its panel follow (the end time under When follows Starts). */
 function ciFollow(k, redrawPanel) {
   const r = ciRowOf(k), b = whoOf(sheetFor); if (!r || !b) return;
-  const v = $("[data-civ=\"" + k + "\"]", dlg); if (v) v.innerHTML = ciValue(r, b);
+  const v = $("[data-civ=\"" + k + "\"]", dlg); if (v) { v.innerHTML = ciValue(r, b); ciFit(); }
   if (redrawPanel) { const box = $(".dk-in[data-p=\"" + k + "\"]", dlg); if (box) keepFocus(() => { box.innerHTML = r[2] === "time" ? ciTime(r) : ciChips(r); }); }
   if (k === "start") { const el = $("#ci-ends", dlg); if (el) el.textContent = endsWords(b, held.edit.start); }
   const err = $("#err", dlg); if (err && err.textContent) err.textContent = "";
@@ -307,7 +326,7 @@ dlg.addEventListener("input", e => {
   const t = e.target;
   if (t.dataset && t.dataset.ci) {
     held.edit[t.dataset.ci] = t.value;
-    const row = t.closest(".ci-r"); if (row) { const v = $("[data-civ]", row), r = ciRowOf(row.dataset.k), b = whoOf(sheetFor); if (v && r && b) v.innerHTML = ciValue(r, b); }      /* the row's value follows what is typed */
+    const row = t.closest(".ci-r"); if (row) { const v = $("[data-civ]", row), r = ciRowOf(row.dataset.k), b = whoOf(sheetFor); if (v && r && b) { v.innerHTML = ciValue(r, b); ciFit(); } }      /* the row's value follows what is typed */
     if (t.dataset.ci === "start") { const el = $("#ci-ends", dlg), b = whoOf(sheetFor); if (el && b) el.textContent = endsWords(b, t.value); }
   } else if (t.dataset && t.dataset.note != null && t.tagName === "TEXTAREA") { held.edit.notes[+t.dataset.note] = t.value; growNotes(t); }
   else return;
