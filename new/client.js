@@ -339,7 +339,7 @@ async function saveSource() {
   const res = await save("saveClient", arg, data => { const y = (enquiry ? data.enquiries : data.bookings).find(r => r.row === x.row); if (y) { y.gotInTouch = pick.source; y.handle = pick.handle; } });
   if (sheetKind !== "source") return;
   const words = "Got in touch by " + pick.source + (pick.handle ? ", " + pick.handle : "") + ".";
-  if (res && srcBack) { laSaid = { id, text: words, undo: null }; openSheet(id, true); }        /* look A saves each change as it is made (version 44) */
+  if (res && srcBack) { laSay(id, words, null, "source"); openSheet(id, true); }        /* look A saves each change as it is made (version 44) */
   else if (res) { hide(); toast(words); }
   else if (btn) { btn.disabled = false; btn.textContent = "Save"; }
 }

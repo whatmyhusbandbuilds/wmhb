@@ -156,77 +156,150 @@ function reachButtons(q) {
   if (r.email) a("email", "Email", "mailto:" + r.email, "Email " + r.email);
   return btns.length ? "<div class=\"la-acts n" + btns.length + "\">" + btns.join("") + "</div>" : "<p class=\"none\">No number or email to reach them on yet.</p>";
 }
-const LA_KEYS = [["New", "New"], ["Waiting on response", "Waiting on response"], ["Cancelled", "Cancelled"]];
-/* laSaid = {id, text, undo, kind}: the last thing done, shown at the foot (undo: what to put back; kind "reach" or "status").
-   laAsk = the enquiry row whose "Cancel …?" question is open (version 46). */
-let laSaid = null, laAsk = 0, laUndoTimer = 0;
-const LA_UNDO_MS = 10000;                   /* "Cancelled. Undo" stays about 10 seconds */
+/* ---------- version 50: the enquiry's sheet as a timeline (Aadil's pick C) ----------
+   Under the top (kicker, status pill, name, the two dates, how they got in touch), three steps on one rail: New, Waiting on
+   response, Book client. Only the step it is at is open; a step it has passed closes to one line that says what happened, and
+   tapping that line sets the status back to it. Book client's key is always at the bottom. Cancel enquiry is a red link under
+   everything; tapping it swaps that row for the question, and what was just done (with Undo) takes the row for 10 seconds.
+   What is saved is version 44's and 46's: the statuses New, Waiting on response and Cancelled, and "Last reached out". The one
+   change (asked 10 Dec): Call or Text on a New enquiry also moves it to Waiting on response, in the one save that stamps the day. */
+/* laSaid = {id, text, undo, kind}: what was just done (undo: {status, lastReached} to put back, or null).
+   laAsk = the enquiry row whose "Cancel …?" question is open. laHow = how an enquiry was last reached from this phone today. */
+let laSaid = null, laAsk = 0, laUndoTimer = 0, laHow = {};
+const LA_UNDO_MS = 10000;                   /* what was done, with Undo, stays about 10 seconds */
 const laFirst = q => calendarName(txt(q.name)) || txt(q.name);
+/** "Book Mele in": the first name (a contact in brackets counts), or "them" for two people or a business. */
+function bookWho(q) {
+  const name = txt(q.name), kind = kindOfType(q.type), contact = contactOf(name);
+  if (contact) return contact.split(/\s+/)[0];
+  if (/&|\+|\band\b/i.test(name) || (kind && kind.names.includes("Corporate"))) return "them";
+  return name.split(/\s+/)[0] || "them";
+}
+const ET_ICON = {
+  inbox: '<path d="M3.5 13.5l2.6-7.2a1.5 1.5 0 0 1 1.4-1h9a1.5 1.5 0 0 1 1.4 1l2.6 7.2V18a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 3.5 18zM3.5 13.5h4.6l1.4 2.2h5l1.4-2.2h4.6"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  book: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15.2l2 2 4-4"/>',
+  check: '<path d="M5.5 12.5l4.2 4.2L18.5 8"/>',
+  arrow: '<path d="M5 12h13M13 6.5l5.5 5.5-5.5 5.5"/>',
+  cross: '<path d="M7 7l10 10M17 7L7 17"/>'
+};
+const etSvg = (k, cls, n) => "<svg class=\"" + cls + "\" width=\"" + (n || 20) + "\" height=\"" + (n || 20) + "\" viewBox=\"0 0 24 24\" aria-hidden=\"true\">" + ET_ICON[k] + "</svg>";
+const EQ_SHEET_PILL = { new: "New", waiting: "Waiting", due: "No reply", cancelled: "Cancelled", booked: "Booked" };
+/** The top's date line: "Sat 20 Feb 2027" bold, "in 10 weeks" quiet; then "Came in Mon 7 Dec, 3 days ago". */
+function laDates(e) {
+  const ev = e.day ? "<b>" + esc(fmt(e.day) + " " + dParts(e.day).y) + "</b> <span class=\"la-w\">" + esc(eqWhen(e.day)) + "</span>" : esc(e.month ? "Month only, " + MONTHS[dParts(e.month).m] + " " + dParts(e.month).y : "No date yet");
+  const came = e.asked ? "Came in " + fmt(e.asked) + ", " + agoWords(Math.max(0, eqDays(e.asked, todayIso()))) : "";
+  return "<p class=\"la-dates\"><span class=\"la-d ev\">" + EQ_CAL + "<span>" + ev + "</span></span>" + (came ? " <span class=\"la-d in\">" + EQ_INBOX + "<span>" + esc(came) + "</span></span>" : "") + "</p>";
+}
+/** The quiet line under a step's title, for where the enquiry is up to. */
+function etLines(q, e, f) {
+  const today = todayIso(), last = isoDay(q.lastReached), how = laHow[q.row] && laHow[q.row].day === today && last === today ? laHow[q.row].how : "";
+  const came = e.asked ? "Came in " + fmt(e.asked) + ", " + agoWords(Math.max(0, eqDays(e.asked, today))) : "Came in";
+  const reached = how === "call" ? "Called today" : how === "text" ? "Texted today" : how === "email" ? "Emailed today" : how === "insta" ? "Messaged today" : how === "replied" ? "Replied today"
+    : last ? "Reached out " + (last === today ? "today" : fmt(last)) : e.asked ? "Came in " + fmt(e.asked) : "Reached out";
+  const lastWords = f && f.last ? "Last reached out " + fmt(f.last) : f ? "Came in " + fmt(f.base) : "";
+  const inv = e.booking && txt(e.booking.invoice);
+  return {
+    new: e.kind === "new" || e.kind === "cancelled" ? came : reached,
+    waiting: e.kind === "booked" ? "They said yes" : e.kind === "waiting" ? (f && f.due ? "No reply for " + f.days + " " + eqPlural(f.days, "day") + ". " + lastWords : f ? "Follow up " + fmt(addDays(f.base, FOLLOW_DAYS)) + " if it stays quiet" : "") : "After you reach out",
+    book: e.kind === "booked" ? "Booked" + (inv ? " as " + inv : "") : "When they say yes"
+  };
+}
+/** The three follow-up pips: a day each, red once the follow-up is due. */
+function etPips(f) {
+  const n = f ? Math.min(FOLLOW_DAYS, f.days) : 0, due = !!(f && f.due), left = FOLLOW_DAYS - n;
+  const words = due ? "Follow-up due" : left + " " + eqPlural(left, "day") + " to go";
+  return "<div class=\"et-pips" + (due ? " due" : "") + "\" role=\"img\" aria-label=\"" + esc(words) + "\">" + [0, 1, 2].map(i => "<i" + (i < n ? " class=\"on\"" : "") + "></i>").join("") + "<span aria-hidden=\"true\">" + words + "</span></div>";
+}
+/** The dark key beside Followed up: the same way to reach them again (a link, so it opens Messages, Instagram or email). */
+function etAgain(q) {
+  const r = reachOf(q), link = (k, words, href) => "<a class=\"k k-dark et-again\" href=\"" + esc(href) + "\"" + (/^https:/.test(href) ? " target=\"_blank\" rel=\"noopener\"" : "") + " data-do=\"la-reach\" data-how=\"" + k + "\" data-row=\"" + q.row + "\" data-fid=\"la-again\">" + "<svg class=\"et-ai\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" aria-hidden=\"true\">" + LA_ICON[k] + "</svg>" + "<span>" + words + "</span></a>";
+  if (r.phone) return link("text", "Text again", "sms:" + telOf(r.phone));
+  if (r.insta) return link("insta", "Message again", "https://instagram.com/" + encodeURIComponent(r.insta));
+  if (r.email) return link("email", "Email again", "mailto:" + r.email);
+  return "";
+}
+/** One step on the rail. state: done, now, next or off (cancelled). back = the status a tap on its line sets it back to. */
+function etStep(key, title, icon, state, line, body, back, opts) {
+  const late = !!(opts && opts.late), open = state === "now" || !!(opts && opts.keep);
+  const head = "<span class=\"et-n\">" + etSvg(icon, "et-ic") + etSvg("check", "et-ck") + "</span><span class=\"et-t\">" + title + "</span><span class=\"et-m\">" + esc(line) + "</span>";
+  const h = back ? "<button type=\"button\" class=\"et-h\" data-do=\"et-back\" data-status=\"" + back + "\" data-fid=\"et-" + key + "\">" + head + "<span class=\"sr\">. Set it back to " + title + "</span></button>"
+    : "<div class=\"et-h\">" + head + "</div>";
+  return "<section class=\"et-s\" data-k=\"" + key + "\" data-s=\"" + state + "\"" + (late ? " data-late=\"true\"" : "") + ">" + h +
+    (open && body ? "<div class=\"et-b\"><div class=\"et-pad\">" + body + "</div></div>" : "") + "</section>";
+}
 function lookAHtml(q) {
-  const e = eqAll().find(x => x.q.row === q.row) || { q, kind: eqKind(q), day: parseLoose(q.date), month: eqMonth(q.date), asked: isoDay(q.received), venue: "", follow: followOf(q) };
-  const f = e.follow, what = [txt(q.type), e.venue].filter(Boolean).join(", "), r = reachOf(q), now = txt(q.status) || "New", at = Math.max(0, LA_KEYS.findIndex(k => k[0] === now));
-  const gd = e.day && S.gb.get(e.day), full = !!gd && gd.live, src = sourceOf(q, true), openOne = e.kind === "new" || e.kind === "waiting", asking = laAsk === q.row;
-  const dueBox = f && f.due ? "<div class=\"la-due\" role=\"group\" aria-labelledby=\"la-due-h\"><p class=\"la-due-h\" id=\"la-due-h\">No reply for " + f.days + " " + eqPlural(f.days, "day") + "</p>" +
-    "<p class=\"la-due-p\">" + (f.last ? "You last reached out on " + dParts(f.last).d + " " + dParts(f.last).mo : "It came in on " + dParts(f.base).d + " " + dParts(f.base).mo) + ". Time to follow up.</p>" +
-    "<button type=\"button\" class=\"la-follow\" data-do=\"la-follow\" data-row=\"" + q.row + "\" data-fid=\"la-follow\">I’ve followed up</button><p class=\"la-due-n\">Starts the 3 days again</p></div>" : "";
-  /* version 46: followed up today, the red box turns green: when it goes red again if there's no reply */
-  const doneBox = f && !f.due && f.last && f.days === 0 ? "<div class=\"la-done\" role=\"group\" aria-labelledby=\"la-done-h\"><p class=\"la-done-h\" id=\"la-done-h\">✓ Followed up today</p>" +
-    "<p class=\"la-done-p\">If " + esc(laFirst(q)) + " doesn’t reply, it goes red again on " + fmt(addDays(f.last, FOLLOW_DAYS)) + ".</p></div>" : "";
-  const ok = doneBox ? "" : followOkWords(f);
-  /* the question before Cancelled: nothing changes until Yes, cancel */
-  const ask = asking ? "<div class=\"la-ask\" id=\"la-ask\" role=\"alertdialog\" aria-labelledby=\"la-ask-h\" aria-describedby=\"la-ask-p\"><p class=\"la-ask-h\" id=\"la-ask-h\">Cancel " + esc(txt(q.name)) + "’s enquiry?</p>" +
-    "<p class=\"la-ask-p\" id=\"la-ask-p\">It leaves the Timeline and goes into Cancelled. You can set it back to New any time.</p>" +
-    "<div class=\"la-ask-b\"><button type=\"button\" class=\"btn la-keep\" data-do=\"la-keep\" data-fid=\"la-keep\">Keep it</button><button type=\"button\" class=\"la-yes\" data-do=\"la-yes\" data-fid=\"la-yes\">Yes, cancel</button></div></div>" : "";
-  return "<div class=\"pk-k\">Enquiry</div><h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">" + esc(q.name) + "</h2>" + (what ? "<p class=\"sub\">" + esc(what) + "</p>" : "") +
-    "<p class=\"la-dates\">" + eqDateLines(e, "la-d") + "</p>" +
+  const e = eqAll().find(x => x.q.row === q.row) || { q, kind: eqKind(q), day: parseLoose(q.date), month: eqMonth(q.date), asked: isoDay(q.received), venue: "", follow: followOf(q), booking: null };
+  const f = e.follow, due = !!(f && f.due), what = [txt(q.type), e.venue].filter(Boolean).join(", "), r = reachOf(q);
+  const gd = e.day && S.gb.get(e.day), full = !!gd && gd.live, src = sourceOf(q, true), k = e.kind, off = k === "cancelled";
+  const pillKey = k === "waiting" && due ? "due" : k, lines = etLines(q, e, f);
+  const at = k === "booked" ? 3 : k === "waiting" ? 1 : k === "new" ? 0 : -1, st = i => off ? "off" : i < at ? "done" : i === at ? "now" : "next";
+  const again = etAgain(q);
+  const newBody = reachButtons(q) + "<button type=\"button\" class=\"linkbtn et-replied\" data-do=\"et-replied\" data-row=\"" + q.row + "\" data-fid=\"et-replied\">I’ve already replied</button>";
+  const waitBody = etPips(f) + "<div class=\"et-two" + (again ? "" : " one") + "\"><button type=\"button\" class=\"k k-ivory\" data-do=\"la-follow\" data-row=\"" + q.row + "\" data-fid=\"la-follow\">Followed up</button>" + again + "</div>";
+  const bookBody = "<button class=\"k " + (k === "new" ? "k-dark" : "k-gold") + " wide et-book\" type=\"button\" data-do=\"cs-keen\" data-who=\"q" + q.row + "\" data-fid=\"cs-keen\"><span>Book " + esc(bookWho(q)) + " in</span>" + etSvg("arrow", "et-ar") + "</button>";
+  const backTo = (i, status) => off || (st(i) === "done" && k !== "booked") ? status : "";
+  return "<div class=\"pk-k et-k\">Enquiry <span class=\"eq-pill\" data-s=\"" + pillKey + "\"><i aria-hidden=\"true\"></i>" + EQ_SHEET_PILL[pillKey] + "</span></div>" +
+    "<h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">" + esc(q.name) + "</h2>" + (what ? "<p class=\"sub\">" + esc(what) + "</p>" : "") +
+    laDates(e) +
     "<div class=\"la-how\">" + sourceTag(src, "q" + q.row) + (r.shown && r.shown !== src.source ? " <span class=\"la-c\">" + esc(r.shown) + "</span>" : "") + "</div>" +
     (full ? "<div class=\"warn\">Both guestbooks are out on " + fmt(e.day) + ". Check before booking " + esc(withoutBrackets(q.name)) + ".</div>" : "") +
-    dueBox + doneBox + (ok ? "<p class=\"la-ok\">✓ " + esc(ok) + "</p>" : "") + reachButtons(q) +
-    /* the pressed key's ivory is one thumb that slides under the keys, as the bottom bar's lens does */
-    "<h3 class=\"sh\">Status</h3><div class=\"cskeys la-keys wm-track\" role=\"group\" aria-label=\"Status\"><i class=\"la-thumb\" aria-hidden=\"true\" style=\"--i:" + at + "\"></i>" + LA_KEYS.map(k =>
-      "<button class=\"wm-seg\" type=\"button\" data-do=\"la-status\" data-status=\"" + k[0] + "\" data-fid=\"st-" + k[0] + "\" aria-pressed=\"" + (now === k[0]) + "\"" + (k[0] === "Cancelled" && asking ? " aria-expanded=\"true\" aria-controls=\"la-ask\"" : "") + ">" + esc(k[1]) + "</button>").join("") + "</div>" +
-    ask + (!asking && (openOne || e.kind === "cancelled") ? "<button class=\"k k-gold wide mt16\" type=\"button\" data-do=\"cs-keen\" data-who=\"q" + q.row + "\" data-fid=\"cs-keen\">Client is keen</button><p class=\"dnote center\">Fills in a booking from this enquiry</p>" : "");
+    "<div class=\"et" + (off ? " off" : "") + "\" id=\"et\" role=\"group\" aria-label=\"Where this enquiry is up to\">" +
+      etStep("new", "New", "inbox", st(0), lines.new, newBody, backTo(0, "New")) +
+      etStep("waiting", "Waiting on response", "clock", st(1), lines.waiting, waitBody, backTo(1, "Waiting on response"), { late: k === "waiting" && due }) +
+      etStep("book", "Book client", "book", st(2), lines.book, off || k === "booked" ? "" : bookBody, "", { keep: !off && k !== "booked" }) +
+    "</div><div class=\"et-cx\" id=\"et-cx\">" + etCxHtml(q) + "</div>";
 }
-/** The foot's line: what was done, with Undo while it can still be put back. */
-function laSaidHtml(id) {
-  const s = laSaid && laSaid.id === id ? laSaid : null;
-  return s ? esc(s.text) + (s.undo != null ? " <button type=\"button\" class=\"la-undo\" data-do=\"la-undo\" data-fid=\"la-undo\">Undo</button>" : "") : "";
+/** The row under everything: what was just done (with Undo), the cancel question, or the red Cancel enquiry link. */
+function etCxHtml(q) {
+  const id = "q" + q.row, s = laSaid && laSaid.id === id ? laSaid : null, k = eqKind(q);
+  if (s) return "<div class=\"et-said\" role=\"status\">" + etSvg("check", "et-sc", 18) + "<span>" + esc(s.text) + "</span>" +
+    (s.undo ? "<button type=\"button\" class=\"la-undo\" data-do=\"la-undo\" data-fid=\"la-undo\">Undo</button>" : "") + "<u aria-hidden=\"true\"></u></div>";
+  if (laAsk === q.row) return "<div class=\"la-ask\" id=\"la-ask\" role=\"alertdialog\" aria-labelledby=\"la-ask-h\" aria-describedby=\"la-ask-p\"><p class=\"la-ask-h\" id=\"la-ask-h\">Cancel " + esc(laFirst(q)) + "’s enquiry?</p>" +
+    "<p class=\"la-ask-p\" id=\"la-ask-p\">It leaves the Timeline and goes into Cancelled. You can set it back to New any time.</p>" +
+    "<div class=\"la-ask-b\"><button type=\"button\" class=\"btn la-keep\" data-do=\"la-keep\" data-fid=\"la-keep\">Keep it</button><button type=\"button\" class=\"la-yes\" data-do=\"la-yes\" data-fid=\"la-yes\">Yes, cancel</button></div></div>";
+  if (k === "cancelled") return "<button type=\"button\" class=\"linkbtn et-restore\" data-do=\"et-back\" data-status=\"New\" data-fid=\"et-restore\">Set back to New</button>";
+  if (k === "booked") return "";
+  return "<button type=\"button\" class=\"et-cancel\" data-do=\"et-cancel\" data-fid=\"et-cancel\" aria-haspopup=\"true\">" + etSvg("cross", "et-x", 18) + "<span>Cancel enquiry</span></button>";
 }
-/** The foot: what was done, and anything that went wrong. */
+/** The foot: anything that went wrong (what was done shows in the row above, version 50). */
 function laFoot(id, wrong) {
-  return "<div class=\"sfoot ci-vfoot la-foot\" id=\"sfoot\"><p class=\"said\" id=\"said\" role=\"status\">" + laSaidHtml(id) + "</p><p class=\"err\" id=\"err\" role=\"alert\">" + esc(wrong || "") + "</p></div>";
+  return "<div class=\"sfoot ci-vfoot la-foot\" id=\"sfoot\"><p class=\"said\" id=\"said\" role=\"status\"></p><p class=\"err\" id=\"err\" role=\"alert\">" + esc(wrong || "") + "</p></div>";
 }
 const laOpen = id => dlg.open && sheetKind === "client" && sheetFor === id && !!whoOf(id);
 const laRedraw = id => { if (laOpen(id)) openSheet(id, true); };
+/** The cancel row drawn again on its own (the timer's end, the question), so the rest of the sheet doesn't move. */
+function etCxRedraw(id, focus) {
+  const box = laOpen(id) && $("#et-cx", dlg), q = whoOf(id); if (!box || !q) return;
+  const had = box.contains(document.activeElement);
+  box.innerHTML = etCxHtml(q);
+  if (focus || had) { const el = $(focus || "[data-fid=et-cancel], [data-fid=et-restore], [data-fid=la-undo]", box) || $("#dlg-title", dlg); if (el) focusQuietly(el); }
+}
 function laSay(id, text, undo, kind) {
-  laSaid = { id, text, undo: undo === undefined ? null : undo, kind };
+  laSaid = { id, text, undo: undo || null, kind };
   clearTimeout(laUndoTimer);
-  if (kind === "status" && undo != null) laUndoTimer = setTimeout(() => {          /* "Cancelled. Undo" for about 10 seconds, then just "Cancelled." */
-    if (!laSaid || laSaid.id !== id || laSaid.kind !== "status") return;
-    laSaid.undo = null; const slot = laOpen(id) && $("#said", dlg); if (slot) slot.innerHTML = laSaidHtml(id);
+  laUndoTimer = setTimeout(() => {                                   /* after about 10 seconds, Cancel enquiry comes back */
+    if (!laSaid || laSaid.id !== id) return;
+    laSaid = null; etCxRedraw(id);
   }, LA_UNDO_MS);
 }
 const laSoft = () => !matchMedia("(prefers-reduced-motion: reduce)").matches;
-/** What is on screen just before a change, so the change can move from it: the thumb's place, and the red box's height. */
-function laSnap() {
-  const th = $("#dlg .la-thumb"), due = $("#dlg .la-due");
-  return { thumb: th ? getComputedStyle(th).transform : "", due: due ? due.offsetHeight : 0 };
-}
-/** After the sheet is drawn again: the thumb slides on from where it was, and a red box that turned green grows or shrinks to fit. */
+/** What is on screen just before a change, so the change can move from it: each step's state. */
+function laSnap() { return { steps: $$("#dlg .et-s").map(x => x.dataset.s) }; }
+/** After the sheet is drawn again: a step that opened grows in, a step that was passed fills its piece of the rail and draws its tick. */
 function laMove(id, snap) {
-  if (!snap || !laOpen(id) || !laSoft()) return;
-  const th = $("#dlg .la-thumb");
-  if (th && snap.thumb && snap.thumb !== "none") {
-    const to = getComputedStyle(th).transform;
-    if (to !== snap.thumb) { th.style.transition = "none"; th.style.transform = snap.thumb; void th.offsetWidth; th.style.transition = ""; th.style.transform = ""; }
-  }
-  const box = $("#dlg .la-done");
-  if (box && snap.due) {
-    const h = box.offsetHeight; box.classList.add("la-from"); box.style.height = snap.due + "px"; void box.offsetWidth;
-    box.classList.add("la-go"); box.classList.remove("la-from"); box.style.height = h + "px";
-    const end = () => { box.style.height = ""; box.classList.remove("la-go"); box.removeEventListener("transitionend", end); };
-    box.addEventListener("transitionend", end); setTimeout(end, 400);
-  }
+  if (!snap || !laOpen(id)) return;
+  const soft = laSoft();
+  $$("#dlg .et-s").forEach((x, i) => {
+    const was = snap.steps[i], now = x.dataset.s; if (!was || was === now) return;
+    if (now === "done") { x.classList.add("et-grow"); void x.offsetWidth; x.classList.remove("et-grow"); }
+    const body = $(".et-b", x);
+    if (body && now === "now") {
+      if (soft) { const h = body.offsetHeight; body.classList.add("et-anim"); body.animate([{ height: "0px", opacity: 0 }, { height: h + "px", opacity: 1 }], { duration: 300, easing: "cubic-bezier(.32,.72,0,1)" }).finished.then(() => body.classList.remove("et-anim"), () => body.classList.remove("et-anim")); }
+      else body.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+    }
+  });
+  const said = $("#dlg .et-said"); if (said && soft) said.animate([{ opacity: 0, filter: "blur(3px)", transform: "translateY(4px)" }, { opacity: 1, filter: "blur(0)", transform: "none" }], { duration: 250, easing: "cubic-bezier(.23,1,.32,1)" });
 }
 /** Shows a change at once (save changes the copy, the sheet, the Timeline and the count straight away), then lets the answer confirm it quietly. */
 function laNow(id, start) {
@@ -234,16 +307,16 @@ function laNow(id, start) {
   laRedraw(id); laMove(id, snap);
   return done.then(ok => { if (ok === false) { if (laSaid && laSaid.id === id) laSaid = null; laRedraw(id); } return ok; });      /* didn't save: everything went back, and the foot says so */
 }
-/** Marks an open enquiry as reached out today (Call, Text, Email, Instagram, I've followed up), or puts back what was there (Undo). */
-function laReach(row, how, restore) {
+/** Marks an open enquiry as reached out today (Text again, Followed up), or puts back what was there (restore, for Undo). */
+function laReach(row, restore) {
   const q = enquiryAt(row), id = "q" + row; if (!q) return;
   const undoing = restore !== undefined; if (!undoing && !["new", "waiting"].includes(eqKind(q))) return;
-  const was = isoDay(q.lastReached), to = undoing ? restore : todayIso();
-  laSay(id, undoing ? "Put back as it was." : how === "follow" ? "Marked as followed up today." : "Marked as reached out today.", undoing ? null : was, "reach");
+  const to = undoing ? restore : todayIso();
   const get = () => isoDay((enquiryAt(row) || {}).lastReached), set = v => { const x = enquiryAt(row); if (x) x.lastReached = v; };
   return laNow(id, () => saveLatest("reach" + row, "reachedOut", Object.assign({ row, name: txt(q.name) }, undoing ? { restore } : {}), to, get, set));
 }
-/** Sets an enquiry's status at once; a tap while one saves waits its turn, and the newest wins (saveLatest). keep = put back by Undo: Last reached out stays as it was. */
+/** Sets an enquiry's status at once; a tap while one saves waits its turn, and the newest wins (saveLatest). keep = Last reached
+    out stays as it was (Undo, and a tap setting a step back); otherwise Waiting on response stamps today, as in version 44. */
 function laStatus(row, status, keep) {
   const q = enquiryAt(row), id = "q" + row; if (!q) return;
   const before = { status: txt(q.status) || "New", what: txt(q.what), lastReached: txt(q.lastReached) };
@@ -252,11 +325,14 @@ function laStatus(row, status, keep) {
   const set = v => { const x = enquiryAt(row); if (x && v) { x.status = v.status; x.what = v.what; x.lastReached = v.lastReached; } };
   return laNow(id, () => saveLatest("status" + row, "setEnquiryStatus", Object.assign({ row, name: txt(q.name), status }, keep ? { keep: true } : {}), value, get, set));
 }
-/** Closes the question; focus goes back to the Cancelled key. */
+/** What a change can put back: the status and Last reached out as they are now. */
+const laBefore = q => ({ status: txt(q.status) || "New", lastReached: isoDay(q.lastReached) });
+/** After a tap: focus on Undo (so a key user can take it back at once), or on the title. */
+const laFocusSaid = () => { const u = $("#dlg [data-fid=la-undo]"); if (u) focusQuietly(u); };
+/** Closes the question; focus goes back to Cancel enquiry. */
 function laKeep() {
   const id = sheetFor; if (!laAsk) return;
-  laAsk = 0; laRedraw(id);
-  const key = $("#dlg [data-fid=st-Cancelled]"); if (key) focusQuietly(key);
+  laAsk = 0; etCxRedraw(id, "[data-fid=et-cancel]");
 }
 /* Escape (or the back gesture) closes the question first, not the sheet */
 dlg.addEventListener("keydown", e => { if (e.key === "Escape" && laAsk && sheetKind === "client") { e.preventDefault(); e.stopPropagation(); laKeep(); } }, true);
@@ -269,33 +345,62 @@ Object.assign(TAPS, {
     if (e.kind === "booked" && e.booking) { openSheet("b" + e.booking.row); return; }        /* a booked one: its booking */
     openSheet("q" + e.q.row); sheetReturn = openClosed;                                       /* look A; closing it goes back to the list */
   },
-  "la-reach": el => { laReach(+el.dataset.row, "reach"); },        /* the link itself opens the phone, Messages, email or Instagram */
-  "la-follow": el => laReach(+el.dataset.row, "follow"),
-  "la-undo": () => {
-    const s = laSaid; if (!s || s.undo == null) return;
-    if (s.kind === "status") { laSay(s.id, "Put back as it was.", null, "status"); laStatus(+s.id.slice(1), s.undo, true); }
-    else laReach(+s.id.slice(1), "undo", s.undo);
-  },
-  "la-status": el => {
-    const q = whoOf(sheetFor); if (!q || sheetFor[0] !== "q") return;
-    const status = el.dataset.status, now = txt(q.status) || "New";
-    if (status === "Cancelled" && now !== "Cancelled") {                 /* asks first (version 46) */
-      laAsk = q.row; laRedraw(sheetFor);
-      const box = $("#dlg .la-ask"); if (box) box.scrollIntoView({ block: "nearest", behavior: laSoft() ? "smooth" : "auto" });      /* clear of the pinned foot (scroll-margin) */
-      const keep = $("#dlg [data-fid=la-keep]"); if (keep) focusQuietly(keep);
-      return;
+  /* Call, Text, Instagram or Email (the link itself opens the phone, Messages, Instagram or email). New: moved to Waiting on
+     response with today stamped, in one save; waiting already: today stamped, so the 3 days start again */
+  "la-reach": el => {
+    const row = +el.dataset.row, q = enquiryAt(row), id = "q" + row; if (!q) return;
+    const kind = eqKind(q), how = el.dataset.how || (el.dataset.fid || "").replace(/^la-/, ""), before = laBefore(q);
+    if (kind === "new") {
+      laHow[row] = { how, day: todayIso() };
+      laSay(id, ({ call: "Calling.", text: "Text opened.", insta: "Instagram opened.", email: "Email opened." }[how] || "Opened.") + " Marked as reached out today.", before, "status");
+      laStatus(row, "Waiting on response"); laFocusSaid(); return;
     }
-    laAsk = 0;
-    if (status === now) { laRedraw(sheetFor); return; }
-    laSay(sheetFor, status === "Waiting on response" ? "Waiting on response. Marked as reached out today." : "Status: " + status + ".", null, "status");
-    laStatus(q.row, status);
+    if (kind !== "waiting") return;
+    laHow[row] = { how, day: todayIso() };
+    laSay(id, "Marked as reached out today. The 3 days start again.", { lastReached: before.lastReached }, "reach");
+    laReach(row); laFocusSaid();
+  },
+  "la-follow": el => {
+    const row = +el.dataset.row, q = enquiryAt(row); if (!q) return;
+    delete laHow[row];
+    laSay("q" + row, "Followed up. The 3 days start again.", { lastReached: laBefore(q).lastReached }, "reach");
+    laReach(row); laFocusSaid();
+  },
+  "et-replied": el => {
+    const row = +el.dataset.row, q = enquiryAt(row); if (!q || eqKind(q) !== "new") return;
+    laHow[row] = { how: "replied", day: todayIso() };
+    laSay("q" + row, "Waiting on response. Marked as reached out today.", laBefore(q), "status");
+    laStatus(row, "Waiting on response"); laFocusSaid();
+  },
+  /* a passed step's line (or Set back to New on a cancelled one): that status again, Last reached out as it is */
+  "et-back": el => {
+    const q = whoOf(sheetFor); if (!q || sheetFor[0] !== "q") return;
+    const status = el.dataset.status, before = laBefore(q); if (status === before.status) return;
+    laAsk = 0; delete laHow[q.row];
+    laSay(sheetFor, "Set back to " + status + ".", { status: before.status }, "status");
+    laStatus(q.row, status, true); laFocusSaid();
+  },
+  "la-undo": () => {
+    const s = laSaid; if (!s || !s.undo) return;
+    const row = +s.id.slice(1), q = enquiryAt(row), u = s.undo; if (!q) return;
+    const now = laBefore(q); delete laHow[row];
+    laSay(s.id, "Put back as it was.", null, "undo");
+    if (u.status != null && u.status !== now.status) laStatus(row, u.status, true);
+    if (u.lastReached != null && u.lastReached !== now.lastReached) laReach(row, u.lastReached);
+    const t = $("#dlg-title", dlg); if (t && !$("#dlg [data-fid=la-undo]")) etCxRedraw(s.id);
+  },
+  /* Cancel enquiry: the row becomes the question (version 46's), nothing changes until Yes, cancel */
+  "et-cancel": () => {
+    const q = whoOf(sheetFor); if (!q || sheetFor[0] !== "q") return;
+    laAsk = q.row; laSaid = null; clearTimeout(laUndoTimer);
+    etCxRedraw(sheetFor, "[data-fid=la-keep]");
+    const box = $("#dlg .la-ask"); if (box) box.scrollIntoView({ block: "nearest", behavior: laSoft() ? "smooth" : "auto" });
   },
   "la-keep": () => laKeep(),
   "la-yes": () => {
     const id = sheetFor, q = whoOf(id); if (!q || !laAsk) return;
-    const was = txt(q.status) || "New"; laAsk = 0;
-    laSay(id, "Cancelled.", was, "status");
-    laStatus(q.row, "Cancelled");
-    const key = $("#dlg [data-fid=st-Cancelled]"); if (key) focusQuietly(key);
+    const was = laBefore(q); laAsk = 0;
+    laSay(id, "Cancelled.", { status: was.status }, "status");
+    laStatus(q.row, "Cancelled"); laFocusSaid();
   }
 });
