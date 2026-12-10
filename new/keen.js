@@ -111,47 +111,10 @@ function keenPay(v, made) {           /* made: a booking already made (the invoi
   return { ready: true, name, pkg, rows, total, deposit, balance: deposit == null ? null : Math.max(0, total - deposit), due, dueNow: !!due && due <= todayIso(), dueDays, holdDays: T.holdDays,
     bond: pkg && pkg.bond && T.bond != null ? T.bond : null, kind: kfKind(pkg, v["Event type"]) };
 }
-/** The line under the box: where the numbers come from. Version 48: the deposit is always said as its amount ($200, or $400 for
-    corporate), never as a share of the total. */
-function keenNote(p, type) {
-  if (p.deposit == null) return KEEN_WORDS.noDeposit;
-  const deposit = money(p.deposit);
-  const who = p.kind ? KEEN_KIND_WORDS[EVENT_KINDS.indexOf(p.kind)][0] : "this package’s";
-  if (p.dueDays == null) return "Worked out for you: " + who + " deposit is " + deposit + ".";
-  const span = kfSpan(p.dueDays);
-  return "Worked out for you: " + who + " deposit is " + deposit + ", and its balance" + (p.bond != null ? " and bond are" : " is") + " due " + span + " before." + (p.dueNow ? " " + KEEN_WORDS.allDue(span) : "");
-}
 /** Under the deposit (version 49): how long the date is held once the invoice goes, or the close-in rule. */
 const keenHeld = p => p.dueNow ? KEEN_WORDS.dueNow : p.holdDays == null ? KEEN_WORDS.noHold : p.due && addDays(todayIso(), p.holdDays) > p.due ? KEEN_WORDS.heldToBalance : KEEN_WORDS.held(p.holdDays);
-/** The What they pay box (form-bottom.png): one row for each thing charged, the total, then the deposit, balance and bond. */
-function keenPayHtml(p, type) {
-  if (!p.ready) return "<div class=\"wm-card kf-pay\"><p class=\"kf-quiet\">" + KEEN_WORDS.pick + "</p></div>";
-  const row = (label, amount, sub, cls) => "<div class=\"kf-r" + (cls ? " " + cls : "") + "\"><span>" + esc(label) + "</span><b>" + (amount < 0 ? "−" + money(-amount) : money(amount)) + "</b>" + (sub ? "<small>" + esc(sub) + "</small>" : "") + "</div>";
-  const due = p.dueNow ? KEEN_WORDS.dueNow : p.due ? "Due " + kfDay(p.due) : "";
-  let html = p.rows.map(r => row(r.label, r.amount)).join("") + row("Total", p.total, "", "kf-tot");
-  if (p.deposit == null) html += row("To pay", p.total, due);
-  else html += row("Deposit, locks in the date", p.deposit, keenHeld(p)) + row("Balance", p.balance, due);
-  if (p.bond != null) html += row("Bond, refundable", p.bond, due);
-  return "<div class=\"wm-card kf-pay\">" + html + "</div><p class=\"dnote left kf-note\">" + esc(keenNote(p, type)) + "</p>";
-}
 
 /* ---------- the form ---------- */
-/** A package as the list reads it: name, hours, price ("Celebration hire, 3 hours, $450"). */
-function kfPackageWords(name) {
-  if (sameWords(name, "Custom")) return name;
-  const pkg = kfTerms().packages[name], listed = (S.data.packages || []).find(p => p.name === name), price = listed && listed.price != null ? listed.price : pkg ? pkg.price : null;
-  return [name, pkg && pkg.hours ? kfPlural(pkg.hours, "hour") : "", price != null ? money(price) : ""].filter(Boolean).join(", ");
-}
-/** The package list: the packages for the event type's kind first, then the others in a second group, so any can be picked. */
-function kfPackageOptions(v) {
-  const T = kfTerms(), names = (S.data.packages || []).map(p => p.name), kind = kindOfType(v["Event type"]), now = txt(v["Package"]);
-  const opt = n => "<option value=\"" + esc(n) + "\"" + (n === now ? " selected" : "") + ">" + esc(kfPackageWords(n)) + "</option>";
-  const priceOf = n => { const listed = (S.data.packages || []).find(p => p.name === n), pkg = T.packages[n]; return listed && listed.price != null ? listed.price : pkg && pkg.price != null ? pkg.price : Infinity; };
-  const mine = kind ? names.filter(n => T.packages[n] && kindOfPackage(T.packages[n]) === kind).sort((a, b) => priceOf(a) - priceOf(b)) : [];      /* by price (version 48), whatever their order on Prices */
-  const blank = "<option value=\"\">Choose</option>";
-  if (!mine.length) return blank + names.map(opt).join("");
-  return blank + "<optgroup label=\"" + esc(KEEN_KIND_WORDS[EVENT_KINDS.indexOf(kind)][1]) + "\">" + mine.map(opt).join("") + "</optgroup><optgroup label=\"Other packages\">" + names.filter(n => !mine.includes(n)).map(opt).join("") + "</optgroup>";
-}
 const kfId = key => "kf-" + key.toLowerCase().replace(/\W+/g, "-");
 /** A box: label, the control, and any lines under it. kind: text, email, date, time, num, pick. */
 function kfBox(key, label, kind, more) {
@@ -161,21 +124,8 @@ function kfBox(key, label, kind, more) {
     : "<input class=\"inp wm-card\"" + at + " type=\"" + kind + "\"" + (kind === "email" ? " inputmode=\"email\" autocapitalize=\"off\" spellcheck=\"false\"" : "") + (kind === "text" || kind === "email" ? " autocomplete=\"off\"" : "") + " value=\"" + esc(v) + "\">";
   return "<div class=\"fld" + (more && more.cls ? " " + more.cls : "") + "\"" + (more && more.hidden ? " hidden" : "") + "><label for=\"" + id + "\">" + esc(label) + "</label>" + c + ((more && more.under) || "") + "</div>";
 }
-/** One extra as a tick row. An extra the package includes is ticked, can't be unticked, and says so in place of its price. */
-function kfTick(x, pkgName) {
-  const v = form.values, pkg = kfTerms().packages[pkgName] || null, inc = kfIncluded(pkg, x.name), each = kfPriceOf(x.name);
-  const on = inc || (x.hourly ? v["Host"] === "Yes" : v[x.key] === "Yes");
-  const words = inc ? x.label + " (in " + pkgName + ")" : each == null ? x.label : x.hourly ? x.label + ", " + money(each) + " an hour" : x.label + ", + " + money(each);
-  const id = kfId(x.key);
-  const tick = "<button class=\"tickf\" type=\"button\" data-do=\"kf-tick\" data-key=\"" + esc(x.key) + "\" data-fid=\"" + id + "-tick\" aria-pressed=\"" + on + "\"" + (inc ? " aria-disabled=\"true\"" : "") + "><span class=\"box\" aria-hidden=\"true\">" + CHECK + "</span><span class=\"kf-tw\">" + esc(words) + "</span></button>";
-  if (!x.hourly) return tick;
-  /* ticking A host shows its Host hours box beside it */
-  return "<div class=\"kf-host\">" + tick + (on && !inc ? "<div class=\"fld kf-hh\"><label for=\"" + id + "\">Host hours</label><input class=\"inp wm-card\" id=\"" + id + "\" data-key=\"" + esc(x.key) + "\" data-fid=\"" + id + "\" type=\"number\" inputmode=\"decimal\" min=\"0\" step=\"any\" value=\"" + esc(v[x.key] == null ? "" : v[x.key]) + "\"></div>" : "") + "</div>";
-}
 /** A More box's label: an extra hour or day the package includes says so, the way an included extra does. */
 const kfMoreLabel = (m, pkgName) => m.name && kfIncluded(kfTerms().packages[pkgName] || null, m.name) ? m.label + " (in " + pkgName + ")" : m.label;
-function kfTicksHtml() { const name = txt(form.values["Package"]); return KEEN_EXTRAS.filter(kfOffered).map(x => kfTick(x, name)).join(""); }      /* not offered: not shown (version 48) */
-function kfSecondHtml() { return kfOffered(KEEN_SECOND) ? kfTick(KEEN_SECOND, txt(form.values["Package"])) : ""; }
 /** The note about who is already on that day (newWarn in clients.js): {words, hard} or null. A new booking's invoice comes last. */
 const kfWarn = () => newWarn(form.values["Event date"], form.enquiry ? "q" + form.enquiry.row : "");
 /* ---------- version 50: booking details as a docket (Aadil's pick 1) ----------

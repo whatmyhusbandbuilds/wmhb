@@ -202,6 +202,7 @@ async function bookingDraft(row, once, step, replace) {
 function emailBlock(b) {
   const f = moneyOf(b); if (f.free || f.cancelled || !txt(b.invoice)) return "";
   const st = ebState[b.row] || {}, to = txt(b.email), sent = /^\d{4}-\d{2}-\d{2}$/.test(txt(b.invoiceSent)) ? b.invoiceSent : "", draft = txt(b.emailDraft);
+  if (!draft && !sent && !st.why && (f.stage !== "waiting" || f.past)) return "";      /* paid, or the event has been, with no booking email: nothing to ask for */
   const hold = f.stage === "waiting" && f.deposit != null && f.hold.until && !f.hold.ended ? money(f.deposit) + " deposit locks in the date, held until " + heldDay(f.hold.until) + "." : "";
   const busy = st.busy ? " busy" : "", off = st.busy ? " aria-disabled=\"true\"" : "";
   const key = (cls, tap, words, fid) => "<button type=\"button\" class=\"k " + cls + busy + " eb-k\" data-do=\"" + tap + "\" data-row=\"" + b.row + "\" data-fid=\"" + fid + "\"" + off + "><span class=\"dk-fill\" aria-hidden=\"true\"></span><span class=\"dk-lbl\">" + esc(st.busy && st.busyKey === fid ? st.busy : words) + "</span></button>";
