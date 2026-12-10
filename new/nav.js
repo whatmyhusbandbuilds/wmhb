@@ -122,7 +122,13 @@ function openFind() {
   closeSwipedSafe();
   d.innerHTML = "<div class=\"sx-top\"><label class=\"sx-box\">" + FIND_ICON + "<input id=\"sxq\" type=\"search\" placeholder=\"Find a client\" aria-label=\"Find a client\" autocomplete=\"off\" autocapitalize=\"off\" autocorrect=\"off\" spellcheck=\"false\" enterkeyhint=\"search\"></label>" +
     "<button type=\"button\" class=\"sx-cancel\" data-do=\"find-close\" data-fid=\"find-close\">Cancel</button></div><h3 class=\"sx-count\" id=\"sxcount\" aria-live=\"polite\"></h3><div class=\"sx-res\" id=\"sxres\"></div>";
+  /* version 52: it rises a little as it fades in, and sinks back as it fades out; opened again while it is still going, it
+     carries on from where that had got to */
+  const was = copyCatch(findCopy); findCopy = null;
   lockPage(); d.showModal();
+  if (was) was.g.remove();
+  const at = was ? { y: Math.max(0, was.top - d.getBoundingClientRect().top), o: was.o } : { y: 24, o: 0 };
+  d.animate(lessMotion() ? [{ opacity: was ? at.o : 0 }, { opacity: 1 }] : [{ transform: "translateY(" + at.y + "px)", opacity: at.o }, { transform: "translateY(0)", opacity: 1 }], { duration: lessMotion() ? MOVE.fade : 280, easing: MOVE.ease });
   $("#sxq", d).focus();                     /* straight away, in the tap itself, or an iPhone won't bring the keyboard up */
   $("#sxq", d).addEventListener("input", drawFind);
   drawFind();
@@ -141,9 +147,15 @@ function drawFind() {
 /** Closes the search. quiet = something else takes focus (a client was picked, or the laptop took over). */
 function closeFind(quiet) {
   const d = findDlg(); if (!d || !d.open) return;
-  findQuiet = !!quiet; d.close();
+  findQuiet = !!quiet; findLeave(); d.close();
 }
-let findQuiet = false;
+let findQuiet = false, findCopy = null;
+/** A copy of search, in its place, sinks and fades while search itself closes at once (app.js: dialogCopy). */
+function findLeave() {
+  const d = findDlg(); if (!d || !d.open) return;
+  if (findCopy) { const c = copyCatch(findCopy); if (c) c.g.remove(); }
+  findCopy = dialogCopy(d, "sink", "#0E0E0F", 52, 0);
+}
 function findPick(id) {
   const it = findList().find(x => x.id === id); closeFind(true); if (!it) return;
   if (S.tab !== "clients") { S.backTo = null; go("clients"); }
@@ -239,6 +251,8 @@ Object.assign(TAPS, {
 });
 {
   const d = findDlg();
+  /* Escape (or the back gesture): closed by closeFind, so it sinks away too */
+  if (d) d.addEventListener("cancel", e => { if (e.cancelable) { e.preventDefault(); closeFind(); } else findLeave(); });
   if (d) d.addEventListener("close", () => {
     d.innerHTML = ""; unlockPage();
     if (!findQuiet) focusQuietly($(".bar.ph [data-do=find-open]"));       /* Cancel or Escape: focus back on the magnifier */

@@ -744,12 +744,14 @@ function openHold(cell, list, byKey) {
   /* beside the day: above it, or below it when there is no room above (the phone's top bar covers the top) */
   const m = $(".holdm", wrap), r = cell.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight, topMin = phone() ? $(".bar.ph").getBoundingClientRect().bottom + 6 : 8;
   const left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)), above = r.top - h - 8;
-  m.style.left = left + "px"; m.style.top = (above >= topMin ? above : Math.min(innerHeight - h - 8, r.bottom + 8)) + "px";
+  const top = above >= topMin ? above : Math.min(innerHeight - h - 8, r.bottom + 8);
+  m.style.left = left + "px"; m.style.top = top + "px";
+  m.style.transformOrigin = Math.round(r.left + r.width / 2 - left) + "px " + (top < r.top ? h : 0) + "px";      /* version 52: it pops out of its day, and shrinks back into it */
   if (byKey) { const first = $("button.qbtn, button.holdc", m); if (first) first.focus({ preventScroll: true }); }      /* not after a touch or a click: no ring round Board (version 22) */
 }
 function closeHold(quiet) {
   const wrap = $("#holdm"); if (!wrap) return;
-  wrap.remove();
+  moveOff(wrap); moveAway($(".holdm", wrap), $(".holdscrim", wrap), "shrink", () => wrap.remove());      /* version 52: back into its day as the dark layer fades */
   if (!quiet && holdFrom) { const back = $(".pcb, .pill", holdFrom); if (back && !dlg.open) focusForKeys(back); }
 }
 document.addEventListener("keydown", e => { if (e.key === "Escape" && $("#holdm")) { e.preventDefault(); closeHold(); } });

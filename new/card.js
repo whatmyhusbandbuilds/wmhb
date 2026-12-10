@@ -250,7 +250,7 @@ function openDayCard(cell, item, byKey) {
   card.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-act]"); if (!b || !fc || fc.phase !== "open" || fc.dragged) return; e.preventDefault(); fcAct(b.dataset.act); });
   ov.addEventListener("wheel", e => e.preventDefault(), { passive: false });
   fc.scrim.addEventListener("click", () => closeDayCard());
-  if (!item.empty) holdTip();                                            /* the first client's card on this version: the hold's tip (version 28) */
+  if (!item.empty && cell.closest("#ymon")) holdTip();                   /* the hold's tip (version 28), only from the opened month, where there are days to hold (version 52) */
   if (item.booking) dsCardOpened(item.ref);                              /* its board, fetched if this device hasn't got it yet: the card doesn't wait (version 32) */
 }
 /** Flips the card back into its day, from wherever it is now. */
@@ -267,7 +267,10 @@ function fcEnd(quiet) {
   cancelAnimationFrame(fraf); fraf = 0;
   const t = cardTile(), was = fc;
   if (t) t.style.visibility = ""; if (was.tile && was.tile !== t) was.tile.style.visibility = "";
-  was.ov.remove(); fc = null; fdrag = null; cardUnder(false);
+  /* version 52: a card still out (a button on it opens a sheet next) fades as the sheet slides up over it, never a blink */
+  if (quiet && was.phase !== "closing") { const ov = was.ov; moveOff(ov); ov.animate([{ opacity: 1 }, { opacity: 0 }], { duration: MOVE.fade, easing: "ease", fill: "forwards" }).onfinish = () => ov.remove(); setTimeout(() => ov.remove(), 600); }
+  else was.ov.remove();
+  fc = null; fdrag = null; cardUnder(false);
   if (!quiet && t) focusForKeys(t.matches("button") ? t : $(".pcb, .pill, .lce", t));          /* a row or a month tile (version 51) is the button itself */
 }
 /** A button on the card: the card goes, and its view opens over the calendar, as from the swipe. */

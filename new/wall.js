@@ -250,6 +250,9 @@ function monthUnder(on) { UNDER.forEach(s => { const el = $(s); if (el) el.inert
 function openMonth(from) {
   if ($("#ymon") || !phone()) return;
   closeHold(true);
+  /* version 52: still leaving? the new one carries on from where that one had got to */
+  const was = $(".ymon.going"), wasAt = was ? moveAt($(".ymsheet", was)) : null, wasDim = was ? moveAt($(".ymscrim", was)).o : 1;
+  if (was) was.remove();
   ymFrom = from && from.dataset.fid || "";
   const wrap = document.createElement("div"); wrap.className = "ymon"; wrap.id = "ymon";
   wrap.innerHTML = "<button class=\"ymscrim\" type=\"button\" data-do=\"ym-close\" tabindex=\"-1\" aria-label=\"Close the month\"></button>" +
@@ -259,22 +262,26 @@ function openMonth(from) {
   $("#app").appendChild(wrap);
   monthUnder(true); lockPage();
   drawMonth();
+  if (wasAt) {
+    const sheet = $(".ymsheet", wrap), scrim = $(".ymscrim", wrap);
+    sheet.style.animation = scrim.style.animation = "none";
+    sheet.animate([{ transform: "translateY(" + wasAt.y + "px)", opacity: wasAt.o }, { transform: "translateY(0)", opacity: 1 }], { duration: lessMotion() ? MOVE.fade : MOVE.open, easing: MOVE.ease });
+    scrim.animate([{ opacity: wasDim }, { opacity: 1 }], { duration: lessMotion() ? MOVE.fade : 260, easing: "ease" });
+  }
   if (keyed) focusForKeys($(".ymx", wrap)); else focusQuietly($("#ym-title", wrap));
 }
-/** quiet: something else takes focus next (or the screen is going). */
-function closeMonth(quiet) {
-  const wrap = $("#ymon"); if (!wrap || wrap.classList.contains("going")) return;
+/** quiet: something else takes focus next (or the screen is going). v: after a flick, the finger's speed (px a ms).
+    Version 52: it slides back down the way it came, from wherever it is, and the dark layer fades with it, by every way of
+    closing it; the wall can be reached, the page is let go and focus goes back at once, while it slides. */
+function closeMonth(quiet, v) {
+  const wrap = $("#ymon"); if (!wrap) return;
   closeHold(true);
-  const sheet = $(".ymsheet", wrap), done = () => {
-    wrap.remove(); monthUnder(false); if (!dlg.open) unlockPage();
-    const back = ymFrom && $("[data-fid=\"" + ymFrom + "\"]");
-    if (!quiet && back) focusQuietly(back);
-  };
-  if (quiet) { done(); return; }
-  wrap.classList.add("going");
-  const fade = reduced(); sheet.style.transition = fade ? "opacity 200ms ease" : "transform 280ms cubic-bezier(.32,.72,0,1)";
-  if (fade) sheet.style.opacity = "0"; else sheet.style.transform = "translateY(" + (sheet.offsetHeight + 40) + "px)";
-  setTimeout(done, fade ? 210 : 290);
+  const sheet = $(".ymsheet", wrap), scrim = $(".ymscrim", wrap);
+  ymd = null; moveOff(wrap); wrap.classList.add("going");
+  moveAway(sheet, scrim, "down", () => wrap.remove(), v);
+  monthUnder(false); if (!dlg.open) unlockPage();
+  const back = ymFrom && $("[data-fid=\"" + ymFrom + "\"]");
+  if (!quiet && back) focusQuietly(back);
 }
 /** The opened month's days: round, Monday first, real numbers. Each does what a day does today (clients.js: TAPS item, day,
     empty; the hold), so the ids and the data-do are the calendar's own. */
@@ -341,9 +348,9 @@ document.addEventListener("touchstart", e => {
   const sheet = e.target.closest && e.target.closest("#ymon .ymsheet"), wrap = $("#ymon");
   if (!wrap) return;
   if (!sheet) { if (e.target.closest && e.target.closest(".ymscrim")) ymd = { scrim: true }; return; }
-  if (e.touches.length !== 1 || wrap.classList.contains("going")) return;
+  if (e.touches.length !== 1) return;
   const t = e.touches[0], r = sheet.getBoundingClientRect();
-  ymd = { sheet, body: $("#ymbody", sheet), x: t.clientX, y: t.clientY, top: t.clientY - r.top < 64 || !!e.target.closest(".grab, .ymhead"), at0: sheet.scrollTop, way: "", dx: 0, dy: 0, hist: [[t.clientX, t.clientY, e.timeStamp]] };
+  ymd = { sheet, body: $("#ymbody", sheet), x: t.clientX, y: t.clientY, top: t.clientY - r.top < 64 || !!e.target.closest(".grab, .ymhead"), at0: sheet.scrollTop, way: "", dx: 0, dy: 0, base: 0, hist: [[t.clientX, t.clientY, e.timeStamp]] };
 }, { passive: true });
 document.addEventListener("touchmove", e => {
   const d = ymd; if (!d) return;
@@ -357,13 +364,14 @@ document.addEventListener("touchmove", e => {
     else if (dy > 0 && (d.top || d.sheet.scrollTop <= 0)) d.way = "y";
     else { d.off = true; return; }                                    /* up, or down inside the scrolled sheet: it scrolls */
     closeHold(true);
+    if (d.way === "y" && !reduced()) d.base = moveHold(d.sheet).y;    /* still sliding up: the finger takes it from where it has got to */
   }
   if (e.cancelable) e.preventDefault();
   d.dx = dx; d.dy = dy;
   d.hist.push([t.clientX, t.clientY, e.timeStamp]); while (d.hist.length > 2 && e.timeStamp - d.hist[0][2] > 100) d.hist.shift();
   if (reduced()) return;                                              /* with Reduce Motion nothing follows the finger */
   if (d.way === "x") { d.body.style.transition = "none"; d.body.style.transform = "translateX(" + dx + "px)"; d.body.style.opacity = String(Math.max(.4, 1 - Math.abs(dx) / 500)); }
-  else { d.sheet.style.transition = "none"; d.sheet.style.transform = "translateY(" + Math.max(0, dy) + "px)"; }
+  else { d.sheet.style.transition = "none"; d.sheet.style.transform = "translateY(" + Math.max(0, d.base + dy) + "px)"; }
 }, { passive: false });
 const ymLetGo = e => {
   const d = ymd; ymd = null;
@@ -379,9 +387,9 @@ const ymLetGo = e => {
     if (by) { d.body.style.transition = "none"; monthStep(by); }
     return;
   }
-  const away = d.dy > d.sheet.offsetHeight * .25 || (vy > .5 && d.dy > 10);
-  if (away) { closeMonth(); return; }
-  d.sheet.style.transition = reduced() ? "none" : "transform 380ms cubic-bezier(.32,.72,0,1)"; d.sheet.style.transform = "";
+  const away = d.base + d.dy > d.sheet.offsetHeight * .25 || (vy > .5 && d.dy > 10);
+  if (away) { closeMonth(false, vy); return; }
+  moveBack(d.sheet);                                                  /* not far enough: it springs back, no bounce */
 };
 document.addEventListener("touchend", ymLetGo); document.addEventListener("touchcancel", ymLetGo);
 /* the tap that ends a swipe opens nothing */
