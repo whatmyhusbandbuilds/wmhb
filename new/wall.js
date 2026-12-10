@@ -124,7 +124,7 @@ function tileHtml(mo, first, today) {
     const d = c - lead + 1;
     if (d < 1 || d > days) { dots += "<i class=\"o\"></i>"; continue; }
     const iso = isoOf(y, m, d), on2 = by.get(iso) || [], tone = dayTone(on2);
-    dots += "<i class=\"" + (tone ? "s " + tone + (on2.length > 1 ? " x2" : "") : "") + (iso === today ? " t" : "") + "\"></i>";
+    dots += "<i class=\"" + ((tone ? "s " + tone + (on2.length > 1 ? " x2" : "") : "") + (iso === today ? " t" : "")).trim() + "\"></i>";
   }
   const said = MONTHS[m] + " " + y + ": " + (n ? monthSaid(its) : "nothing on") + "." + (why.length ? " Needs you: " + why.join(", ") + "." : "");
   return "<button type=\"button\" class=\"wmt" + (n ? " has" : "") + "\" data-do=\"wmonth\" data-ix=\"" + mo.ix + "\" data-fid=\"wt-" + mo.ix + "\" aria-pressed=\"" + on + "\" aria-label=\"" + esc(said) + "\">" +

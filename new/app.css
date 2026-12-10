@@ -2432,6 +2432,7 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
   .wtd i.s.x2{width:12px}
   .wtd i.t{width:7px;height:7px}
   .wtn{font-size:13px}
+  .wmt .wtc{position:absolute;top:-6px;right:-5px;z-index:3;box-shadow:0 0 0 2px #0E0E0F}      /* the count hangs off the corner: the year and the ! keep the line */
   .wk{padding:0 8px;font-size:13px}
   .ymgrid,.ymdows{margin-left:-10px;margin-right:-10px}
 }
@@ -2439,6 +2440,7 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
   .wall{margin:0 0 14px}
   .wtiles{grid-template-columns:repeat(6,minmax(0,1fr))}
   .wmt{height:86px}
+  .wmt .wtc{position:absolute;top:-6px;right:-5px;z-index:3;box-shadow:0 0 0 2px #0E0E0F}
   .wkrow{min-height:36px}
 }
-@media (min-width:1800px){.wtiles{grid-template-columns:repeat(12,minmax(0,1fr))}}
+@media (min-width:2400px){.wtiles{grid-template-columns:repeat(12,minmax(0,1fr))}}
