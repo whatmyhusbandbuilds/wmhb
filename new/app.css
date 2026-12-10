@@ -1676,6 +1676,28 @@ dialog .mq-rows{margin-top:8px}
 .ci-x{position:relative;display:flex;align-items:center;justify-content:center;flex:0 0 30px;height:30px;padding:0;border:1.5px solid var(--strong);border-radius:50%;background:none;color:var(--mute)}
 .ci-x::after{content:"";position:absolute;inset:-8.5px}              /* 44 px to tap, measured inside its 1.5 px border */
 .ci-e .ci-add{margin-top:4px}
+/* version 52: Edit details as rows in cards with the docket's parts (its sunk panel, fold, "Add" tag, chips and time picker) */
+.ci-e{--well:#0F1011;--raise:#1D1E21;--dkline:rgba(250,250,247,.14)}
+.ci-e .ci-ch{padding:16px 0 6px 4px}
+.ci-card{padding:0 14px;border-radius:16px;background:#232427;box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 1px 2px rgba(0,0,0,.5)}
+.ci-r+.ci-r>.ci-rb{border-top:1px solid rgba(250,250,247,.1)}
+.ci-rb{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;padding:8px 0;border:0;border-radius:0;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.wm-root .ci-rb:active{transform:none}
+.ci-rl{flex:none;width:112px;font-size:14px;font-weight:700;line-height:1.25;color:var(--mute)}
+.ci-rv{flex:1;min-width:0;font-size:16px;font-weight:800;line-height:1.3;overflow-wrap:anywhere}
+.ci-srcv{display:inline-flex;align-items:center;gap:8px}
+.ci-srcv svg{flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;color:var(--mute)}
+.ci-chev{flex:none;fill:none;stroke:var(--mute);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform 260ms cubic-bezier(.23,1,.32,1)}
+.ci-r[data-open=true] .ci-chev{transform:rotate(90deg)}
+.ci-r[data-open=true] .dk-fold{grid-template-rows:1fr}
+.ci-r .dk-in{margin:0 -4px 12px;background:var(--well)}
+.ci-r .dk-in>.inp{width:100%;box-sizing:border-box}
+.ci-r .dk-in .dk-link{margin-top:10px}
+.ci-still{cursor:default}
+.ci-ncard{padding:2px 14px 6px}
+.ci-ncard .ci-nt:first-child{margin-top:10px}
+@media (max-width:359px){.ci-rl{width:84px;font-size:13px}.ci-card{padding:0 12px}}
+@media (prefers-reduced-motion:reduce){.ci-chev{transition:none!important}}
 
 /* ---------- version 31: the card's Checklist button when the checklist isn't complete ---------- */
 /* the red of the checklist's own not-done rows, its top highlight and a soft shadow; "3 to do" over a small "Checklist" */
