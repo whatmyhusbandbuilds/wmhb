@@ -2092,6 +2092,11 @@ dl.xd-dl{margin:14px 0 0}
 .mq-amber{padding:1px 7px;border-radius:8px;background:var(--st-amber);color:#1C1B15;font-weight:800;text-shadow:none;line-height:1.65;-webkit-box-decoration-break:clone;box-decoration-break:clone}      /* wraps line by line, each line its own pill */
 .fchip.amber{background:var(--st-amber);color:#1C1B15;text-shadow:none}
 .badge.held{border-color:transparent;background:var(--tint);color:var(--text);box-shadow:none;text-shadow:none;white-space:normal}
+/* version 52: the laptop list's rows say what is due next (bold yellow with a clock when soon, red once late) and carry the chip */
+.badge.due{border-color:transparent;background:var(--tint);color:var(--text);box-shadow:none;text-shadow:none}
+.badge.due.soon{background:#111113;box-shadow:inset 0 0 0 1px rgba(255,210,79,.38);color:#FFD24F;font-weight:900}
+.badge.due.late{background:#111113;box-shadow:inset 0 0 0 1px rgba(255,142,128,.4);color:#FF8E80;font-weight:900}
+.who .n .ytodo{margin-left:8px;vertical-align:2px}
 .badge.ended{border-color:transparent;background:var(--st-amber);color:#1C1B15;box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 1px 2px rgba(0,0,0,.6);text-shadow:none;white-space:normal}
 .hold{margin:16px 0 4px;padding:12px 14px;border-radius:14px;background:var(--faint);box-shadow:inset 0 0 0 1px var(--line)}
 .hold-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -2403,6 +2408,19 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 .yrn{font:800 14px/1.2 var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .yrs{display:flex;align-items:flex-start;gap:6px;font:700 12px/1.3 var(--font);color:#C4BFAF}
 .yrs .yd{margin-top:2px}
+/* version 52: the name line holds the "4 to do" chip at its right; the status line leads with what needs him. In the panel a row
+   is two lines, the status line cut with an ellipsis; in the opened month it wraps and says it all */
+.yrnl{display:flex;align-items:center;gap:8px;min-width:0}
+.yrnl .yrn{flex:1 1 auto;min-width:0}
+.ytodo{flex:none;display:inline-flex;align-items:center;gap:4px;padding:3px 8px 3px 6px;border-radius:999px;background:#111113;box-shadow:inset 0 0 0 1px rgba(255,210,79,.38);color:#FFD24F;font:800 12px/1.1 var(--font);white-space:nowrap}
+.ytodo svg{flex:none;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.ytodo.close{background:#BE3227;box-shadow:none;color:#fff}
+.yrt{flex:1 1 auto;min-width:0}
+.wprows .yrt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.yrt b{font-weight:900}
+.ysoon{color:#FFD24F}
+.ylate{color:#FF8E80}
+.yclk{display:inline-block;margin:0 3px 0 0;vertical-align:-1.5px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
 .yrow>svg{fill:none;stroke:#C4BFAF;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
 .wpempty{display:flex;flex-direction:column;justify-content:center;gap:10px;min-height:96px}
 .wpempty p,.ymempty{margin:0;font:600 14px/1.35 var(--font);color:#C4BFAF}
