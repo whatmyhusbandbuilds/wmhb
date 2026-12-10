@@ -221,7 +221,7 @@ function invoiceOf(b) {
 function pdfClauses(a) {
   const bond = a.bond != null ? money(a.bond) : "", when = a.closeIn ? "with your deposit" : a.days != null ? kfSpan(a.days) + " before your event" : "before your event";
   return [
-    ["Your booking", "Your non-refundable deposit holds your date and comes off your total. Our prices are set for each type of event, so please tell us exactly what you're celebrating." +
+    ["Your booking", "Your non-refundable deposit locks in your date and comes off your total. Our prices are set for each type of event, so please tell us exactly what you're celebrating." +
       (bond ? " If it turns out to be something different (for example, a wedding booked as an engagement), your " + bond + " bond covers the difference instead of being refunded." : "")],
     ["Paying the balance", bond ? "Your full balance and a " + bond + " refundable bond are due " + when + ". If they aren't paid by then, we may release your date."
       : "Your full balance is due " + when + ". If it isn't paid by then, we may release your date."],
@@ -266,6 +266,20 @@ async function invoicePdf(v) {
   P.ruler(56, 1072, 682, 25, true);
   return P.blob();
 }
+/** An email address in lines no wider than max (px), never broken inside a word (version 50): on one line when it fits, otherwise
+    broken after the @, then before a dot; a piece that still doesn't fit has its line made smaller, in the same line height. */
+function pdfEmailLines(P, s, size, w, max) {
+  s = txt(s); const wide = (t, z) => P.width(t, z || size, w);
+  if (!s) return [];
+  if (wide(s) <= max) return [{ t: s, size }];
+  const at = s.lastIndexOf("@"), halves = at > 0 && at < s.length - 1 ? [s.slice(0, at + 1), s.slice(at + 1)] : [s], out = [];
+  halves.forEach(h => {
+    let line = "";
+    h.split(/(?=\.)/).forEach(bit => { if (line && wide(line + bit) > max) { out.push(line); line = bit; } else line += bit; });
+    if (line) out.push(line);
+  });
+  return out.map(t => ({ t, size: wide(t) <= max ? size : Math.floor(size * max / wide(t) * 10) / 10 }));
+}
 /** Draws everything down to How to pay and Next steps; gives back where it ends (px). */
 function drawInvoice(P, v, t) {
   const L = 56, R = 738, lh = 14 * 1.55, label = (s, x, y) => { P.text(s, x, y, { size: 13, weight: 700, color: PDF_C.grey, lh: 13 * 1.55 }); return 13 * 1.55 + 6; };
@@ -281,7 +295,7 @@ function drawInvoice(P, v, t) {
   ["Video guestbook hire", "Auckland, New Zealand", "team@wmhb.co.nz", "@whatmyhusbandbuilds"].forEach(s => { a += P.para(s, X[0], a, W[0], { lh }); });
   let b = 189 + label("Bill to", X[1], 189);
   b += P.para(v.client, X[1], b, W[1], { size: 15, weight: 800, lh: 15 * 1.55 });
-  if (v.email) b += P.para(v.email, X[1], b, W[1], { lh });
+  pdfEmailLines(P, v.email, 14, 500, W[1]).forEach(l => { P.text(l.t, X[1], b, { size: l.size, lh }); b += lh; });
   b += 14; b += label("Event", X[1], b);
   if (v.type) b += P.para(v.type, X[1], b, W[1], { lh });
   b += P.para(v.day + ", " + v.venue, X[1], b, W[1], { lh });
