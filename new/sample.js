@@ -210,6 +210,8 @@ function demoServer(fn, arg) {
   /* for checking the screens (version 47): demoDb.fail[fn] = "net" (no answer) or a reason makes the next such call fail once;
      demoDb.slow[fn] = milliseconds makes each such call that much slower */
   if (db.fail && db.fail[fn]) { const why = db.fail[fn]; delete db.fail[fn]; return new Promise((yes, no) => setTimeout(() => no(why === "net" ? new Error("") : told(why)), 300)); }
+  /* version 50: demoDb.lose[fn] = true makes the next such call save, then lose its answer on the way back (a dropped connection) */
+  if (db.lose && db.lose[fn]) { delete db.lose[fn]; return demoServer(fn, arg).then(() => { throw new Error(""); }); }
   const wait = (db.slow && db.slow[fn]) || 0;
   if (wait) { const was = db.slow[fn]; delete db.slow[fn]; return new Promise(done => setTimeout(done, wait)).then(() => { const res = demoServer(fn, arg); db.slow = db.slow || {}; db.slow[fn] = was; return res; }); }
   let id = "", invoice = "", row = 0, more = {};

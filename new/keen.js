@@ -347,7 +347,8 @@ function kfFollow(key) {
   });
   $$("[data-v]", dlg).forEach(b => { if (b.tagName === "B") dkSwap(b, dkValue(b.dataset.v)); });
   const stamp = $("#dk-stamp", dlg); if (stamp) stamp.classList.toggle("on", dkReady(v));
-  const foot = $("#sfoot", dlg); if (foot && !form.saving) { const err = $("#err", foot), was = err ? err.textContent : ""; keepFocus(() => { foot.innerHTML = dkFoot(); }); if (was && key !== "Email") $("#err", foot).textContent = ""; }
+  if (key && key !== "Email" && form.problem) form.problem = "";      /* a change clears the last save's reason; a redraw after a failed save keeps it */
+  const foot = $("#sfoot", dlg); if (foot && !form.saving) keepFocus(() => { foot.innerHTML = dkFoot(); });
   if (form.free) return;                                          /* a free event has nothing to pay */
   const p = keenPay(v);
   dkSwap($("#dk-money", dlg), dkMoney(p)); dkSwap($("#dk-stub", dlg), dkStub(p));
