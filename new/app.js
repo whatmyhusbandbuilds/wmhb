@@ -693,7 +693,7 @@ const pull = d => -40 * (1 - 1 / (d / 90 + 1));                       /* past th
 dlg.addEventListener("touchstart", e => {
   if (!dlg.open || !phone() || e.touches.length !== 1) return;
   const caught = !!drag.leaving;
-  if (caught) { drag.leaving.cancel(); drag.leaving = null; moveHold(dlg); dlg.classList.add("held"); }      /* sliding away after a swipe: caught where it is */
+  if (caught) { drag.leaving = null; moveHold(dlg); dlg.classList.add("held"); }      /* sliding away after a swipe: caught where it is (moveHold reads where, then stops it) */
   const t = e.touches[0], r = dlg.getBoundingClientRect();
   drag.outside = !caught && t.clientY < r.top;                          /* on the dark layer above the sheet */
   drag.grab = caught || t.clientY - r.top < 26 || !!(e.target.closest && e.target.closest(".grab"));    /* the grab bar, or the strip it sits in */

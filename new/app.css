@@ -81,6 +81,7 @@
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;background:#0E0E0F;touch-action:manipulation}      /* version 52: a double tap never zooms; pinch zoom stays, and pan-y and none set further in keep theirs */
+*{touch-action:manipulation}      /* and inside every box that scrolls (a sheet, search, the month): WebKit starts afresh at each one. Any class that sets its own wins over this */
 html,body{overscroll-behavior-y:none}            /* no pull to refresh: the Refresh button refreshes, and nothing is lost by a drag */
 html.held{overflow:hidden}                       /* a sheet is open: the page behind it stays where it is */
 .wm-sheet.held{animation:none}                   /* a sheet being swiped: the finger moves it, not its opening slide */
