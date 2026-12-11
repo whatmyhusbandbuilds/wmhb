@@ -771,7 +771,11 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 
 /* ---------- talking to the tracker ---------- */
 async function server(fn, arg) {
-  if (DEMO) return demoServer(fn, arg);
+  const out = DEMO ? await demoServer(fn, arg) : await fromScript(fn, arg);
+  missedSay(out);
+  return out;
+}
+async function fromScript(fn, arg) {
   const res = await fetch(API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ k: KEY, fn, arg }), credentials: "omit", redirect: "follow" });
   if (!res.ok) throw new Error("");
   const j = await res.json();
@@ -870,7 +874,9 @@ let toastTimer, heldToast = "";
  * A message at the bottom of the page, for about 5 seconds. While a sheet is open nothing may cover its buttons, so the
  * message goes in the sheet's own line above them instead; a sheet without one shows it once it closes.
  */
+let lastSaid = { msg: "", at: 0 };
 function toast(msg) {
+  lastSaid = { msg, at: performance.now() };
   if (dlg.open) { const slot = $("#said", dlg); if (slot) { slot.textContent = msg; const err = $("#err", dlg); if (err) err.textContent = ""; } else heldToast = msg; return; }
   const t = $("#toast");
   t.innerHTML = "<span>" + esc(msg) + "</span>";
@@ -883,6 +889,23 @@ function hideToast() {
   const t = $("#toast"); t.classList.remove("on");
   setTimeout(() => { try { if (!t.classList.contains("on") && t.matches(":popover-open")) t.hidePopover(); } catch (e) {} }, 250);
 }
+/** Version 55: a save the tracker took, all but a new column it doesn't have yet (the answer's skipped). Said once, just after
+    the save's own words, and joined to them if they were said a moment ago, so neither hides the other. */
+function missedSay(res) {
+  const h = res && Array.isArray(res.skipped) ? res.skipped.filter(x => typeof x === "string" && x) : [];
+  if (!h.length) return;
+  const q = h.map(x => "“" + x + "”"), cols = q.length > 1 ? q.slice(0, -1).join(", ") + " or " + q[q.length - 1] + " columns" : q[0] + " column";
+  const words = "The tracker has no " + cols + " yet, so " + (q.length > 1 ? "those weren’t" : "that wasn’t") + " kept. Tell Aadil.";
+  setTimeout(() => toast(lastSaid.msg && performance.now() - lastSaid.at < 400 && lastSaid.msg.indexOf(words) < 0 ? lastSaid.msg + " " + words : words), 0);
+}
+/** Version 55: a Settings list (Lost reason, How they found us, Product, Review); empty when the tracker doesn't have it yet. */
+const settingsList = name => (((S.data && S.data.lists) || {})[name] || []).map(x => txt(x)).filter(Boolean);
+/** Version 55: one of a list, picked with the docket's chips; a screen reader hears one group, named by label. */
+function pickChips(act, list, picked, label, fid, more) {
+  return "<div class=\"dk-chips\" role=\"radiogroup\" aria-label=\"" + esc(label) + "\">" + list.map((t, i) => "<button type=\"button\" class=\"dk-chip\" role=\"radio\" aria-checked=\"" + (t === picked) + "\" data-do=\"" + act + "\" data-v=\"" + esc(t) + "\" data-fid=\"" + fid + "-" + i + "\"" + (more || "") + ">" + esc(t) + "</button>").join("") + "</div>";
+}
+/** Version 55: a chip tapped: it alone in its group is picked, without drawing the group again (focus stays on it). */
+function pickedChip(el) { Array.from(el.parentNode.children).forEach(b => b.setAttribute("aria-checked", String(b === el))); }
 /** A message about a save: inside the open sheet if it has room for one, otherwise as a toast. */
 function say(msg) { const slot = dlg.open && $("#err", dlg); if (slot) { slot.textContent = msg; const ok = $("#said", dlg); if (ok) ok.textContent = ""; } else toast(msg); }
 

@@ -164,8 +164,9 @@ function reachButtons(q) {
    What is saved is version 44's and 46's: the statuses New, Waiting on response and Cancelled, and "Last reached out". The one
    change (asked 10 Dec): Call or Text on a New enquiry also moves it to Waiting on response, in the one save that stamps the day. */
 /* laSaid = {id, text, undo, kind}: what was just done (undo: {status, lastReached} to put back, or null).
-   laAsk = the enquiry row whose "Cancel …?" question is open. laHow = how an enquiry was last reached from this phone today. */
-let laSaid = null, laAsk = 0, laUndoTimer = 0, laHow = {};
+   laAsk = the enquiry row whose "Cancel …?" question is open. laHow = how an enquiry was last reached from this phone today.
+   laWhy = the reason picked in that question (version 55): the tracker's Lost reason list, and one is needed to cancel. */
+let laSaid = null, laAsk = 0, laUndoTimer = 0, laHow = {}, laWhy = "";
 const LA_UNDO_MS = 10000;                   /* what was done, with Undo, stays about 10 seconds */
 const laFirst = q => calendarName(txt(q.name)) || txt(q.name);
 /** "Book Mele in": the first name (a contact in brackets counts), or "them" for two people or a business. */
@@ -256,11 +257,17 @@ function etCxHtml(q) {
   if (s) return "<div class=\"et-said\" role=\"status\">" + etSvg("check", "et-sc", 18) + "<span>" + esc(s.text) + "</span>" +
     (s.undo ? "<button type=\"button\" class=\"la-undo\" data-do=\"la-undo\" data-fid=\"la-undo\">Undo</button>" : "") + "<u aria-hidden=\"true\"></u></div>";
   if (laAsk === q.row) return "<div class=\"la-ask\" id=\"la-ask\" role=\"alertdialog\" aria-labelledby=\"la-ask-h\" aria-describedby=\"la-ask-p\"><p class=\"la-ask-h\" id=\"la-ask-h\">Cancel " + esc(laFirst(q)) + "’s enquiry?</p>" +
-    "<p class=\"la-ask-p\" id=\"la-ask-p\">It leaves the Timeline and goes into Cancelled. You can set it back to New any time.</p>" +
+    "<p class=\"la-ask-p\" id=\"la-ask-p\">It leaves the Timeline and goes into Cancelled. You can set it back to New any time.</p>" + laWhyHtml() +
     "<div class=\"la-ask-b\"><button type=\"button\" class=\"btn la-keep\" data-do=\"la-keep\" data-fid=\"la-keep\">Keep it</button><button type=\"button\" class=\"la-yes\" data-do=\"la-yes\" data-fid=\"la-yes\">Yes, cancel</button></div></div>";
   if (k === "cancelled") return "<button type=\"button\" class=\"linkbtn et-restore\" data-do=\"et-back\" data-status=\"New\" data-fid=\"et-restore\">Set back to New</button>";
   if (k === "booked") return "";
   return "<button type=\"button\" class=\"et-cancel\" data-do=\"et-cancel\" data-fid=\"et-cancel\" aria-haspopup=\"true\">" + etSvg("cross", "et-x", 18) + "<span>Cancel enquiry</span></button>";
+}
+/** Version 55: "Why didn't it go ahead?" with the tracker's Lost reason list. Without the list it isn't asked (as before). */
+function laWhyHtml() {
+  const list = settingsList("Lost reason"); if (!list.length) return "";
+  return "<p class=\"la-why-h\" id=\"la-why-h\">Why didn’t it go ahead?</p>" + pickChips("la-why", list, laWhy, "Why didn’t it go ahead?", "la-why") +
+    "<p class=\"la-why-e\" id=\"la-why-e\" role=\"alert\"></p>";
 }
 /** The foot: anything that went wrong (what was done shows in the row above, version 50). */
 function laFoot(id, wrong) {
@@ -316,17 +323,22 @@ function laReach(row, restore) {
   return laNow(id, () => saveLatest("reach" + row, "reachedOut", Object.assign({ row, name: txt(q.name) }, undoing ? { restore } : {}), to, get, set));
 }
 /** Sets an enquiry's status at once; a tap while one saves waits its turn, and the newest wins (saveLatest). keep = Last reached
-    out stays as it was (Undo, and a tap setting a step back); otherwise Waiting on response stamps today, as in version 44. */
-function laStatus(row, status, keep) {
+    out stays as it was (Undo, and a tap setting a step back); otherwise Waiting on response stamps today, as in version 44.
+    lost (version 55) = { reason } for a cancel, and with keep (Undo) { reason, closedOn } as they were. A cancel's Closed on is
+    today; any other status empties both, as the script does. */
+function laStatus(row, status, keep, lost) {
   const q = enquiryAt(row), id = "q" + row; if (!q) return;
-  const before = { status: txt(q.status) || "New", what: txt(q.what), lastReached: txt(q.lastReached) };
-  const value = { status, what: status === "Cancelled" ? "Cancelled" : "", lastReached: status === "Waiting on response" && !keep ? todayIso() : before.lastReached };
-  const get = () => { const x = enquiryAt(row); return x ? { status: txt(x.status) || "New", what: txt(x.what), lastReached: txt(x.lastReached) } : before; };
-  const set = v => { const x = enquiryAt(row); if (x && v) { x.status = v.status; x.what = v.what; x.lastReached = v.lastReached; } };
-  return laNow(id, () => saveLatest("status" + row, "setEnquiryStatus", Object.assign({ row, name: txt(q.name), status }, keep ? { keep: true } : {}), value, get, set));
+  const now = x => ({ status: txt(x.status) || "New", what: txt(x.what), lastReached: txt(x.lastReached), lostReason: txt(x.lostReason), closedOn: txt(x.closedOn) });
+  const before = now(q), cut = status === "Cancelled", back = keep && lost && typeof lost.closedOn === "string";
+  const value = { status, what: cut ? "Cancelled" : "", lastReached: status === "Waiting on response" && !keep ? todayIso() : before.lastReached,
+    lostReason: cut ? txt(lost && lost.reason) : "", closedOn: cut ? (back ? lost.closedOn : todayIso()) : "" };
+  const get = () => { const x = enquiryAt(row); return x ? now(x) : before; };
+  const set = v => { const x = enquiryAt(row); if (x && v) Object.assign(x, v); };
+  const arg = Object.assign({ row, name: txt(q.name), status }, keep ? { keep: true } : {}, cut && lost ? { reason: value.lostReason } : {}, cut && back ? { closedOn: lost.closedOn } : {});
+  return laNow(id, () => saveLatest("status" + row, "setEnquiryStatus", arg, value, get, set));
 }
-/** What a change can put back: the status and Last reached out as they are now. */
-const laBefore = q => ({ status: txt(q.status) || "New", lastReached: isoDay(q.lastReached) });
+/** What a change can put back: the status and Last reached out as they are now, and why and when it was cancelled (version 55). */
+const laBefore = q => ({ status: txt(q.status) || "New", lastReached: isoDay(q.lastReached), lost: { reason: txt(q.lostReason), closedOn: isoDay(q.closedOn) } });
 /** After a tap: focus on Undo (so a key user can take it back at once), or on the title. */
 const laFocusSaid = () => { const u = $("#dlg [data-fid=la-undo]"); if (u) focusQuietly(u); };
 /** Closes the question; focus goes back to Cancel enquiry. */
@@ -377,7 +389,7 @@ Object.assign(TAPS, {
     const q = whoOf(sheetFor); if (!q || sheetFor[0] !== "q") return;
     const status = el.dataset.status, before = laBefore(q); if (status === before.status) return;
     laAsk = 0; delete laHow[q.row];
-    laSay(sheetFor, "Set back to " + status + ".", { status: before.status }, "status");
+    laSay(sheetFor, "Set back to " + status + ".", { status: before.status, lost: before.lost }, "status");
     laStatus(q.row, status, true); laFocusSaid();
   },
   "la-undo": () => {
@@ -385,22 +397,30 @@ Object.assign(TAPS, {
     const row = +s.id.slice(1), q = enquiryAt(row), u = s.undo; if (!q) return;
     const now = laBefore(q); delete laHow[row];
     laSay(s.id, "Put back as it was.", null, "undo");
-    if (u.status != null && u.status !== now.status) laStatus(row, u.status, true);
+    if (u.status != null && u.status !== now.status) laStatus(row, u.status, true, u.lost);
     if (u.lastReached != null && u.lastReached !== now.lastReached) laReach(row, u.lastReached);
     const t = $("#dlg-title", dlg); if (t && !$("#dlg [data-fid=la-undo]")) etCxRedraw(s.id);
   },
   /* Cancel enquiry: the row becomes the question (version 46's), nothing changes until Yes, cancel */
   "et-cancel": () => {
     const q = whoOf(sheetFor); if (!q || sheetFor[0] !== "q") return;
-    laAsk = q.row; laSaid = null; clearTimeout(laUndoTimer);
+    laAsk = q.row; laWhy = ""; laSaid = null; clearTimeout(laUndoTimer);
     etCxRedraw(sheetFor, "[data-fid=la-keep]");
     const box = $("#dlg .la-ask"); if (box) box.scrollIntoView({ block: "nearest", behavior: laSoft() ? "smooth" : "auto" });
   },
   "la-keep": () => laKeep(),
+  /* version 55: a reason picked; it alone is picked, and any "pick one" line goes */
+  "la-why": el => { if (!laAsk) return; laWhy = el.dataset.v; pickedChip(el); const e = $("#la-why-e", dlg); if (e) e.textContent = ""; },
   "la-yes": () => {
     const id = sheetFor, q = whoOf(id); if (!q || !laAsk) return;
-    const was = laBefore(q); laAsk = 0;
-    laSay(id, "Cancelled.", { status: was.status }, "status");
-    laStatus(q.row, "Cancelled"); laFocusSaid();
+    const list = settingsList("Lost reason");
+    if (list.length && !list.includes(laWhy)) {                    /* the list is there: a reason is needed first, said in words */
+      const e = $("#la-why-e", dlg); if (e) e.textContent = "Pick why it didn’t go ahead, then Yes, cancel.";
+      const first = $("#dlg [data-do=la-why]"); if (first) focusForKeys(first);
+      return;
+    }
+    const was = laBefore(q), reason = list.length ? laWhy : ""; laAsk = 0; laWhy = "";
+    laSay(id, reason ? "Cancelled: " + reason + "." : "Cancelled.", { status: was.status }, "status");
+    laStatus(q.row, "Cancelled", false, { reason }); laFocusSaid();
   }
 });

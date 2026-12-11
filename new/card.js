@@ -327,6 +327,8 @@ function enquiryAct(act, item) {
   if (act === "book") { fcEnd(true); keen(q); return; }                                  /* Keen: Add a booking, filled in from the enquiry */
   if (act === "details") { fcEnd(true); openSheet(item.id); return; }
   if (act === "nope") {                                                                    /* asks first, as the sheet's Discard does */
+    /* version 55: with the tracker's Lost reason list, the enquiry's sheet asks, and why (it scrolls, so a small phone fits the reasons) */
+    if (settingsList("Lost reason").length) { fcEnd(true); openSheet(item.id); TAPS["et-cancel"](); return; }
     /* the same question as the enquiry sheet's Cancelled (version 46) */
     cardPanel("<p class=\"fask\">Cancel " + esc(item.name) + "’s enquiry?</p><p class=\"fask fasksub\">It leaves the Timeline and goes into Cancelled. You can set it back to New any time.</p><button type=\"button\" class=\"fact fyes\" data-act=\"nope-yes\">Yes, cancel</button><button type=\"button\" class=\"fact fback2\" data-act=\"back\">Keep it</button>");
     return;

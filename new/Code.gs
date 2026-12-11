@@ -10,11 +10,14 @@
  *     (a date marks the row removed; every total skips it; no row is ever deleted).
  *   - Enquiries tab: a new row from the public form or from the app's add-an-enquiry sheet (addEnquiry,
  *     version 28), and the Status, What happened, Booking ID, Got in touch by, Handle or number and
- *     Last reached out cells (version 44: the day a reply, call, text or email went out).
+ *     Last reached out cells (version 44: the day a reply, call, text or email went out), and Lost reason and
+ *     Closed on (version 55: why a cancelled enquiry didn't go ahead, and the day it was cancelled).
  *   - Google Drive: a brief photo, into the client's own folder inside the designs folder
  *     ("07 Client Designs", script property DESIGNS_FOLDER). The client's folder is named like the
  *     invoice folders, "005, Ruby", and is made the first time a photo is added.
- *   - Expenses tab, version 47: the "Receipt" (the receipt's Drive link) and "Items" cells of the row it adds or edits.
+ *   - Expenses tab, version 47: the "Receipt" (the receipt's Drive link) and "Items" cells of the row it adds or edits;
+ *     version 55: its "Product" cell.
+ *   - Videos tab, version 55: the "Review" cell of a booking's row (did a review come in).
  *   - Google Drive, version 47: a receipt photo, in "08 Receipts" > "2026-27 tax year" (found by name in My Drive, and
  *     made when missing), renamed and moved when its expense changes. Reading a receipt makes a temporary Google Doc
  *     (Drive's text reading), which is deleted straight away.
@@ -117,6 +120,16 @@ const NEWER_CLIENT_FIELDS = ['Got in touch by', 'Handle or number'];
    follow-up then counts from the day the enquiry came in, and only marking a follow-up asks for the heading. */
 const REACHED = 'Last reached out';
 const NEWER_ENQUIRY_FIELDS = NEWER_CLIENT_FIELDS.concat([REACHED]);
+/* Version 55 (Plan stage 1), what the app now asks: why an enquiry didn't go ahead and the day it was cancelled (Enquiries "Lost
+   reason", from the Settings list of that name, and "Closed on"), which product an expense is for (Expenses "Product", from the
+   Settings list "Product") and whether a review came in (Videos "Review", from the Settings list "Review"). The tracker's
+   dropdowns on these columns refuse anything else, so the script only ever writes a value on its Settings list, or empties the
+   cell; with the list missing, nothing but empty is accepted. Each cell is written only when its heading is on the tracker: without it, a save leaves that cell out, does the rest, and says so in its answer
+   (skipped: the headings). checkTracker lists the missing ones. A page from before version 55 sends none of them and saves as
+   it always did; Closed on is still written when it cancels an enquiry. */
+const LOST = { reason: 'Lost reason', closed: 'Closed on' };
+const PRODUCT = 'Product';
+const REVIEW = 'Review';
 /* Version 46: a free event. On the calendar like any booking, with its Booking ID and its rows on every booking tab, but no
    invoice number and nothing typed on the Money tab. The Clients tab's Package cell says "Free event": that is how the app,
    and the tracker's own formulas, tell it apart. */
@@ -232,6 +245,12 @@ function checkTracker() {
     const expenses = listTab_(TAB.expenses);
     [RECEIPTS.link, RECEIPTS.items].forEach(heading => { if (!expenses.col[heading]) found.push('The Expenses tab is missing its "' + heading + '" heading (needed to save receipts).'); });
   } catch (err) { /* the Expenses tab itself is reported above */ }
+  try {                                       // version 55: what the app asks; it reads and saves without them, leaving that part out
+    const enquiries = enquiryTab_(), expenses = listTab_(TAB.expenses), lists = lists_();
+    [LOST.reason, LOST.closed].forEach(heading => { if (!enquiries.col[heading]) found.push('The Enquiries tab is missing its "' + heading + '" heading (needed to keep why an enquiry was cancelled, and when).'); });
+    if (!expenses.col[PRODUCT]) found.push('The Expenses tab is missing its "' + PRODUCT + '" heading (needed to keep which product an expense is for).');
+    ['Lost reason', 'Product', 'How they found us', 'Review'].forEach(name => { if (!(lists[name] && lists[name].length)) found.push('The Settings tab has no "' + name + '" list, so the app doesn’t ask for it.'); });
+  } catch (err) { /* those tabs are reported above */ }
   if (!found.length) console.log('The tracker has every tab and heading the app needs.');
   found.forEach(line => console.log('Check: ' + line));
   return found;
@@ -1005,7 +1024,9 @@ function readEnquiries_(day, problems) {
       bookingId: String(cell('Booking ID')),
       gotInTouch: String(cell('Got in touch by')).trim(),
       handle: String(cell('Handle or number')).trim(),
-      lastReached: day(cell(REACHED))                       // version 44: '' when empty, or not a date
+      lastReached: day(cell(REACHED)),                      // version 44: '' when empty, or not a date
+      lostReason: String(cell(LOST.reason)).trim(),         // version 55: '' when empty, or the heading isn't there yet
+      closedOn: day(cell(LOST.closed))
     });
   });
   return enquiries;
@@ -1058,6 +1079,7 @@ function readExpenses_(day, problems) {
       client: String(cell('Client')).trim(),
       notes: receipt.notes,
       removed: day(cell('Removed')),
+      product: String(cell(PRODUCT)).trim(),               // version 55: '' when empty, or the heading isn't there yet
       receipt: receipt.link,
       items: itemsFrom_(cell(RECEIPTS.items))
     });
@@ -1130,13 +1152,21 @@ function tidy_(value, maxLength) {
   return String(value == null ? '' : value).replace(/[\u0000-\u001f]+/g, ' ').replace(/^[=+@\s-]+/, '').trim().slice(0, maxLength);
 }
 
+/** Version 55 (audit finding 3): what is typed in the app's own boxes, kept as the Phone box keeps it: no control characters,
+    trimmed, cut to length, and nothing else taken off, so "+64 21 555 0100", "@sample.handle" and "- a note" stay as typed.
+    A leading "=" is refused when the value is checked (checkValue_), and text cells are written as plain text, so nothing
+    typed becomes a formula. Only pages with the key use it: the public form keeps tidy_. */
+function typed_(value, maxLength) {
+  return String(value == null ? '' : value).replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, maxLength);
+}
+
 /**
  * Notes as the tracker keeps them since version 30: one note a line. value = the lines (an array), or text with line breaks.
- * Each line is tidied, empty lines are dropped, and they are joined with a line break.
+ * Each line is kept as typed (typed_, version 55), empty lines are dropped, and they are joined with a line break.
  */
 function noteLines_(value) {
   const lines = Array.isArray(value) ? value.map(String) : String(value == null ? '' : value).split(/\r?\n/);
-  return lines.map(line => tidy_(line, NOTE_LINE_MAX)).filter(Boolean).join('\n').slice(0, NOTES_MAX).trim();
+  return lines.map(line => typed_(line, NOTE_LINE_MAX)).filter(Boolean).join('\n').slice(0, NOTES_MAX).trim();
 }
 
 /** Emails the business inbox about a new enquiry. If the email fails, the enquiry is still saved. */
@@ -1162,8 +1192,9 @@ function emailAlert_(enquiry) {
 
 /* ---------- enquiries: the one-tap status picker ---------- */
 
-/** arg = {row, name, status, eventDate, keep}. Waiting on deposit also creates the booking. keep = true (version 46: an Undo putting a
-    status back) leaves Last reached out as it was. Call with the lock held. */
+/** arg = {row, name, status, eventDate, keep, reason, closedOn}. Waiting on deposit also creates the booking. keep = true (version 46:
+    an Undo putting a status back) leaves Last reached out as it was. reason (version 55): why a cancelled enquiry didn't go ahead,
+    one of the Settings "Lost reason" list; closedOn: with keep, the Closed on day an Undo puts back. Call with the lock held. */
 function setEnquiryStatus_(arg) {
   const status = String(arg.status || '').trim(), row = Number(arg.row);
   const lists = lists_();
@@ -1185,10 +1216,11 @@ function setEnquiryStatus_(arg) {
   });
 
   const booking = status === 'Waiting on deposit' ? planBooking_(bookingFromEnquiry_(cell, arg.eventDate, lists), lists) : { id: '', row: 0, invoice: '', writes: [] };
-  writeAll_(booking.writes.concat(closeWrites_(tab, row, status, booking.id, arg.keep === true)));      // version 47: the booking and the enquiry, all or nothing
+  const skipped = [];
+  writeAll_(booking.writes.concat(closeWrites_(tab, row, status, booking.id, { keep: arg.keep === true, reason: arg.reason, closedOn: arg.closedOn, lists: lists, skipped: skipped })));      // version 47: the booking and the enquiry, all or nothing
   if (booking.row) folderAtBooking_(booking.row);
   SpreadsheetApp.flush();
-  return { id: booking.id, row: booking.row, invoice: booking.invoice, data: read_(lists) };
+  return { id: booking.id, row: booking.row, invoice: booking.invoice, skipped: skipped, data: read_(lists) };
 }
 
 /**
@@ -1224,7 +1256,7 @@ function addEnquiry_(arg) {
     if (!has_(ENQUIRY_FIELDS, heading)) throw new Error('"' + heading + '" is not a column this app may change.');
   });
   if (!String(fields['Name'] || '').trim()) throw new Error('An enquiry needs a name.');
-  if (has_(fields, 'Handle or number')) fields['Handle or number'] = tidy_(fields['Handle or number'], 80);     // as setContact keeps it
+  if (has_(fields, 'Handle or number')) fields['Handle or number'] = typed_(fields['Handle or number'], 80);     // as setContact keeps it (version 55: a "+" stays)
 
   const tab = enquiryTab_(), sheet = tab.sheet, row = sheet.getLastRow() + 1;
   // Enquiries only: this tab does not line up with the booking tabs, so adding rows at the bottom is safe.
@@ -1250,13 +1282,32 @@ function addEnquiry_(arg) {
   return { row: row, data: read_(lists) };
 }
 
-/** The writes that set an enquiry's Status, What happened and Booking ID cells (version 47: for writeAll_, with the rest of the save). */
-function closeWrites_(tab, row, status, bookingId, keepReached) {
+/**
+ * The writes that set an enquiry's Status, What happened and Booking ID cells (version 47: for writeAll_, with the rest of the
+ * save). more = {keep, reason, closedOn, lists, skipped}: keep = an Undo (Last reached out stays as it was).
+ */
+function closeWrites_(tab, row, status, bookingId, more) {
+  const given = more || {}, lists = given.lists || {};
   const what = status === 'Waiting on deposit' ? 'Moved to bookings' : status === 'Cancelled' ? 'Cancelled' : '';
   const items = [{ heading: 'Status', type: 'value', text: status }, { heading: 'What happened', type: 'value', text: what }, { heading: 'Booking ID', type: 'text', text: bookingId }];
   /* version 44: Waiting on response means a reply went out, so today is the day they were last reached out to */
-  if (status === 'Waiting on response' && tab.col[REACHED] && !keepReached) items.push({ heading: REACHED, type: 'date', text: today_() });
-  return checked_(tab, row, items, {});
+  if (status === 'Waiting on response' && tab.col[REACHED] && !given.keep) items.push({ heading: REACHED, type: 'date', text: today_() });
+  /* version 55: a cancel keeps why (when the app says) and the day: today, or with an Undo the day it had before ('' for one
+     cancelled before there was a Closed on). Any other status empties both, so an enquiry set back to New isn't counted as lost. */
+  const cancelled = status === 'Cancelled', back = given.keep && typeof given.closedOn === 'string' && (given.closedOn === '' || realDay_(given.closedOn));
+  return checked_(tab, row, items.concat(newerItems_(tab, [
+    { heading: LOST.reason, type: 'list:Lost reason', text: cancelled ? typed_(given.reason, 120) : '' },
+    { heading: LOST.closed, type: 'date', text: cancelled ? (back ? given.closedOn : today_()) : '' }], given.skipped)), lists);
+}
+
+/** Version 55: of these items, the ones whose heading is on the tab. A missing one with something to write goes in skipped (the
+    save's answer says so); one that would only be emptied is left out quietly. */
+function newerItems_(tab, items, skipped) {
+  return items.filter(item => {
+    if (tab.col[item.heading]) return true;
+    if (item.text !== '' && skipped && skipped.indexOf(item.heading) < 0) skipped.push(item.heading);
+    return false;
+  });
 }
 
 /**
@@ -1346,7 +1397,7 @@ function addBooking_(arg) {
     if (!String(fields['Handle or number'] || '').trim() && source.handle) fields['Handle or number'] = source.handle;
   }
   const booking = planBooking_(fields, lists, arg && arg.fields && arg.times, !!(arg && arg.fields && arg.free));
-  writeAll_(booking.writes.concat(from ? closeWrites_(from.tab, from.row, 'Waiting on deposit', booking.id) : []));      // version 47: all or nothing
+  writeAll_(booking.writes.concat(from ? closeWrites_(from.tab, from.row, 'Waiting on deposit', booking.id, { lists: lists }) : []));      // version 47: all or nothing
   folderAtBooking_(booking.row);
   SpreadsheetApp.flush();
   return { id: booking.id, row: booking.row, invoice: booking.invoice, data: read_(lists) };
@@ -1566,7 +1617,7 @@ function addExpense_(arg) {
   if (got.photo) plan.writes.find(write => write.heading === RECEIPTS.link).text = saveReceipt_(got.photo, line['Date'], line['What'], line['Amount']).getUrl();
   writeAll_(plan.writes);
   SpreadsheetApp.flush();
-  return { row: plan.first, rows: [plan.first], data: read_(lists) };
+  return { row: plan.first, rows: [plan.first], skipped: got.skipped, data: read_(lists) };
 }
 
 /**
@@ -1589,7 +1640,7 @@ function saveExpense_(arg) {
   const before = receiptOf_(links_(tab, RECEIPTS.link, row, 1)[0] || '', cell('Notes'));
   if (before.inNotes && !tab.col[RECEIPTS.link]) line['Notes'] = (line['Notes'] ? line['Notes'] + ' ' : '') + 'Receipt: ' + before.link;      // no Receipt column yet: the link stays in Notes
   else if (before.inNotes && !got.photo) line[RECEIPTS.link] = before.link;                                                                    // the drop saw's link moves to its own column
-  const rules = expenseRules_(tab), items = Object.keys(rules).filter(heading => heading !== RECEIPTS.link || has_(line, RECEIPTS.link))
+  const rules = expenseRules_(tab), items = Object.keys(rules).filter(heading => (heading !== RECEIPTS.link && heading !== PRODUCT) || has_(line, heading))
     .map(heading => ({ heading: heading, type: rules[heading], text: String(line[heading] == null ? '' : line[heading]).trim() }));
   const writes = checked_(tab, row, items, lists);
   checkRules_(writes);
@@ -1604,18 +1655,20 @@ function saveExpense_(arg) {
     if (got.photo && before.link) binReceipt_(before.link);
     else if (before.link && (day !== line['Date'] || String(cell('What')).trim() !== line['What'] || Math.abs((Number(cell('Amount')) || 0) - Number(line['Amount'])) >= 0.005)) keepReceiptInStep_(before.link, line['Date'], line['What'], line['Amount']);
   } catch (err) { note = 'The receipt in Drive couldn’t be renamed to match.'; }
-  return { row: row, note: note, data: read_(lists) };
+  return { row: row, note: note, skipped: got.skipped, data: read_(lists) };
 }
 
-/** The Expenses columns the app writes: the six it always had, and Receipt and Items where the tab has them. */
+/** The Expenses columns the app writes: the six it always had, and Receipt, Items and Product (version 55) where the tab has them. */
 function expenseRules_(tab) {
   const rules = Object.assign({}, EXPENSE_FIELDS);
   if (tab.col[RECEIPTS.link]) rules[RECEIPTS.link] = 'text';
   if (tab.col[RECEIPTS.items]) rules[RECEIPTS.items] = 'lines';
+  if (tab.col[PRODUCT]) rules[PRODUCT] = 'list:Product';
   return rules;
 }
 
-/** An expense from the app, checked, as the cells of its row: {line: {heading: text}, photo}. Writes nothing. */
+/** An expense from the app, checked, as the cells of its row: {line: {heading: text}, photo, skipped}. Writes nothing. Product
+    (version 55) goes in the line only when the app sends one: an edit from an older page leaves the Product cell as it is. */
 function expenseLine_(arg, tab) {
   const invoice = String(arg.invoice || '').trim(), what = tidy_(arg.what, 120), given = String(arg.date == null ? '' : arg.date).trim();
   if (!what) throw new Error('An expense needs a few words on what it was.');
@@ -1632,7 +1685,9 @@ function expenseLine_(arg, tab) {
   else if (tab.col[RECEIPTS.items]) line[RECEIPTS.items] = '';
   const photo = arg.receipt ? receiptPhoto_(arg.receipt) : null;
   if (photo) { need_(tab, RECEIPTS.link); line[RECEIPTS.link] = 'https://drive.google.com'; }      // checked as a link; the file's own link goes in once it is made
-  return { line: line, photo: photo };
+  const skipped = [];
+  if (has_(arg, 'product') && newerItems_(tab, [{ heading: PRODUCT, text: typed_(arg.product, 60) }], skipped).length) line[PRODUCT] = typed_(arg.product, 60);
+  return { line: line, photo: photo, skipped: skipped };
 }
 
 /** True for a real day written yyyy-mm-dd. */
@@ -1901,7 +1956,7 @@ function setContact_(arg) {
 
 /** The two cells for how a client got in touch: {source, handle}. */
 function contactItems_(given) {
-  return [{ heading: 'Got in touch by', type: 'list:Got in touch by', text: String(given.source || '').trim() }, { heading: 'Handle or number', type: 'text', text: tidy_(given.handle, 80) }];
+  return [{ heading: 'Got in touch by', type: 'list:Got in touch by', text: String(given.source || '').trim() }, { heading: 'Handle or number', type: 'text', text: typed_(given.handle, 80) }];
 }
 
 /** arg = {row, name}. Checks that row of Enquiries still holds that enquiry, and gives back the row number. */
@@ -1929,8 +1984,9 @@ function enquiryRow_(arg) {
  *   notes: ['a note', ...]       the notes, one a line (all of them: the cell is replaced; none clears it)
  *   times: {'Setup time': '14:30', 'Start time': '16:00'}   on the Event day tab, as setEventDay writes them; '' clears one
  *   holdUntil: 'yyyy-mm-dd'      version 49: the day the date is held until, on the Money tab ("Hold until"); '' clears it}
- * An enquiry: arg = {kind: 'enquiry', row, name, and any of source, status, eventDate}. Waiting on deposit makes the booking,
- *   as setEnquiryStatus does, with the new source if one is given.
+ * An enquiry: arg = {kind: 'enquiry', row, name, and any of source, status, eventDate, reason}. Waiting on deposit makes the
+ *   booking, as setEnquiryStatus does, with the new source if one is given; Cancelled keeps the reason, as setEnquiryStatus does.
+ * Version 55, a booking also takes review: one of the Settings "Review" list, for the Videos tab's Review cell.
  */
 function saveClient_(arg) {
   const lists = lists_();
@@ -1947,7 +2003,7 @@ function saveClient_(arg) {
     onClients.push({ heading: 'Event date', type: 'date', text: date });
   }
   if (arg.cancel) {
-    const reason = tidy_(arg.cancel.reason, 300), refund = Number(arg.cancel.refund);
+    const reason = tidy_(arg.cancel.reason, 330), refund = Number(arg.cancel.refund);      /* version 55: room for a picked Lost reason and the box's 300 */
     if (!reason) throw new Error('Say why the booking is cancelled.');
     if (!isFinite(refund) || refund < 0) throw new Error('The refund needs to be an amount, zero or more.');
     onClients.push({ heading: 'Cancelled', type: 'yes', text: options_(lists, 'Yes')[0] }, { heading: 'Cancel reason', type: 'text', text: reason },
@@ -1957,7 +2013,7 @@ function saveClient_(arg) {
   if (arg.details) {
     Object.keys(arg.details).forEach(heading => {
       if (!DETAIL_FIELDS.includes(heading)) throw new Error('"' + heading + '" is not a detail this app may change.');
-      const text = String(arg.details[heading] == null ? '' : arg.details[heading]).replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, heading === 'Client name' ? 80 : 120);
+      const text = typed_(arg.details[heading], heading === 'Client name' ? 80 : 120);
       if (heading === 'Client name' && !text) throw new Error('A booking needs a client name.');
       if (heading === 'Email' && text && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text)) throw new Error('That email doesn’t look right.');
       onClients.push({ heading: heading, type: CLIENT_FIELDS[heading], text: text });
@@ -1971,6 +2027,11 @@ function saveClient_(arg) {
       return { heading: heading, type: EVENT_FIELDS[heading], text: String(arg.times[heading] == null ? '' : arg.times[heading]).trim() };
     });
     if (items.length) writes = writes.concat(checked_(sideTab_(TAB.eventDay), row, items, lists));
+  }
+  const skipped = [];
+  if (has_(arg, 'review')) {                     // version 55: did a review come in, on the Videos tab
+    const videos = sideTab_(TAB.videos), items = newerItems_(videos, [{ heading: REVIEW, type: 'list:Review', text: typed_(arg.review, 120) }], skipped);
+    if (items.length) writes = writes.concat(checked_(videos, row, items, lists));
   }
 
   if (has_(arg, 'holdUntil')) {                  // version 49: on the Money tab, beside Invoice sent
@@ -1992,10 +2053,10 @@ function saveClient_(arg) {
     const plan = planRows_(listTab_(TAB.payments), PAYMENT_FIELDS, lines, lists);
     writes = writes.concat(plan.writes); first = plan.first;
   }
-  if (!writes.length) throw new Error('There is nothing to save.');
+  if (!writes.length && !skipped.length) throw new Error('There is nothing to save.');
   writeAll_(writes);
   SpreadsheetApp.flush();
-  return { rows: lines.map((line, i) => first + i), data: read_(lists) };
+  return { rows: lines.map((line, i) => first + i), skipped: skipped, data: read_(lists) };
 }
 
 /** Confirm on an enquiry's sheet: how they got in touch, and its status. Call with the lock held. */
@@ -2021,10 +2082,11 @@ function saveEnquiry_(arg, lists) {
     }
     booking = planBooking_(fields, lists);         // checks every value; nothing is written yet
   }
-  writeAll_(writes.concat(booking.writes || [], status ? closeWrites_(tab, row, status, booking.id) : []));      // version 47: all or nothing
+  const skipped = [];
+  writeAll_(writes.concat(booking.writes || [], status ? closeWrites_(tab, row, status, booking.id, { reason: arg.reason, lists: lists, skipped: skipped }) : []));      // version 47: all or nothing
   if (booking.row) folderAtBooking_(booking.row);
   SpreadsheetApp.flush();
-  return { id: booking.id, row: booking.row, invoice: booking.invoice, data: read_(lists) };
+  return { id: booking.id, row: booking.row, invoice: booking.invoice, skipped: skipped, data: read_(lists) };
 }
 
 /* ---------- event day ---------- */

@@ -65,9 +65,9 @@ function demoServer(fn, arg) {
       phone: "", email: "", insta: "", source: "", referredBy: "", hostHours: 0, noPowerPoint: "", eventDay: Object.assign({}, day), videos: {}, designs: Object.assign({}, design, { files: { screen: "", sticker: "", top: "", bottom: "" } })      /* each its own: the design's file ids (version 33: the screen and the sticker page; version 32's top and bottom empty) */
     }, more || {});
     const on = (b, eventDay, designs) => { Object.assign(b.eventDay, eventDay || {}); Object.assign(b.designs, designs || {}); return b; };
-    const eq = (row, name, contact, type, date, message, status, what, bookingId, gotInTouch, handle, lastReached) => ({ row, received: at(-row), name, contact, type, date, message, status, what: what || "", bookingId: bookingId || "", gotInTouch: gotInTouch || "", handle: handle || "", lastReached: lastReached || "" });
+    const eq = (row, name, contact, type, date, message, status, what, bookingId, gotInTouch, handle, lastReached) => ({ row, received: at(-row), name, contact, type, date, message, status, what: what || "", bookingId: bookingId || "", gotInTouch: gotInTouch || "", handle: handle || "", lastReached: lastReached || "", lostReason: "", closedOn: "" });
     const pay = (days, inv, amount, what) => ({ date: at(days), invoice: ref("INV", inv), amount, what, note: "", removed: "" });
-    const cost = (days, what, type, amount, inv, more) => Object.assign({ date: at(days), what, type, amount, invoice: inv ? ref("INV", inv) : "", notes: "", removed: "", receipt: "", items: [] }, more || {});
+    const cost = (days, what, type, amount, inv, more) => Object.assign({ date: at(days), what, type, amount, invoice: inv ? ref("INV", inv) : "", notes: "", removed: "", receipt: "", items: [], product: "" }, more || {});
     demoDb = {
       bookings: [
         /* version 53, the Dashboard: City Expo's videos went and its clips are cleared, so its Next step is Ask for review; Olivia's
@@ -129,10 +129,11 @@ function demoServer(fn, arg) {
         eq(7, "Hannah Reid", "Phone 021 555 0123", "Wedding", long(at(108)), "Venue: Waikato", "Waiting on deposit", "Moved to bookings", "B-0006"),
         /* version 51: an enquiry on the day both guestbooks are out, six months on (the wall's red "!" for that month) */
         eq(10, "Hana", "Instagram @sample.hana", "Birthday", long(mon(6, 12)), "", "New"),
-        /* version 53, the Dashboard's "Catch people earlier": three lost in the last 90 days, two of them for a date under 30 days from when they came in */
-        Object.assign(eq(11, "Mereana", "Instagram @sample.mereana", "Birthday", long(at(-20)), "", "Cancelled", "Cancelled"), { received: at(-40) }),
+        /* version 53, the Dashboard's "Catch people earlier": three lost in the last 90 days, two of them for a date under 30 days from when they came in.
+           Version 55: Mereana and Fetu were cancelled with a reason and keep the day (Closed on); Josh and Rangi are older rows with neither */
+        Object.assign(eq(11, "Mereana", "Instagram @sample.mereana", "Birthday", long(at(-20)), "", "Cancelled", "Cancelled"), { received: at(-40), lostReason: "Too short notice", closedOn: at(-38) }),
         Object.assign(eq(12, "Josh", "Phone 021 555 0155", "Engagement party", long(at(-45)), "", "Cancelled", "Cancelled"), { received: at(-60) }),
-        Object.assign(eq(13, "Fetu", "Instagram @sample.fetu", "Wedding", long(at(80)), "", "Cancelled", "Cancelled"), { received: at(-20) })
+        Object.assign(eq(13, "Fetu", "Instagram @sample.fetu", "Wedding", long(at(80)), "", "Cancelled", "Cancelled"), { received: at(-20), lostReason: "Price", closedOn: at(-15) })
       ],
       payments: [
         pay(-45, 5, 240, "Hire"), pay(-40, 2, 240, "Hire"), pay(-36, 1, 250, "Hire"), pay(-30, 4, 240, "Hire"),
@@ -146,8 +147,8 @@ function demoServer(fn, arg) {
       ],
       expenses: [
         cost(-60, "Cable box", "Equipment", 250), cost(-52, "Monitor arm", "Equipment", 95), cost(-38, "Host for the day", "Contractor", 240),
-        cost(-31, "Speaker", "Equipment", 240), cost(-23, "Advertising", "Marketing", 155), cost(-16, "Vintage phone", "Equipment", 180),
-        cost(-10, "Board sticker, A2", "Running costs", 150, 2), cost(-5, "Website hosting", "Software", 45), cost(-5, "Cloud storage", "Software", 50),
+        cost(-31, "Speaker", "Equipment", 240), cost(-23, "Advertising", "Marketing", 155, 0, { product: "General" }), cost(-16, "Vintage phone", "Equipment", 180),
+        cost(-10, "Board sticker, A2", "Running costs", 150, 2, { product: "Guestbook 1" }), cost(-5, "Website hosting", "Software", 45), cost(-5, "Cloud storage", "Software", 50),
         cost(-4, "Light easel", "Equipment", 445),
         /* version 47: receipts. Made-up links (no real Drive link is kept in the repo): one with its items, one for a client, and one
            whose link is in its Notes, as the tracker's drop saw was before the Receipt column */
@@ -158,9 +159,13 @@ function demoServer(fn, arg) {
       ],
       lists: {
         "Event type": ["Wedding", "Engagement party", "Birthday", "Anniversary", "Baby shower", "Other celebration", "Brand / corporate", "Expo / show", "Market / fair"],
-        "Region": ["Auckland", "Hamilton", "Waikato (other)"], "How they found us": ["Instagram", "Referral", "Repeat client"], "Yes": ["Yes"],
+        "Region": ["Auckland", "Hamilton", "Waikato (other)"], "How they found us": ["Instagram", "Referral", "Repeat client", "Website"], "Yes": ["Yes"],
         "Expense type": ["Equipment", "Running costs", "Marketing", "Software", "Contractor"], "Payment type": ["Hire", "Bond in", "Bond back"],
-        "Got in touch by": ["Instagram", "Messenger", "WhatsApp", "TikTok", "Text or call", "Email", "Website form"]
+        "Got in touch by": ["Instagram", "Messenger", "WhatsApp", "TikTok", "Text or call", "Email", "Website form"],
+        /* version 55: the lists the four new questions offer (the Review list's values are made up) */
+        "Lost reason": ["Too short notice", "Went quiet", "Price", "Date already taken", "Chose someone else", "Other"],
+        "Product": ["Guestbook 1", "Guestbook 2", "Photo booth", "General"],
+        "Review": ["Google, 5 stars", "Google", "Facebook", "Instagram", "No review"]
       },
       /* name, who it is for, price, hours, takes a bond, days before the event the balance is due, deposit */
       /* the Prices tab in tracker v3's shape (version 34, from the real tab's layout and wording), as it is after 9 Dec 2026
@@ -207,8 +212,22 @@ function demoServer(fn, arg) {
   const PACKING = ["Top board", "Bottom board", "Base", "Laptop and charger", "Camera", "Monitor", "Light", "Vintage phone", "Speaker", "Cable box", "10 m extension cord"];      /* no table message cards (version 48) */
   const db = demoDb, of = (rows, inv, what) => rows.filter(p => !p.removed && p.invoice === inv && (!what || p.what === what)).reduce((s, p) => s + p.amount, 0);
   const next = list => Math.max(0, ...list) + 1;
-  /* Notes, one a line (version 30), as noteLines_ in Code.gs: each line tidied, empty lines dropped */
-  const noteLines = v => (Array.isArray(v) ? v.map(String) : String(v == null ? "" : v).split(/\r?\n/)).map(l => l.replace(/[\u0000-\u001f]+/g, " ").replace(/^[=+@\s-]+/, "").trim().slice(0, 1000)).filter(Boolean).join("\n").slice(0, 5000).trim();
+  /* version 55 (audit finding 3), as typed_ in Code.gs: what is typed in the app is kept as the Phone box keeps it (a leading
+     "+" stays), and a value starting with "=" is refused, as checkValue_ does */
+  const typed = (v, most) => String(v == null ? "" : v).replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, most);
+  const noFormula = (heading, v) => { if (String(v).charAt(0) === "=") throw told(heading + " cannot start with an equals sign."); return v; };
+  /* Notes, one a line (version 30), as noteLines_ in Code.gs: each line kept as typed, empty lines dropped */
+  const noteLines = v => noFormula("Notes", (Array.isArray(v) ? v.map(String) : String(v == null ? "" : v).split(/\r?\n/)).map(l => typed(l, 1000)).filter(Boolean).join("\n").slice(0, 5000).trim());
+  /* version 55: a heading the tracker doesn't have yet (demoDb.missing, for checking) is left out of a save, and the answer says so */
+  const skipped = [], hasHeading = h => !(db.missing || []).includes(h);
+  const fromList = (name, v) => { if (v && !(db.lists[name] || []).includes(v)) throw told("\"" + v + "\" is not an option for " + name + " on the Settings tab."); return v; };      /* as the tracker's dropdowns: on the list, or empty */
+  /* as closeWrites_ in Code.gs: a cancel keeps why and the day (with an Undo, the day it had); any other status empties both */
+  const closeLost = (q, status, a) => {
+    const cancelled = status === "Cancelled", back = a.keep && typeof a.closedOn === "string" && (a.closedOn === "" || /^\d{4}-\d{2}-\d{2}$/.test(a.closedOn));
+    const reason = cancelled ? fromList("Lost reason", typed(a.reason, 120)) : "", closed = cancelled ? (back ? a.closedOn : t) : "";
+    if (hasHeading("Lost reason")) q.lostReason = reason; else if (reason) skipped.push("Lost reason");
+    if (hasHeading("Closed on")) q.closedOn = closed; else if (closed) skipped.push("Closed on");
+  };
   /* the tracker's Deposit formula (version 20): up to INV-0008 the first $150; otherwise the package's Deposit words, or for
      Custom the deposit of the packages for the same kind of event; a share of the total is rounded to the nearest $50 */
   const price = b => b.priced ? formulaTotal(b) : num(b.customPrice) || num((db.packs.find(p => p[0] === b.pkg) || [])[2]);
@@ -264,6 +283,7 @@ function demoServer(fn, arg) {
     const q = db.enquiries.find(x => x.row === arg.row && x.name === arg.name); if (!q) throw told("That enquiry is no longer there. Press Refresh.");
     if (q.what === "Moved to bookings" || q.bookingId) throw told("This enquiry is already booking " + (q.bookingId || "on the Clients tab") + ". Change it on the Clients tab.");
     q.status = arg.status; q.what = arg.status === "Cancelled" ? "Cancelled" : ""; q.bookingId = ""; if (arg.status === "Waiting on response" && !arg.keep) q.lastReached = t;      /* keep: an Undo (version 46) */      /* version 44: a reply went out today */
+    closeLost(q, arg.status, arg);
     if (arg.status === "Waiting on deposit") {
       const from = enquirySource(q);
       book({ client: q.name, date: arg.eventDate || parseLoose(q.date) || "", phone: (/^Phone\s+(.+)/.exec(q.contact) || [])[1] || "", insta: (/^Instagram\s+(.+)/.exec(q.contact) || [])[1] || "", type: q.type, venue: ((/venue:\s*([^\n]+)/i.exec(q.message) || [])[1] || "").trim(), gotInTouch: from.source, handle: from.handle });
@@ -285,6 +305,7 @@ function demoServer(fn, arg) {
     if (free && Object.keys(f).some(k => ["Custom price", "Highlight reel", "Custom board and screen", "No power point", "Second event", "Host hours", "Extra hours", "Extra days", "Travel fee", "Discount"].includes(k) && String(f[k]).trim())) throw told("A free event has no price or extras.");
     if (free && f["Package"] && !/^free event$/i.test(f["Package"])) throw told("A free event has no package.");
     if (free && !f["Event date"]) throw told("A free event needs its date.");
+    fromList("How they found us", f["How they found us"]);
     if (f["Custom price"] && !/^custom$/i.test(f["Package"] || "")) throw told("A custom price is only for the Custom package.");
     const from = q ? enquirySource(q) : { source: "", handle: "" };
     const times = arg.fields && arg.times ? arg.times : {};
@@ -296,7 +317,7 @@ function demoServer(fn, arg) {
       hostHours: num(f["Host hours"]), extraHours: num(f["Extra hours"]), extraDays: num(f["Extra days"]), travelFee: num(f["Travel fee"]), discount: num(f["Discount"]) });
     if (free) { const made = db.bookings[db.bookings.length - 1]; made.pkg = "Free event"; made.invoice = ""; made.priced = false; invoice = ""; }      /* no invoice number used */
     if (times["Start time"]) { const tp = times["Start time"].split(":").map(Number); db.bookings[db.bookings.length - 1].eventDay.startTime = (tp[0] % 12 || 12) + ":" + String(tp[1]).padStart(2, "0") + (tp[0] < 12 ? " AM" : " PM"); }      /* as a sheet shows a time */
-    if (q) { q.status = "Waiting on deposit"; q.what = "Moved to bookings"; q.bookingId = id; }
+    if (q) { q.status = "Waiting on deposit"; q.what = "Moved to bookings"; q.bookingId = id; closeLost(q, q.status, {}); }
   } else if (fn === "createBookingDraft") {
     /* version 40: the draft in Gmail (here: remembered only); one per client, the old one deleted first when he says so. Never sent */
     const b = db.bookings.find(x => x.row === arg.row && x.id === arg.id); if (!b) throw told("The bookings have moved. Press Refresh and try again.");
@@ -330,7 +351,7 @@ function demoServer(fn, arg) {
     if (f["Event date"] && !/^\d{4}-\d{2}-\d{2}$/.test(f["Event date"])) throw told("Event date needs a date.");
     row = next(db.enquiries.map(q => q.row));
     db.enquiries.push({ row, received: t, name: String(f["Name"]).trim(), contact: "", type: f["Event type"] || "", date: f["Event date"] || "", message: String(f["Message"] || "").trim(), status: "New", what: "", bookingId: "",
-      gotInTouch: f["Got in touch by"] || "", handle: String(f["Handle or number"] || "").trim().replace(/^[=+@\s-]+/, "") });
+      gotInTouch: f["Got in touch by"] || "", handle: noFormula("Handle or number", typed(f["Handle or number"], 80)) });
   } else if (fn === "addPayment") {
     if (!db.bookings.some(b => b.invoice === arg.invoice)) throw told("No booking has the invoice number " + arg.invoice + ". Press Refresh and try again.");
     arg.payments.forEach(p => db.payments.push({ date: t, invoice: arg.invoice, amount: num(p.amount), what: p.what, note: p.note || "", removed: "" }));
@@ -357,8 +378,9 @@ function demoServer(fn, arg) {
     db.receiptCount = (db.receiptCount || 0) + 1;
     const link = arg.receipt ? "https://example.com/sample-receipts/new-" + db.receiptCount : "";
     const now = { date, what, type: arg.type, amount: num(arg.amount), invoice: arg.invoice || "", notes: String(arg.notes || ""), items };
+    if ("product" in arg) { const product = fromList("Product", typed(arg.product, 60)); if (hasHeading("Product")) now.product = product; else if (product) skipped.push("Product"); }      /* version 55: only when the page sends it */
     if (fn === "addExpense") {
-      db.expenses.push(Object.assign({ removed: "", receipt: link }, now));
+      db.expenses.push(Object.assign({ removed: "", receipt: link, product: "" }, now));
       row = 5 + db.expenses.length - 1; more = { rows: [row] };
     } else {
       const x = db.expenses[arg.row - 5], was = arg.was || {};
@@ -385,9 +407,10 @@ function demoServer(fn, arg) {
       if (arg.status && !["New", "Waiting on response", "Waiting on deposit", "Cancelled"].includes(arg.status)) throw told("\"" + arg.status + "\" is not an enquiry status on the Settings tab.");
       if (arg.status && (q.what === "Moved to bookings" || q.bookingId)) throw told("This enquiry is already booking " + (q.bookingId || "on the Clients tab") + ".");
       if (!arg.status && !arg.source) throw told("There is nothing to save.");
-      if (arg.source) { q.gotInTouch = arg.source.source || ""; q.handle = String(arg.source.handle || "").trim(); }
+      if (arg.source) { q.gotInTouch = arg.source.source || ""; q.handle = noFormula("Handle or number", typed(arg.source.handle, 80)); }
       if (arg.status) {
         q.status = arg.status; q.what = arg.status === "Cancelled" ? "Cancelled" : ""; q.bookingId = ""; if (arg.status === "Waiting on response") q.lastReached = t;      /* version 44: a reply went out today */
+        closeLost(q, arg.status, { reason: arg.reason });
         if (arg.status === "Waiting on deposit") {
           const from = enquirySource(q);
           book({ client: q.name, date: arg.eventDate || parseLoose(q.date) || "", phone: (/^Phone\s+(.+)/.exec(q.contact) || [])[1] || "", insta: (/^Instagram\s+(.+)/.exec(q.contact) || [])[1] || "", type: q.type, venue: ((/venue:\s*([^\n]+)/i.exec(q.message) || [])[1] || "").trim(), gotInTouch: from.source, handle: from.handle });
@@ -413,7 +436,7 @@ function demoServer(fn, arg) {
       const details = {};
       Object.keys(arg.details || {}).forEach(k => {
         if (!(k in DETAILS)) throw told("\"" + k + "\" is not a detail this app may change.");
-        const v = String(arg.details[k] == null ? "" : arg.details[k]).replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, k === "Client name" ? 80 : 120);
+        const v = typed(arg.details[k], k === "Client name" ? 80 : 120);
         if (k === "Client name" && !v) throw told("A booking needs a client name.");
         if (k === "Email" && v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) throw told("That email doesn’t look right.");
         if (v.charAt(0) === "=") throw told(k + " cannot start with an equals sign.");
@@ -424,11 +447,14 @@ function demoServer(fn, arg) {
         if (k !== "Setup time" && k !== "Start time") throw told("\"" + k + "\" is not a time this app may change.");
         if (arg.times[k] !== "" && !/^([01]\d|2[0-3]):[0-5]\d$/.test(arg.times[k])) throw told(k + " needs a time.");
       });
-      if (!removing.length && !(arg.payments || []).length && !arg.source && !("date" in arg) && !arg.cancel && !("refundSent" in arg) && !Object.keys(details).length && !("notes" in arg) && !Object.keys(arg.times || {}).length && hold == null) throw told("There is nothing to save.");
+      const review = "review" in arg ? fromList("Review", typed(arg.review, 120)) : null;      /* version 55: did a review come in (the Videos tab) */
+      if (review != null && !hasHeading("Review")) { if (review) skipped.push("Review"); }
+      if (!removing.length && !(arg.payments || []).length && !arg.source && !("date" in arg) && !arg.cancel && !("refundSent" in arg) && !Object.keys(details).length && !("notes" in arg) && !Object.keys(arg.times || {}).length && hold == null && review == null) throw told("There is nothing to save.");
+      if (review != null && hasHeading("Review")) b.videos = Object.assign({}, b.videos, { review });
       removing.forEach(x => { x.removed = t; });
       (arg.payments || []).forEach(p => db.payments.push({ date: t, invoice: b.invoice, amount: num(p.amount), what: p.what, note: "", removed: "" }));
       more = { rows: (arg.payments || []).map((p, i) => 5 + db.payments.length - arg.payments.length + i) };
-      if (arg.source) { b.gotInTouch = arg.source.source || ""; b.handle = String(arg.source.handle || "").trim(); }
+      if (arg.source) { b.gotInTouch = arg.source.source || ""; b.handle = noFormula("Handle or number", typed(arg.source.handle, 80)); }
       if ("date" in arg) b.date = arg.date;
       if (arg.cancel) { b.cancelled = "Yes"; b.cancelReason = String(arg.cancel.reason).trim(); b.refund = num(arg.cancel.refund); b.refundSent = ""; }
       if ("refundSent" in arg) b.refundSent = arg.refundSent ? t : "";
@@ -443,7 +469,7 @@ function demoServer(fn, arg) {
     if (arg.source && !SOURCES.includes(arg.source)) throw told("\"" + arg.source + "\" is not an option for Got in touch by on the Settings tab.");
     const x = arg.kind === "enquiry" ? db.enquiries.find(q => q.row === arg.row && q.name === arg.name) : db.bookings.find(b => b.row === arg.row && b.id === arg.id);
     if (!x) throw told(arg.kind === "enquiry" ? "The enquiries have moved. Press Refresh and try again." : "The bookings have moved. Press Refresh and try again.");
-    x.gotInTouch = arg.source || ""; x.handle = String(arg.handle || "").trim();
+    x.gotInTouch = arg.source || ""; x.handle = noFormula("Handle or number", typed(arg.handle, 80));
     return new Promise(done => setTimeout(() => done({ saved: true }), 350));
   } else if (fn === "saveBrief" || fn === "setDesignPick" || fn === "addBriefPhoto" || fn === "getBriefPhotos") {
     const b = db.bookings.find(x => x.row === arg.row && x.id === arg.id); if (!b) throw told("The bookings have moved. Press Refresh and try again.");
@@ -525,6 +551,7 @@ function demoServer(fn, arg) {
     return new Promise(done => setTimeout(() => done({ saved: true }), 350));
   }
 
+  if (skipped.length) more.skipped = skipped;
   if (onceKey && !kept) { db.onceKept = db.onceKept || {}; db.onceKept[onceKey] = { id, row, invoice, more: Object.assign({}, more) }; }
   /* ---------- what the tracker's formulas would work out ---------- */
   /* Status and Deposit as formulaStatus and formulaDeposit above; removed payments don't count */

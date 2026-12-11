@@ -87,10 +87,31 @@ function notesView(b) {
   return "<h3 class=\"ci-sh\">Notes</h3>" + (lines.length ? "<ul class=\"ci-n\">" + lines.map(l => "<li>" + esc(l) + "</li>").join("") + "</ul>" : "") +
     (lines.length < NOTES_MOST ? addNoteBtn("ci-add-note", "ci-add-note") : "");
 }
+/* Version 55: "Did a review come in?" While the tracker's Next step says Ask for review, the tracker's Review list as chips; a
+   tap saves it on the Videos tab at once (saveClient review), and the Dashboard's Review row and review idea follow it. Once
+   asked, it stays on the open sheet (held.rv) when Next step moves on, so a wrong tap can be changed and focus stays put. */
+const askingReview = b => /ask\s+for\s+(a\s+)?reviews?/i.test(txt(b.nextStep));
+let rvSaving = false;
+function reviewAsk(b) {
+  const list = settingsList("Review"); if (!(askingReview(b) || held.rv) || !list.length || moneyOf(b).cancelled) return "";
+  held.rv = true;
+  const now = txt(b.videos && b.videos.review), all = now && !list.includes(now) ? [now].concat(list) : list;
+  return "<h3 class=\"ci-sh\" id=\"ci-rv-h\">Did a review come in?</h3><div class=\"ci-review\">" + pickChips("ci-review", all, now, "Did a review come in?", "ci-rv") + "</div>";
+}
+async function saveReview(el) {
+  const id = sheetFor, b = whoOf(id); if (!b || id[0] !== "b" || rvSaving) return;
+  const v = el.dataset.v, row = b.row; if (v === txt(b.videos && b.videos.review)) return;
+  pickedChip(el); rvSaving = true;
+  const res = await save("saveClient", { kind: "booking", row, id: b.id, invoice: b.invoice, review: v }, data => { const m = data.bookings.find(x => x.row === row); if (m) m.videos = Object.assign({}, m.videos || {}, { review: v }); });
+  rvSaving = false;
+  if (!dlg.open || sheetKind !== "client" || sheetFor !== id) return;
+  const said = res ? "Saved: " + v + "." : heldToast; if (!res) heldToast = "";          /* the view has no line for a failure until one is said: it goes in the same line */
+  keepFocus(() => openSheet(id, true, said));
+}
 /** What opens, top to bottom. */
 function infoView(b) {
   const f = moneyOf(b);
-  return infoHead(b, f) + emailBlock(b) + infoContact(b) + whenRows(b, f) + bookingRows(b) + notesView(b) + (f.cancelled ? "" : linksPart(b));
+  return infoHead(b, f) + emailBlock(b) + reviewAsk(b) + infoContact(b) + whenRows(b, f) + bookingRows(b) + notesView(b) + (f.cancelled ? "" : linksPart(b));
 }
 /** The bottom of what opens: nothing to confirm, only what was saved (or went wrong), and only when there is something to say. */
 const infoFoot = (said, wrong) => said || wrong ? "<div class=\"sfoot ci-vfoot\" id=\"sfoot\"><p class=\"said\" id=\"said\" role=\"status\">" + esc(said || "") + "</p><p class=\"err\" id=\"err\" role=\"alert\">" + esc(wrong || "") + "</p></div>" : "";
@@ -302,6 +323,7 @@ Object.assign(TAPS, {
     const box = $("#ci-" + r[0], dlg); if (box) focusQuietly(box);      /* the phone's own time box, only now, on his tap; the row shows what it holds as it changes */
   },
   "ci-edit": () => infoEditOpen(false),
+  "ci-review": el => saveReview(el),
   "ci-add-note": () => infoEditOpen(true),
   "ci-note-add": () => {
     if (!held || !held.edit || held.saving || held.edit.notes.length >= NOTES_MOST) return;

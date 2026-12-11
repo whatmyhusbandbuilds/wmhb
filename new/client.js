@@ -361,6 +361,7 @@ function keen(q) {
   if (src.source === "Instagram") values["Instagram"] = src.handle;
   if (src.source) values["Got in touch by"] = src.source;          /* not boxes on the form: they go with it, so the source carries over */
   if (src.handle) values["Handle or number"] = src.handle;
+  if (src.source === "Website form" && settingsList("How they found us").includes("Website")) values["How they found us"] = "Website";      /* version 55: it came from the website's form */
   const got = /^\d{4}-\d{2}-\d{2}/.test(txt(q.received)) ? dParts(txt(q.received).slice(0, 10)) : null;      /* one note per line (version 30): "From the enquiry of 21 Nov 2026", what they want, the message */
   values["Notes"] = ["From the enquiry" + (got ? " of " + got.d + " " + got.mo + " " + got.y : ""), !date && txt(q.date) ? "Wants: " + txt(q.date) : "", message].filter(Boolean).join("\n");
   openNew(values, "", { row: q.row, name: q.name });
@@ -438,10 +439,10 @@ dlg.addEventListener("input", e => {
    Cancel the booking: a reason, and the refund worked out line by line. Confirm ticks Cancelled and keeps the reason and the
    refund; it writes no refund payment. Change the date: a month that shows the days already taken, warning of a clash.
    Both are held until Confirm, and closing with a reason typed or a date picked asks first. */
-let cx = null;                             /* {row, mode: "cancel" or "date", reason, date, ym: [year, month], saving} */
+let cx = null;                             /* {row, mode: "cancel" or "date", reason, why, date, ym: [year, month], saving}; why = the Lost reason picked (version 55) */
 function openCancel(row, keep) {
   const b = bookingAt(row); if (!b) { hide(); return; }
-  if (!keep || !cx || cx.row !== row) { const base = moneyOf(b).date || todayIso(); cx = { row, mode: "", reason: "", date: "", ym: [+base.slice(0, 4), +base.slice(5, 7) - 1], saving: false }; }
+  if (!keep || !cx || cx.row !== row) { const base = moneyOf(b).date || todayIso(); cx = { row, mode: "", reason: "", why: "", date: "", ym: [+base.slice(0, 4), +base.slice(5, 7) - 1], saving: false }; }
   const f = moneyOf(b), again = sheetKind === "cancel", slotErr = again && $("#err", dlg) ? $("#err", dlg).textContent : "";
   const opt = (mode, title, words) => "<button class=\"opt cxopt wm-card\" type=\"button\" data-do=\"cx-mode\" data-mode=\"" + mode + "\" data-fid=\"cx-" + mode + "\" aria-pressed=\"" + (cx.mode === mode) + "\"><span class=\"tl\"><span>" + title + "</span><span>" + words + "</span></span>" + (cx.mode === mode ? "<span class=\"chk\" aria-hidden=\"true\">" + CHECK + "</span>" : "") + "</button>";
   show("cancel", "<h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">cancel or change the date</h2><p class=\"sub\">" + esc([b.client, f.date ? dayOf(f.date) : "No date yet", txt(b.invoice)].filter(Boolean).join(", ")) + "</p>" +
@@ -452,7 +453,7 @@ function openCancel(row, keep) {
 }
 SHEETS.cancel = {
   sync() { if (cx && bookingAt(cx.row)) keepFocus(() => openCancel(cx.row, true)); else hide(); },
-  dirty() { const b = cx && bookingAt(cx.row); return !!b && !cx.saving && (cx.mode === "cancel" ? !!cx.reason.trim() : cx.mode === "date" ? !!cx.date && cx.date !== b.date : false); },
+  dirty() { const b = cx && bookingAt(cx.row); return !!b && !cx.saving && (cx.mode === "cancel" ? !!(cx.reason.trim() || cx.why) : cx.mode === "date" ? !!cx.date && cx.date !== b.date : false); },
   reopen() { if (cx && bookingAt(cx.row)) openCancel(cx.row, true); }
 };
 /**
@@ -466,7 +467,10 @@ function refundOf(b) {
 }
 function cancelPane(b) {
   const r = refundOf(b), line = (words, amount, cls) => "<div class=\"rl" + (cls ? " " + cls : "") + "\"><span>" + words + "</span><span>" + amount + "</span></div>";
-  const reason = "<div class=\"fld cxfld\"><label for=\"cx-reason\">Reason for cancelling</label><textarea class=\"inp long wm-card\" id=\"cx-reason\" rows=\"3\" maxlength=\"300\" data-fid=\"cx-reason\">" + esc(cx.reason) + "</textarea></div>";
+  /* version 55: the tracker's Lost reason list, offered as chips above the reason box; a chip, words, or both make the reason */
+  const list = settingsList("Lost reason");
+  const reason = (list.length ? "<div class=\"fld cxfld cx-why\"><p class=\"flh\" id=\"cx-why-h\">Why didn’t it go ahead?</p>" + pickChips("cx-why", list, cx.why, "Why didn’t it go ahead?", "cx-why") + "</div>" : "") +
+    "<div class=\"fld cxfld\"><label for=\"cx-reason\">Reason for cancelling</label><textarea class=\"inp long wm-card\" id=\"cx-reason\" rows=\"3\" maxlength=\"300\" data-fid=\"cx-reason\">" + esc(cx.reason) + "</textarea></div>";
   if (isFree(b)) return reason + "<p class=\"cxnote\">A free event: nothing was paid, so there is nothing to refund. Confirm marks it cancelled.</p>";      /* version 46 */
   return reason +
     "<h3 class=\"sh\">The refund</h3><div class=\"rlines\">" + line("Hire paid so far", money(r.paid)) +
@@ -500,8 +504,9 @@ async function confirmCancel() {
   if (!cx.mode) { err.textContent = "Pick Cancel the booking or Change the date."; return; }
   let arg = { kind: "booking", row, id: b.id, invoice: b.invoice }, change, said;
   if (cx.mode === "cancel") {
-    const reason = cx.reason.trim(), refund = refundOf(b).total;
-    if (!reason) { err.textContent = "Write the reason for cancelling."; const box = $("#cx-reason", dlg); if (box) box.focus(); return; }
+    const words = cx.reason.trim(), why = settingsList("Lost reason").includes(cx.why) ? cx.why : "", refund = refundOf(b).total;
+    const reason = why && words ? why + ": " + words : why || words;                  /* version 55: "Price: …", "Price" or the words */
+    if (!reason) { err.textContent = settingsList("Lost reason").length ? "Pick why it didn’t go ahead, or write the reason for cancelling." : "Write the reason for cancelling."; const box = $("#cx-reason", dlg); if (box) box.focus(); return; }
     arg.cancel = { reason, refund };
     change = data => { const m = data.bookings.find(x => x.row === row); if (!m) return; m.cancelled = "Yes"; m.cancelReason = reason; m.refund = refund; m.refundSent = ""; recount(data, m.invoice); };
     said = "Saved: cancelled. " + (refund > 0 ? "Refund " + money(refund) + " to send." : "No refund to send.");
@@ -524,6 +529,7 @@ Object.assign(TAPS, {
   "cx-mode": el => { if (!cx || cx.saving) return; if (cx.mode !== el.dataset.mode) swapNext = true; cx.mode = el.dataset.mode; SHEETS.cancel.sync(); const focus = cx.mode === "cancel" ? $("#cx-reason", dlg) : null; if (focus) focus.focus({ preventScroll: true }); },
   "cx-month": el => { if (!cx) return; const n = cx.ym[0] * 12 + cx.ym[1] + +el.dataset.by; cx.ym = [Math.floor(n / 12), n % 12]; SHEETS.cancel.sync(); },
   "cx-day": el => { if (!cx || cx.saving) return; cx.date = el.dataset.day; SHEETS.cancel.sync(); },
-  "cx-confirm": () => confirmCancel()
+  "cx-confirm": () => confirmCancel(),
+  "cx-why": el => { if (!cx || cx.saving) return; cx.why = el.dataset.v; pickedChip(el); const err = $("#err", dlg); if (err) err.textContent = ""; }
 });
 dlg.addEventListener("input", e => { if (sheetKind === "cancel" && cx && e.target.id === "cx-reason") { cx.reason = e.target.value; const err = $("#err", dlg); if (err) err.textContent = ""; } });
