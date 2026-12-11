@@ -378,10 +378,7 @@ function drawMonth(slide) {
   const n = ymIx(), [y, m] = S.ym, its = monthItems(n), past = n < nowIx(), key = isoOf(y, m, 1).slice(0, 7);
   $("#ym-title", wrap).textContent = ixName(n, true).toLowerCase();
   $(".ymsheet", wrap).setAttribute("aria-label", ixName(n, true));
-  const notes = [...S.gb].filter(e => e[1].live && e[0].slice(0, 7) === key).sort().map(([iso, d]) => {
-    const q = d.enq[0], calm = d.kind === "two";
-    return "<div class=\"clash wm-card" + (calm ? " gbcalm" : "") + "\"><span class=\"bang\" aria-hidden=\"true\">" + (calm ? GUESTBOOKS : "!") + "</span><span class=\"t\">" + gbNote(iso, d) + "</span>" + (q ? "<button class=\"cardbtn wm-card\" type=\"button\" data-do=\"item\" data-item=\"" + q.id + "\" data-fid=\"x-" + iso + "\" aria-haspopup=\"dialog\">Open</button>" : "") + "</div>";
-  }).join("");
+  const notes = gbNotesHtml(key);
   const body = $("#ymbody", wrap);
   body.innerHTML = notes + "<div class=\"ymdows\" aria-hidden=\"true\">" + ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(d => "<span>" + d + "</span>").join("") + "</div>" +
     "<div class=\"ymgrid\" id=\"grid\">" + monthDays(y, m, its) + "</div>" +

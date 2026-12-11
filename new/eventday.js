@@ -22,6 +22,8 @@ function clockOf(shown) {
 }
 /** "16:30" as "4:30pm", the New Zealand way (version 21). */
 const sayClock = hhmm => { const p = hhmm.split(":").map(Number); return (p[0] % 12 || 12) + ":" + String(p[1]).padStart(2, "0") + (p[0] < 12 ? "am" : "pm"); };
+/** "18:30" plus 3.5 hours as "22:00"; past midnight it goes round ("01:00"). */
+const clockAfter = (hhmm, hours) => { const p = hhmm.split(":").map(Number), at = p[0] * 60 + p[1] + Math.round(hours * 60); return String(Math.floor(at / 60) % 24).padStart(2, "0") + ":" + String(at % 60).padStart(2, "0"); };
 const timeShown = shown => { const c = clockOf(shown); return c ? sayClock(c) : txt(shown); };
 /**
  * When a booking's event is: its start time, and its end, the start plus the Event day Hours (package hours plus extra
@@ -29,15 +31,15 @@ const timeShown = shown => { const c = clockOf(shown); return c ? sayClock(c) : 
  */
 function timesOf(b) {
   const e = b.eventDay || {}, c = clockOf(e.startTime); if (!c) return null;
-  const p = c.split(":").map(Number), hours = num(e.hours), at = p[0] * 60 + p[1] + Math.round(hours * 60);
-  return { start: sayClock(c), end: hours > 0 ? sayClock(String(Math.floor(at / 60) % 24).padStart(2, "0") + ":" + String(at % 60).padStart(2, "0")) : "" };
+  const hours = num(e.hours);
+  return { start: sayClock(c), end: hours > 0 ? sayClock(clockAfter(c, hours)) : "" };
 }
 /** "6:00pm to 9:00pm", or '' with no start time. */
 const timesWords = t => t ? t.start + (t.end ? " to " + t.end : "") : "";
 
 /* ---------- what a card shows ---------- */
 const comingEvents = () => (S.data.bookings || []).filter(live).map(b => ({ b, f: moneyOf(b) })).filter(x => !x.f.past)       /* today and later, and no date yet */
-  .sort((a, b) => (a.f.date || "9") < (b.f.date || "9") ? -1 : (a.f.date || "9") > (b.f.date || "9") ? 1 : a.b.row - b.b.row);
+  .sort(byDate);
 function daysAway(iso) {
   if (!iso) return "No date yet";
   const n = Math.round((ms(iso) - ms(todayIso())) / DAY);

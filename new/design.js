@@ -82,7 +82,6 @@ function dsAfterChange() { if (S.data) refresh(); }
 
 /* ---------- putting the pictures on the board (Aadil's section 3) ---------- */
 const dsImage = async blob => { const url = URL.createObjectURL(blob); try { return await loadImage(url); } finally { URL.revokeObjectURL(url); } };
-const dsBlob = (canvas, type, q) => new Promise((yes, no) => canvas.toBlob(blob => blob ? yes(blob) : no(new Error("")), type, q));
 /** A picture drawn onto a canvas w × h, from the part of it given by sx, sy, sw, sh (all of it if left out). */
 function dsCanvas(img, w, h, crop) {
   const c = canvasOf(Math.max(1, Math.round(w)), Math.max(1, Math.round(h))), x = c.getContext("2d"), r = crop || [0, 0, img.naturalWidth, img.naturalHeight];
@@ -289,7 +288,7 @@ async function dsDrawBoard(view, blobs, sticker) {
   const ink = canvasOf(W, H), ictx = ink.getContext("2d");
   await dsDrawSticker(ictx, view, blobs.sticker, sticker, k);
   ctx.globalCompositeOperation = "multiply"; ctx.drawImage(ink, 0, 0); ctx.globalCompositeOperation = "source-over"; freeCanvas(ink);
-  try { return await dsBlob(canvas, "image/jpeg", 0.88); } finally { freeCanvas(canvas); }
+  try { return await canvasBlob(canvas, "image/jpeg", 0.88); } finally { freeCanvas(canvas); }
 }
 
 /* ---------- getting the board onto this device ---------- */

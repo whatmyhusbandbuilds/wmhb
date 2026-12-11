@@ -424,7 +424,7 @@ async function smallPhoto(file) {
   try {
     const img = await loadImage(url), k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), c = canvasOf(Math.round(img.naturalWidth * k), Math.round(img.naturalHeight * k));
     c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-    return await new Promise((yes, no) => c.toBlob(blob => blob ? yes(blob) : no(new Error("")), "image/jpeg", 0.86));
+    return await canvasBlob(c, "image/jpeg", 0.86);
   } finally { URL.revokeObjectURL(url); }
 }
 /** Add a photo: it shows straight away, then saves to the client's Drive folder. If that fails it is taken away again, with the reason. */

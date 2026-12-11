@@ -54,7 +54,7 @@ function drawBar() {
 const atFirstPage = tab => tab === "designs" ? !S.dz.row : tab === "prices" ? !(S.pc && S.pc.open >= 0) : true;
 function goSection(sec) {
   const tab = sec === "screen" || sec === "board" ? "designs" : sec, same = sec === sectionNow();
-  closeSwipedSafe();
+  closeSwiped();
   if (same && atFirstPage(tab)) { scrollTo({ top: 0, behavior: lessMotion() ? "auto" : "smooth" }); return; }      /* the section that is on: back to its top */
   const screen = SCREENS[tab];
   if (screen && screen.reset) screen.reset();                              /* as the menu did: a section opens on its first page */
@@ -62,7 +62,6 @@ function goSection(sec) {
   if (tab === "designs") { if (typeof dzWheelOff === "function") dzWheelOff(); S.dz.side = sec; }
   go(tab);
 }
-const closeSwipedSafe = () => { if (typeof closeSwiped === "function") closeSwiped(); };
 
 /* ---------- the glass darkens while something bright is under it ----------
    Aadil's clear glass (36% tint) is the look. Over the gold folders its icons would read at 1.7:1, so while anything marked
@@ -120,7 +119,7 @@ function findList() {
 }
 function openFind() {
   const d = findDlg(); if (!d || d.open || !S.data) return;
-  closeSwipedSafe();
+  closeSwiped();
   d.innerHTML = "<div class=\"sx-top\"><label class=\"sx-box\">" + FIND_ICON + "<input id=\"sxq\" type=\"search\" placeholder=\"Find a client\" aria-label=\"Find a client\" autocomplete=\"off\" autocapitalize=\"off\" autocorrect=\"off\" spellcheck=\"false\" enterkeyhint=\"search\"></label>" +
     "<button type=\"button\" class=\"sx-cancel\" data-do=\"find-close\" data-fid=\"find-close\">Cancel</button></div><h3 class=\"sx-count\" id=\"sxcount\" aria-live=\"polite\"></h3><div class=\"sx-res\" id=\"sxres\"></div>";
   /* version 52: it rises a little as it fades in, and sinks back as it fades out; opened again while it is still going, it

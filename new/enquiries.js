@@ -30,7 +30,7 @@ function eqAll() {
     const kind = eqKind(q), day = parseLoose(q.date), month = day ? null : eqMonth(q.date);
     const booking = kind === "booked" && txt(q.bookingId) ? (S.data.bookings || []).find(b => txt(b.id) === txt(q.bookingId)) : null;
     return { q, kind, day, month, key: day || month, asked: isoDay(q.received) || parseLoose(q.received), name: txt(q.name), booking,
-      venue: ((/venue:\s*([^\n]+)/i.exec(txt(q.message)) || [])[1] || "").trim(), follow: followOf(q) };
+      venue: venueIn(q.message).trim(), follow: followOf(q) };
   });
 }
 

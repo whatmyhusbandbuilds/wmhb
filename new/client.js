@@ -87,7 +87,7 @@ function bookingHead(b) {
     "<p class=\"sub\">" + [txt(b.type), f.date ? dayOf(f.date) : "No date yet", timesWords(timesOf(b)), where].filter(Boolean).map(p => "<span class=\"nw\">" + esc(p) + "</span>").join(", ") + (txt(b.invoice) ? " <span class=\"csinv\">" + esc(b.invoice) + "</span>" : "") + "</p>";
 }
 function enquiryHeadOf(q) {
-  const date = parseLoose(q.date), when = date ? dayOf(date) : txt(q.date) || "no date yet", venue = ((/venue:\s*([^\n]+)/i.exec(txt(q.message)) || [])[1] || "").trim();
+  const date = parseLoose(q.date), when = date ? dayOf(date) : txt(q.date) || "no date yet", venue = venueIn(q.message).trim();
   const gd = date && S.gb.get(date), full = !!gd && gd.live;          /* both guestbooks out on its day (version 37) */
   const src = (sheetFor === "q" + q.row && holding().source) || sourceOf(q, true);
   return "<div class=\"pk-k\">Enquiry</div><h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">" + esc(q.name) + "</h2><p class=\"sub\">" + esc([txt(q.type), venue, when].filter(Boolean).join(", ")) + "</p>" +
@@ -103,7 +103,7 @@ function addOnsOf(b) {
   if (addOnOn(b.highlightReel)) out.push("Highlight reel");
   if (n(b.extraHours) > 0) out.push(plural(n(b.extraHours), "extra hour"));
   if (n(b.hostHours) > 0) out.push("Host, " + plural(n(b.hostHours), "hour"));
-  if (isYes(b.noPowerPoint) || /^(true|✓|✔)$/i.test(txt(b.noPowerPoint))) out.push("No power point");
+  if (noPowerPoint(b)) out.push("No power point");
   if (n(b.travelFee) > 0) out.push("Travel " + money(n(b.travelFee)));
   if (n(b.discount) > 0) out.push("Discount " + money(n(b.discount)));
   return out;
@@ -290,7 +290,7 @@ async function confirmClient() {
   if (converting) {
     if (!parseLoose(x.date) && held.eventDate === undefined) { askDate(x); return; }        /* no date yet: ask for it first, as before */
     arg.eventDate = held.eventDate || "";
-    const date = arg.eventDate || parseLoose(x.date) || "", venue = ((/venue:\s*([^\n]+)/i.exec(txt(x.message)) || [])[1] || "").trim(), src = held.source || sourceOf(x, true), base = ch.change;
+    const date = arg.eventDate || parseLoose(x.date) || "", venue = venueIn(x.message).trim(), src = held.source || sourceOf(x, true), base = ch.change;
     ch.change = data => { base(data); data.bookings.push({ row: -Date.now(), client: x.name, date, status: date ? "Waiting on deposit" : "Date needed", type: x.type, venue, suburb: "", cancelled: "", total: 0, received: 0, owing: 0, invoice: "", gotInTouch: src.source, handle: src.handle }); };
   }
   if (arg.payments && arg.payments.length) arg.once = held.once || (held.once = onceId());      /* new payment rows: made once, however often Confirm sends them (version 47) */
@@ -351,7 +351,7 @@ async function saveSource() {
 const FORM_KINDS = { "Engagement": "Engagement party", "Corporate": "Brand / corporate", "Market": "Market / fair", "Something else": "Other celebration" };
 function keen(q) {
   const L = S.data.lists || {}, src = sourceOf(q, true), date = parseLoose(q.date), type = FORM_KINDS[txt(q.type)] || txt(q.type);
-  const venue = ((/venue:\s*([^\n]+)/i.exec(txt(q.message)) || [])[1] || "").trim(), message = txt(q.message);
+  const venue = venueIn(q.message).trim(), message = txt(q.message);
   const values = { "Client name": q.name };
   if (date) values["Event date"] = date;
   if ((L["Event type"] || []).includes(type)) values["Event type"] = type;

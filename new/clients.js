@@ -33,6 +33,8 @@ Object.assign(S, { ym: null, f: {}, acc: "status", items: [], refunds: [], gb: n
 STATUS_KEYS.forEach(k => S.f[k[0]] = true); TYPE_KEYS.forEach(k => S.f[k] = true);
 { const t = todayIso(); S.ym = [+t.slice(0, 4), +t.slice(5, 7) - 1]; }
 
+/** The venue an enquiry's message names ("Venue: The Boathouse"), as typed; '' when it names none. */
+const venueIn = message => (/venue:\s*([^\n]+)/i.exec(txt(message)) || [])[1] || "";
 /** Turns what the tracker sent into the items the calendar and the list show, and counts the menu badges. */
 function build(data) {
   const items = [], refunds = [], today = todayIso(); let toChase = 0, toAnswer = 0, toFollow = 0;
@@ -52,7 +54,7 @@ function build(data) {
     if (st !== "New" && st !== "Waiting on response") continue;
     if (st === "New") toAnswer++;
     const fu = followOf(q), due = !!(fu && fu.due); if (due) toFollow++;          /* version 44: waiting 3 days or more since they were last reached out to */
-    const venue = (/venue:\s*([^\n]+)/i.exec(txt(q.message)) || [])[1] || "";
+    const venue = venueIn(q.message);
     items.push({ id: "q" + q.row, booking: false, kind: "enquiry", fkey: "enquiry", live: true, status: st, name, short: calendarName(name), date: parseLoose(q.date), dateText: txt(q.date),
       type: txt(q.type), group: groupOf(q.type), venue: venue.trim(), contact: txt(q.contact), owing: 0, due, ref: q });
   }
@@ -98,6 +100,12 @@ const countWord = n => COUNT_WORDS[n] || String(n);
 const gbNote = (iso, d) => d.kind === "two" ? "Both guestbooks out on " + fmt(iso) + ": " + d.books.map(i => "<b>" + i.gb + "</b> " + esc(plain(i))).join(", ") + "."
   : d.kind === "over" ? "<b>" + countWord(d.books.length) + " on " + fmt(iso) + ",</b> and you have " + countWord(GUESTBOOKS).toLowerCase() + " guestbooks."
   : "<b>Both guestbooks are out on " + fmt(iso) + ".</b> Check before booking " + esc(listAnd(d.enq.map(plain))) + ".";
+/** The notes above a month ("YYYY-MM"), one per day still to come with more than one booking (version 37): calm for two,
+    with a plain "2"; a warning for a real clash. The laptop's month here and the phone's month layer (wall.js) both show them. */
+const gbNotesHtml = key => [...S.gb].filter(e => e[1].live && e[0].slice(0, 7) === key).sort().map(([iso, d]) => {
+  const q = d.enq[0], calm = d.kind === "two";
+  return "<div class=\"clash wm-card" + (calm ? " gbcalm" : "") + "\"><span class=\"bang\" aria-hidden=\"true\">" + (calm ? GUESTBOOKS : "!") + "</span><span class=\"t\">" + gbNote(iso, d) + "</span>" + (q ? "<button class=\"cardbtn wm-card\" type=\"button\" data-do=\"item\" data-item=\"" + q.id + "\" data-fid=\"x-" + iso + "\" aria-haspopup=\"dialog\">Open</button>" : "") + "</div>";
+}).join("");
 const match = i => S.f[i.fkey] && S.f[i.group];
 const ymKey = () => isoOf(S.ym[0], S.ym[1], 1).slice(0, 7);
 /* on a day whose guestbooks are short, the booking without one and the enquiry are the ones to sort out */
@@ -302,11 +310,7 @@ function drawCal() {
   $("#grid").innerHTML = monthGrid(S.ym[0], S.ym[1]);
   drawWall();                                    /* the keys and the twelve months above the grid, the picked one ringed */
   if (typeof fc !== "undefined" && fc) cardRedrawn();          /* a card is out: its day stays empty */
-  /* a day still to come with more than one booking (version 37): calm for two, with a plain "2"; a warning for a real clash */
-  $("#clashes").innerHTML = [...S.gb].filter(e => e[1].live && e[0].slice(0, 7) === ymKey()).sort().map(([iso, d]) => {
-    const q = d.enq[0], calm = d.kind === "two";
-    return "<div class=\"clash wm-card" + (calm ? " gbcalm" : "") + "\"><span class=\"bang\" aria-hidden=\"true\">" + (calm ? GUESTBOOKS : "!") + "</span><span class=\"t\">" + gbNote(iso, d) + "</span>" + (q ? "<button class=\"cardbtn wm-card\" type=\"button\" data-do=\"item\" data-item=\"" + q.id + "\" data-fid=\"x-" + iso + "\" aria-haspopup=\"dialog\">Open</button>" : "") + "</div>";
-  }).join("");
+  $("#clashes").innerHTML = gbNotesHtml(ymKey());
 }
 const ADD_PLUS = "<svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 5v14M5 12h14\"/></svg>";
 /** A guestbook day's label (version 37): "Sat 13 Mar: Stacey, guestbook A, booked; Mia, guestbook B, waiting on deposit." */

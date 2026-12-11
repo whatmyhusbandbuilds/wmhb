@@ -130,9 +130,8 @@ function editValues(b) {
 function endsWords(b, start) {
   const hours = num((b.eventDay || {}).hours), extra = Math.abs(num(b.extraHours)), c = /^\d{2}:\d{2}$/.test(start || "") ? start : "";
   if (!c || !(hours > 0)) return "";
-  const p = c.split(":").map(Number), at = p[0] * 60 + p[1] + Math.round(hours * 60), two = n => String(n).padStart(2, "0");
   const h = n => n + " hour" + (n === 1 ? "" : "s");
-  return "Ends " + sayClock(two(Math.floor(at / 60) % 24) + ":" + two(at % 60)) + ". The " + h(hours) + (hours === 1 ? " comes" : " come") + " from the package" + (extra > 0 ? " and " + extra + " extra hour" + (extra === 1 ? "" : "s") : "") + ".";
+  return "Ends " + sayClock(clockAfter(c, hours)) + ". The " + h(hours) + (hours === 1 ? " comes" : " come") + " from the package" + (extra > 0 ? " and " + extra + " extra hour" + (extra === 1 ? "" : "s") : "") + ".";
 }
 const ciOff = () => held && held.saving ? " disabled" : "";
 /* Version 52 (Aadil, 11 Dec 2026): Edit details as rows in cards, built from the booking docket's parts (keen.js), not loose
