@@ -357,10 +357,6 @@ function demoAnswer(fn, arg) {
     row = next(db.enquiries.map(q => q.row));
     db.enquiries.push({ row, received: t, name: String(f["Name"]).trim(), contact: "", type: f["Event type"] || "", date: f["Event date"] || "", message: String(f["Message"] || "").trim(), status: "New", what: "", bookingId: "",
       gotInTouch: f["Got in touch by"] || "", handle: noFormula("Handle or number", typed(f["Handle or number"], 80)) });
-  } else if (fn === "addPayment") {
-    if (!db.bookings.some(b => b.invoice === arg.invoice)) throw told("No booking has the invoice number " + arg.invoice + ". Press Refresh and try again.");
-    arg.payments.forEach(p => db.payments.push({ date: t, invoice: arg.invoice, amount: num(p.amount), what: p.what, note: p.note || "", removed: "" }));
-    more = { rows: arg.payments.map((p, i) => 5 + db.payments.length - arg.payments.length + i) };
   } else if (fn === "readReceipt") {
     /* version 47: Drive's text reading, made up. Which text comes back goes by the photo's file name: "long", "blurry" and
        "not-a-receipt" (or "cat") give those; any other photo reads as a short hardware receipt dated yesterday */
@@ -470,12 +466,6 @@ function demoAnswer(fn, arg) {
       if (arg.times && "Start time" in arg.times) b.eventDay.startTime = shownTime(arg.times["Start time"]);
       if (arg.times && "Setup time" in arg.times) b.eventDay.setupTime = shownTime(arg.times["Setup time"]);
     }
-  } else if (fn === "setContact") {
-    if (arg.source && !SOURCES.includes(arg.source)) throw told("\"" + arg.source + "\" is not an option for Got in touch by on the Settings tab.");
-    const x = arg.kind === "enquiry" ? db.enquiries.find(q => q.row === arg.row && q.name === arg.name) : db.bookings.find(b => b.row === arg.row && b.id === arg.id);
-    if (!x) throw told(arg.kind === "enquiry" ? "The enquiries have moved. Press Refresh and try again." : "The bookings have moved. Press Refresh and try again.");
-    x.gotInTouch = arg.source || ""; x.handle = noFormula("Handle or number", typed(arg.handle, 80));
-    return new Promise(done => setTimeout(() => done({ saved: true }), 350));
   } else if (fn === "saveBrief" || fn === "setDesignPick" || fn === "addBriefPhoto" || fn === "getBriefPhotos") {
     const b = db.bookings.find(x => x.row === arg.row && x.id === arg.id); if (!b) throw told("The bookings have moved. Press Refresh and try again.");
     const later = (value, ms) => new Promise(done => setTimeout(() => done(value), ms || 350));

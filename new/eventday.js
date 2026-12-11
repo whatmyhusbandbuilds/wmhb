@@ -364,7 +364,6 @@ Object.assign(TAPS, {
     whyFor.bond = on === !!st.was ? null : on; SHEETS.why.sync();
   },
   "ev-confirm": () => confirmWhy(),
-  "ev-client": el => openClient(+el.dataset.row),
   "ev-money": el => openMoney(+el.dataset.row),
   "ev-item": el => {
     const row = +el.dataset.row, b = eventAt(row); if (!b) return;

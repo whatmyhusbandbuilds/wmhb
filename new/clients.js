@@ -269,8 +269,6 @@ function tileDeco(its, bk, clash) {      /* clash: "over" or "full" (version 37:
    the grid does their job, wall.js) */
 const turnIcon = d => "<svg class=\"mtch\" aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\"><path d=\"" + d + "\"/></svg>";
 const TURN_L = turnIcon("M15 5l-7 7 7 7"), TURN_R = turnIcon("M9 5l7 7-7 7");
-/** A long month on a narrow phone ("September 2026" at 340 or 375 px) would run under the ‹ › button: the title gets just
-    small enough to fit, 30 px otherwise. */
 /**
  * The month's name fits beside what is right of it: the ‹ › on a laptop, Filter on a phone (version 27, where the arrows
  * were). It shrinks down to 24 px with its year in full; past that the year takes its short form ("’26") and it shrinks a
@@ -334,11 +332,10 @@ function monthGrid(y, m) {
       const first = bk || its[0];
       const inner = "<span class=\"num\">" + p.d + "</span>" + (gbDay ? "<span class=\"gbs\" aria-hidden=\"true\">" + gbs.map(i => "<i class=\"gbc " + i.kind + "\">" + i.gb + "</i>").join("") + "</span>"
         : "<span class=\"nm\">" + (its.length ? esc(first.short) + (its.length > 1 ? " +" + (its.length - 1) : "") : "") + "</span>");
-      const bang = "";                                     /* the clash mark is one of the tile's marks now (tileDeco) */
       /* more than one thing on a day: a tap asks which client first (version 22) */
       if (its.length > 1) h += "<div class=\"pc wm-cell" + cls + "\" data-iso=\"" + iso + "\">" + deco + "<button type=\"button\" class=\"pcb\" data-do=\"day\" data-day=\"" + iso + "\" data-fid=\"c-" + iso + "\" aria-haspopup=\"true\" aria-label=\"" + (gbDay ? esc(gbLabel(iso, its)) : its.length + " things on " + fmt(iso) + ": " + esc(its.map(i => i.name + ", " + word(i)).join("; "))) + "\">" + inner + "</button>" + bang + "</div>";
       else h += "<div class=\"pc wm-cell" + cls + "\"" + (out ? "" : " data-iso=\"" + iso + "\"") + ">" + deco + (its.length ? "<button type=\"button\" class=\"pcb\" data-do=\"item\" data-item=\"" + its[0].id + "\" data-fid=\"c-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"Open " + esc(its[0].name) + ", " + word(its[0]) + ", " + fmt(iso) + "\">" + inner + "</button>"
-        : freeDay(iso, out) ? "<button type=\"button\" class=\"pcb\" data-do=\"empty\" data-fid=\"c-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"" + fmt(iso) + ", nothing booked. Add a booking\">" + inner + "</button>" : inner) + bang + "</div>";      /* anyone on the day opens their sheet: booked, waiting or an enquiry */
+        : freeDay(iso, out) ? "<button type=\"button\" class=\"pcb\" data-do=\"empty\" data-fid=\"c-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"" + fmt(iso) + ", nothing booked. Add a booking\">" + inner + "</button>" : inner) + "</div>";      /* anyone on the day opens their sheet: booked, waiting or an enquiry */
     } else {
       /* a day with someone on it takes another (version 28): a small + in its corner, on hover and on keyboard focus */
       const plus = its.length && !out && iso >= today ? "<button type=\"button\" class=\"lcadd\" data-do=\"add-day\" data-fid=\"add-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"Add another booking or enquiry on " + fmt(iso) + "\">" + ADD_PLUS + "</button>" : "";
@@ -624,8 +621,7 @@ Object.assign(TAPS, {
   "day": (el, e) => calTap(el, keyed),
   "empty": el => { const cell = el.closest("[data-iso]"); if (cell) openDayCard(cell, { empty: true, iso: cell.dataset.iso }, keyed); },
   "make": el => { if (!held || held.id !== picked) return; held.eventDate = el.dataset.skip != null ? "" : $("#edate").value; sheetFor = picked; confirmClient(); },
-  "date-back": () => openSheet(picked, true),
-  "new": () => openNew()                       /* the "Client is keen" form, as New booking (keen.js, version 34) */
+  "date-back": () => openSheet(picked, true)
 });
 
 /* ---------- a row swiped left: quick buttons (phone) ----------
@@ -717,7 +713,6 @@ function swipeHint() {
    card to add a booking on it. A day with more than one client (two bookings, or a booking and an enquiry) asks which
    client first, and the card flips out of that day. On a laptop a click on a name opens that client's card. */
 let holdFrom = null;
-const HOLD_ACTS = [["board", "Board"], ["screen", "Screen"], ["money", "Money"], ["details", "Details"]];
 /** Who a tapped day (or a clicked name on a laptop) stands for: bookings first, the most urgent first, then enquiries. */
 function dayClients(cell, pill) {
   const iso = cell && cell.dataset.iso; if (!iso) return [];

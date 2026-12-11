@@ -286,7 +286,6 @@ function fcAct(act) {
   else if (act === "client") openSheet("b" + row);                              /* the client's details, as a tap on them in the list (version 24) */
   else if (act === "bond") openBond(row);
   else if (act === "cancel") openCancel(row);                                    /* the same sheet as the swipe's Cancel (version 26) */
-  else if (act === "docs") openBookingEmail(row);                                /* the booking email and its two PDFs (version 40, email.js) */
   else if (act === "booked") openBookedEmail(row);                               /* the You're booked email (version 41) */
   else openDetails(row);
 }
