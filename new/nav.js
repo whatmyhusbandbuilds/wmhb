@@ -4,7 +4,7 @@
    month arrows and its Refresh button, so none of this shows there. */
 
 /* ---------- the toolbar ----------
-   Four sections since version 44 (Calendar, Enquiries, Money, Prices; three in version 32), icons only: an outline when off, filled when on (the paths
+   Five sections since version 53 (Calendar, Enquiries, Dashboard, Money, Prices in version 56; three in version 32), icons only: an outline when off, filled when on (the paths
    from Aadil's reference). Screen and Board, the two sides of the old Designs, moved into More. A screen opened from More
    lights none of them. */
 const TB_ICONS = {
@@ -21,7 +21,7 @@ const TB_ICONS = {
   prices: ["<path d=\"M3.5 12.2V4.5h7.7l9.3 9.3-7.7 7.7z\"/><circle cx=\"8\" cy=\"9\" r=\"1.4\"/>",
     "<path d=\"M3.5 12.2V4.5h7.7l9.3 9.3-7.7 7.7zM8 7.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3z\"/>"]
 };
-const SECTIONS = [["dashboard", "Dashboard"], ["clients", "Calendar"], ["enquiries", "Enquiries"], ["money", "Money"], ["prices", "Prices"]];      /* version 44: Enquiries second; version 53: the Dashboard first */
+const SECTIONS = [["clients", "Calendar"], ["enquiries", "Enquiries"], ["dashboard", "Dashboard"], ["money", "Money"], ["prices", "Prices"]];      /* version 44: Enquiries second; version 56: the Dashboard in the middle */
 /** The section that is on; none on a screen from More (Screen and Board too, since version 32). */
 const sectionNow = () => SECTIONS.some(s => s[0] === S.tab) ? S.tab : "";
 let lensAt = -1;                          /* the section the lens is under (its place), or -1 while it is faded out */
