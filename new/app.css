@@ -2531,9 +2531,11 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 .db-trend{padding:16px 16px 12px;display:flex;flex-direction:column;gap:14px}
 /* version 56, layout 4: the picked month and its word, three figures, then twelve months (the figures stay in one row at 320) */
 .db-read p,.db-figs,.db-figs dd{margin:0}
-.db-mrow{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.db-mrow{display:flex;align-items:baseline;justify-content:space-between;gap:8px;white-space:nowrap}
 #db-mo{font-size:20px;font-weight:900;color:#FAFAF7}
-#db-st{font-size:13px;font-weight:700;color:#A9ADB3;text-align:right}
+#db-st{font-size:13px;font-weight:700;color:#A9ADB3}
+/* under 360 "September 2026" and "Nothing booked yet" don't fit side by side: the word goes under the month for every month, so the graph never moves when another is picked */
+@media (max-width:359px){.db-mrow{flex-direction:column;align-items:flex-start;gap:2px}}
 #db-st.amber{color:#F1A91E}
 .db-figs{display:flex;justify-content:space-between;gap:8px;margin-top:12px}
 .db-figs dt{font-size:12px;font-weight:700;color:#A9ADB3}
