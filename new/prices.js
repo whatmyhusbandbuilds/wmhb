@@ -56,7 +56,7 @@ async function saveCard(el) {
     const how = await handOver(files);
     if (how === "saved") toast("Saved the picture to your downloads.");
     else if (how === "blocked") {
-      dzReady = files;
+      dzReady = { files, bundle: "" };      /* version 54: kept as Designs keeps it, so Save the picture hands the file over */
       show("dzready", "<h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">picture ready</h2><p class=\"sub\">" + esc(PRICE_CARDS[i]) + "</p>" +
         "<p class=\"err\" id=\"err\" role=\"alert\"></p><button class=\"btn big save\" type=\"button\" data-do=\"dz-hand\">Save the picture</button><button class=\"btn line cancel\" type=\"button\" data-do=\"close\">Cancel</button>");
     }
