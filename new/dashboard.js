@@ -50,18 +50,20 @@ const dbMonthName = p => dbMonthLong(p.key) + " " + p.key.slice(0, 4);
 /** The word beside the month: what it is, or in amber that it has no event at all (a free event is booked). */
 const dbState = p => p.events ? { amber: false, w: p.now ? "This month" : p.future ? "Still to come" : "Has happened" } : { amber: true, w: "Nothing booked" + (p.future ? " yet" : "") };
 /** "Also booked further out: $895 in October 2028." for the events after the twelve months, or "" when there are none. */
-function dbFurther(by) {
-  const last = dbMonthAdd(dbMonthKey(todayIso()), 8), keys = Object.keys(by).filter(k => k > last).sort();
+function dbFurther(by, last) {
+  const keys = Object.keys(by).filter(k => k > last).sort();
   if (!keys.length) return "";
   const value = keys.reduce((s, k) => s + by[k].value, 0), events = keys.reduce((s, k) => s + by[k].events, 0);
   return "Also booked further out: " + (value ? money(value) : dbPlural(events, "free event")) + " in " + listAnd(keys.map(k => dbMonthName({ key: k }))) + ".";
 }
-let dbG = null;                                       /* what the graph shows: its months, where each dot is, the month picked */
+let dbG = null;                                       /* what the graph shows: its months, where each dot is, the month picked, its width */
+/* drawn again when its card's width changes: a window resized, or a laptop's scroll bar coming or going as the lists fill in */
+const dbSize = new ResizeObserver(() => requestAnimationFrame(() => { const h = $("#db-plot"); if (h && dbG && S.data && Math.round(h.clientWidth) !== dbG.W) dbDrawGraph(); }));
 /** Draws the twelve months to the width the card has, the top line at the highest month, and picks the month kept (or this one). */
 function dbDrawGraph() {
   const host = $("#db-plot"); if (!host) return;
   const by = dbByMonth(), pts = dbMonths(by), max = Math.max(0, ...pts.map(p => p.value));
-  const W = Math.round(host.clientWidth || 290), H = phone() ? 150 : 200, top = 24, floor = H - 30, col = W / 12;
+  const W = Math.round(host.clientWidth || 290), H = phone() ? 150 : 200, top = 24, floor = H - 30, col = W / 12, had = host.contains(document.activeElement);
   const r1 = v => Math.round(v * 10) / 10, x = i => r1(col * (i + .5)), y = v => r1(floor - (floor - top) * (max ? v / max : 0));
   const line = (from, to, cls) => "<polyline class=\"" + cls + "\" points=\"" + pts.slice(from, to + 1).map((p, k) => x(from + k) + "," + y(p.value)).join(" ") + "\"/>";
   host.innerHTML = "<svg class=\"db-svg\" aria-hidden=\"true\" width=\"" + W + "\" height=\"" + H + "\" viewBox=\"0 0 " + W + " " + H + "\">" +
@@ -74,16 +76,16 @@ function dbDrawGraph() {
       "<button type=\"button\" role=\"radio\" aria-checked=\"false\" tabindex=\"-1\" data-do=\"db-month\" data-i=\"" + i + "\" style=\"left:" + r1(col * i) + "px;width:" + r1(col) + "px\" aria-label=\"" +
         esc(dbMonthName(p) + ", " + money(p.value) + ", " + dbPlural(p.events, "event") + ", " + dbState(p).w.toLowerCase()) + "\"></button>").join("") + "</div>";
   host.onkeydown = e => { if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && dbG) { e.preventDefault(); dbPickMonth(dbG.at + (e.key === "ArrowLeft" ? -1 : 1)); } };
-  dbG = { pts, x, at: 0 };
+  dbG = { pts, x, at: 0, W }; dbSize.disconnect(); dbSize.observe(host);
   const at = pts.findIndex(p => p.key === S.dbAt);
-  dbPickMonth(at < 0 ? 3 : at);
-  const far = dbFurther(by); $("#db-far").textContent = far; $("#db-far").hidden = !far;
+  dbPickMonth(at < 0 ? 3 : at, had);                  /* a month that had the focus before the redraw keeps it */
+  const far = dbFurther(by, pts[11].key); $("#db-far").textContent = far; $("#db-far").hidden = !far;
 }
 /** Picks month i: the pill and its letter, the month, its word and its three figures, and which radio is checked. */
-function dbPickMonth(i) {
+function dbPickMonth(i, focus) {
   const g = dbG, host = $("#db-plot"); if (!g || !host) return;
   i = Math.max(0, Math.min(g.pts.length - 1, i)); g.at = i;
-  const p = g.pts[i], st = dbState(p), keys = document.activeElement && document.activeElement.closest && document.activeElement.closest(".db-hits");
+  const p = g.pts[i], st = dbState(p), keys = focus || (document.activeElement && document.activeElement.closest && document.activeElement.closest(".db-hits"));
   S.dbAt = p.key;
   $(".db-pill", host).setAttribute("x", g.x(i) - 14);
   $$(".db-mol", host).forEach((t, k) => t.classList.toggle("on", k === i));
@@ -228,11 +230,8 @@ SCREENS.dashboard = {
     $("#db-today").innerHTML = dbTodayHtml();
   }
 };
-/* the graph is drawn to the width it has */
-let dbResize = 0;
-addEventListener("resize", () => { clearTimeout(dbResize); dbResize = setTimeout(() => { if (S.tab === "dashboard" && S.data && $("#db-plot")) dbDrawGraph(); }, 120); });
-/* left open overnight: coming back to it on a new day gives that day's list */
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.tab === "dashboard" && S.data && S.dbDay && S.dbDay !== todayIso() && $("#view [data-screen=dashboard]")) keepFocus(() => SCREENS.dashboard.fill()); });
+/* left open overnight: coming back to it on a new day gives that day's list, on this month */
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.tab === "dashboard" && S.data && S.dbDay && S.dbDay !== todayIso() && $("#view [data-screen=dashboard]")) keepFocus(() => SCREENS.dashboard.fill(true)); });
 
 /* ---------- a tick ----------
    The row slides a little to the right as it fades (200 ms), while the gap it leaves closes with the docket's fold (300 ms);
