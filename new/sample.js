@@ -212,8 +212,8 @@ function demoServer(fn, arg) {
   const PACKING = ["Top board", "Bottom board", "Base", "Laptop and charger", "Camera", "Monitor", "Light", "Vintage phone", "Speaker", "Cable box", "10 m extension cord"];      /* no table message cards (version 48) */
   const db = demoDb, of = (rows, inv, what) => rows.filter(p => !p.removed && p.invoice === inv && (!what || p.what === what)).reduce((s, p) => s + p.amount, 0);
   const next = list => Math.max(0, ...list) + 1;
-  /* version 55 (audit finding 3), as typed_ in Code.gs: what is typed in the app is kept as the Phone box keeps it ("+64 21 555 0100"
-     stays), and a value starting with "=" is refused, as checkValue_ does */
+  /* version 55 (audit finding 3), as typed_ in Code.gs: what is typed in the app is kept as the Phone box keeps it (a leading
+     "+" stays), and a value starting with "=" is refused, as checkValue_ does */
   const typed = (v, most) => String(v == null ? "" : v).replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, most);
   const noFormula = (heading, v) => { if (String(v).charAt(0) === "=") throw told(heading + " cannot start with an equals sign."); return v; };
   /* Notes, one a line (version 30), as noteLines_ in Code.gs: each line kept as typed, empty lines dropped */
