@@ -135,7 +135,7 @@ function barHtml_(f, typed) {
 /** The fill grows from where it was when money comes in (not with reduced motion). */
 function growBar(id, f) {
   const fill = $(".mfill", dlg), w = pct(f.received, f.total);
-  if (fill && barWas && barWas.id === id && Math.abs(barWas.w - w) > 0.01 && !matchMedia("(prefers-reduced-motion:reduce)").matches) {
+  if (fill && barWas && barWas.id === id && Math.abs(barWas.w - w) > 0.01 && !lessMotion()) {
     fill.style.transition = "none"; fill.style.width = barWas.w.toFixed(2) + "%"; void fill.offsetWidth;
     fill.style.transition = ""; fill.style.width = w.toFixed(2) + "%";
   }

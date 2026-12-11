@@ -50,13 +50,12 @@ function drawBar() {
   lens.classList.remove("go"); void lens.offsetWidth; lens.classList.add("go");
   lens.style.transform = "translateX(" + at * 100 + "%)"; lensAt = at;
 }
-const reducedMotion = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
 /** A screen's first page: its own pages (Designs' client, a big price card) are one level in. */
 const atFirstPage = tab => tab === "designs" ? !S.dz.row : tab === "prices" ? !(S.pc && S.pc.open >= 0) : true;
 function goSection(sec) {
   const tab = sec === "screen" || sec === "board" ? "designs" : sec, same = sec === sectionNow();
   closeSwipedSafe();
-  if (same && atFirstPage(tab)) { scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" }); return; }      /* the section that is on: back to its top */
+  if (same && atFirstPage(tab)) { scrollTo({ top: 0, behavior: lessMotion() ? "auto" : "smooth" }); return; }      /* the section that is on: back to its top */
   const screen = SCREENS[tab];
   if (screen && screen.reset) screen.reset();                              /* as the menu did: a section opens on its first page */
   S.backTo = null;

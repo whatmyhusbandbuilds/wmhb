@@ -268,7 +268,7 @@ function drawPanel(fade) {
 function placeRing(move) {
   const ring = $("#wtiles .wring"), t = $("#wtiles .wmt[aria-pressed=true]"); if (!ring) return;
   ring.hidden = !t; if (!t) return;
-  ring.classList.toggle("moving", !!move && !reduced());
+  ring.classList.toggle("moving", !!move && !lessMotion());
   ring.style.width = t.offsetWidth + "px"; ring.style.height = t.offsetHeight + "px";
   ring.style.transform = "translate(" + t.offsetLeft + "px," + t.offsetTop + "px)";
 }
@@ -434,12 +434,12 @@ document.addEventListener("touchmove", e => {
     else if (dy > 0 && (d.top || d.sheet.scrollTop <= 0)) d.way = "y";
     else { d.off = true; return; }                                    /* up, or down inside the scrolled sheet: it scrolls */
     closeHold(true);
-    if (d.way === "y" && !reduced()) d.base = moveHold(d.sheet).y;    /* still sliding up: the finger takes it from where it has got to */
+    if (d.way === "y" && !lessMotion()) d.base = moveHold(d.sheet).y;    /* still sliding up: the finger takes it from where it has got to */
   }
   if (e.cancelable) e.preventDefault();
   d.dx = dx; d.dy = dy;
   d.hist.push([t.clientX, t.clientY, e.timeStamp]); while (d.hist.length > 2 && e.timeStamp - d.hist[0][2] > 100) d.hist.shift();
-  if (reduced()) return;                                              /* with Reduce Motion nothing follows the finger */
+  if (lessMotion()) return;                                              /* with Reduce Motion nothing follows the finger */
   if (d.way === "x") { d.body.style.transition = "none"; d.body.style.transform = "translateX(" + dx + "px)"; d.body.style.opacity = String(Math.max(.4, 1 - Math.abs(dx) / 500)); }
   else { d.sheet.style.transition = "none"; d.sheet.style.transform = "translateY(" + Math.max(0, d.base + dy) + "px)"; }
 }, { passive: false });
@@ -452,7 +452,7 @@ const ymLetGo = e => {
   const ease = "cubic-bezier(.23,1,.32,1)";
   if (d.way === "x") {
     const by = Math.abs(d.dx) > 70 || Math.abs(vx) > .45 ? (d.dx < 0 ? 1 : -1) : 0;
-    d.body.style.transition = reduced() ? "none" : "transform 240ms " + ease + ", opacity 240ms " + ease;
+    d.body.style.transition = lessMotion() ? "none" : "transform 240ms " + ease + ", opacity 240ms " + ease;
     d.body.style.transform = ""; d.body.style.opacity = "";
     if (by) { d.body.style.transition = "none"; monthStep(by); }
     return;

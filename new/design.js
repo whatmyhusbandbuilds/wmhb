@@ -450,7 +450,7 @@ function dsTileIn(b) {
   const had = document.activeElement === old, pic = /p$/.test(st) && !/p$/.test(old.dataset.st || "");
   old.outerHTML = fresh;
   const now = $(".fact[data-act=design]", fc.ov);
-  if (pic && !fcReduced()) { const img = $("img", now); img.classList.add("fdin"); requestAnimationFrame(() => requestAnimationFrame(() => img.classList.add("on"))); }
+  if (pic && !lessMotion()) { const img = $("img", now); img.classList.add("fdin"); requestAnimationFrame(() => requestAnimationFrame(() => img.classList.add("on"))); }
   if (had) focusQuietly(now);
 }
 

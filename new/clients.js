@@ -385,7 +385,7 @@ function cubeStart(d) {
   const W = b.w.clientWidth, h0 = $("#grid").offsetHeight, h1 = b.next.offsetHeight, H = Math.max(h0, h1);
   b.zoom.style.height = H + "px"; b.s0.style.height = h0 + "px"; b.s1.style.height = h1 + "px";
   b.w.style.perspective = Math.round(W * 3) + "px"; b.w.style.perspectiveOrigin = "50% " + Math.round(b.zoom.offsetTop + H / 2) + "px";
-  cube = { d, from, to, W, ang: 0, past: false, raf: 0, goal: null, b, fade: reduced() };
+  cube = { d, from, to, W, ang: 0, past: false, raf: 0, goal: null, b, fade: lessMotion() };
   cubePlace();
   return true;
 }
@@ -455,7 +455,7 @@ document.addEventListener("touchmove", e => {
   if ($("#holdm")) closeHold(true);
   d.hist.push([t.clientX, e.timeStamp]); while (d.hist.length > 2 && e.timeStamp - d.hist[0][1] > 100) d.hist.shift();
   d.dx = dx;
-  if (!reduced()) cubeDrag(d);                                /* with Reduce Motion nothing follows the finger */
+  if (!lessMotion()) cubeDrag(d);                                /* with Reduce Motion nothing follows the finger */
 }, { passive: false });
 /** The box follows the finger: the grid's width is 110°. Nothing is drawn again while it's down (the day under the finger
     stays on the page, or its touchend would never arrive). */
@@ -470,7 +470,7 @@ const cubeLetGo = e => {
   if (!d || !d.on) return;
   calDragged = performance.now();
   const a = d.hist[0], z = d.hist[d.hist.length - 1], v = e.timeStamp - z[1] > 100 ? 0 : (z[0] - a[0]) / Math.max(1, z[1] - a[1]);
-  if (reduced()) {                                             /* let go far enough, or a flick: it crossfades to the next */
+  if (lessMotion()) {                                             /* let go far enough, or a flick: it crossfades to the next */
     const signed = -d.dx / $(".caltile .calwrap").clientWidth * 110, by = Math.abs(v) > .45 ? -Math.sign(v) : Math.abs(signed) > 45 ? Math.sign(signed) : 0;
     if (by) calTurn(by);
     return;
@@ -641,7 +641,6 @@ function slide(row, p) {
   const shift = parseFloat(getComputedStyle(row).getPropertyValue("--shift")) || 0;
   r.style.transform = "translateX(" + (p * shift).toFixed(1) + "px)"; acts.style.transform = "translateX(" + ((1 + p) * 100).toFixed(2) + "%)";
 }
-const reduced = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
 function setOpen(row, open) {
   if (open && swOpen && swOpen !== row) setOpen(swOpen, false);
   row.classList.toggle("open", open); row.scrollLeft = 0;

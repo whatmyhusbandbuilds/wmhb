@@ -234,7 +234,7 @@ function ciOpen(k, focus) {
   if (input) { input.focus({ preventScroll: true }); try { const n = input.value.length; if (input.type !== "email" && input.type !== "time") input.setSelectionRange(n, n); } catch (e) {} }
   else if (box && focus) { const el = $("[aria-pressed=true], [aria-checked=true], button:not([disabled])", box); if (el) focusQuietly(el); }
   if (row) setTimeout(() => { const r = row.getBoundingClientRect(), d = dlg.getBoundingClientRect(), foot = $("#sfoot", dlg), bottom = foot ? foot.getBoundingClientRect().top : d.bottom;
-    const panelEnd = r.top + row.scrollHeight; if (r.top < d.top + 8 || panelEnd > bottom - 8) dlg.scrollTo({ top: dlg.scrollTop + Math.min(r.top - d.top - 12, panelEnd - bottom + 16), behavior: reduced() ? "auto" : "smooth" }); }, 320);
+    const panelEnd = r.top + row.scrollHeight; if (r.top < d.top + 8 || panelEnd > bottom - 8) dlg.scrollTo({ top: dlg.scrollTop + Math.min(r.top - d.top - 12, panelEnd - bottom + 16), behavior: lessMotion() ? "auto" : "smooth" }); }, 320);
 }
 /** After a pick: the row's value and its panel follow (the end time under When follows Starts). */
 function ciFollow(k, redrawPanel) {
