@@ -172,7 +172,7 @@ function setRow(el, done) {
 }
 function drawEvents() {
   const host = $("#e-cards"); if (!host) return;
-  const list = comingEvents(), key = list.map(x => x.b.row + gbLine(x.b.row)).join(",") + "|" + packingList().length;      /* a guestbook changing draws the cards again */
+  const list = comingEvents(), key = list.map(x => x.b.row + gbLine(x.b.row) + ":" + readyOf(x).map(r => r.key).join(" ")).join(",") + "|" + packingList().length;      /* a guestbook changing, or a checklist gaining or losing a row (version 54: a battery row, a free event), draws the cards again */
   if (host.dataset.key !== key) {          /* the first time, or the events themselves have changed: draw the cards */
     host.dataset.key = key;
     host.innerHTML = list.map(eventCard).join("") || "<p class=\"empty\">No events coming up.</p>";
