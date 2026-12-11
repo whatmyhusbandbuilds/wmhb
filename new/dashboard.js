@@ -74,7 +74,9 @@ function dbDrawGraph(fade) {
     "<line class=\"db-rule\" y1=\"0\" y2=\"" + floor + "\"/><circle class=\"db-halo\" r=\"13\"/><circle class=\"db-ring\" r=\"8.5\"/><circle class=\"db-dot\" r=\"7\"/>" +
     "<text class=\"db-now\" x=\"" + Math.min(W - 16, Math.max(16, x(now))) + "\" y=\"" + (H + 21) + "\" text-anchor=\"middle\">Now</text></svg>" +
     "<div class=\"db-hits\" role=\"radiogroup\" aria-label=\"Booked value by the month of the event\">" + pts.map((p, i) => {
-      const a = i ? (x(i - 1) + x(i)) / 2 : 0, b = i < n - 1 ? (x(i) + x(i + 1)) / 2 : W;          /* a month's column: halfway to each neighbour */
+      /* a month's column: halfway to each neighbour. shortcut: in 1 year and All a column can be narrower than 44 px (about
+         6 px for All at 320); the slide along the line, and Left and Right, reach every month there */
+      const a = i ? (x(i - 1) + x(i)) / 2 : 0, b = i < n - 1 ? (x(i) + x(i + 1)) / 2 : W;
       return "<button type=\"button\" role=\"radio\" aria-checked=\"false\" tabindex=\"-1\" data-do=\"db-month\" data-i=\"" + i + "\" style=\"left:" + r1(a) + "px;width:" + r1(b - a) + "px\" aria-label=\"" +
         esc(dbMonthName(p) + ", " + money(p.value) + ", " + dbWhen(p)) + "\"></button>"; }).join("") + "</div>";
   dbG = { pts, by, x, y, step: (W - 16) / Math.max(1, n - 1), at: 0 };
@@ -232,8 +234,8 @@ SCREENS.dashboard = {
     "<div id=\"db-plot\" class=\"db-plot\"></div><div class=\"chips db-chips\" role=\"group\" aria-label=\"How many months the line shows\">" + dbChipsHtml() + "</div></section>" +
     "<p class=\"db-note\">Solid has happened. Dotted is booked and still to come. Tap or drag along the line to read any month.</p></div>" +
     "<div class=\"db-cols\"><section class=\"db-grow\" aria-labelledby=\"db-h-grow\" id=\"db-grow\"></section><section class=\"db-day\" aria-labelledby=\"db-h-today\" id=\"db-today\"></section></div></div>",
-  fill() {
-    S.dbDay = todayIso();
+  fill(first) {
+    S.dbDay = todayIso(); if (first) S.dbAt = null;      /* opened afresh: back on this month; a Refresh keeps the month picked */
     $("#db-lead").innerHTML = dbHeadline();
     dbPlotEvents($("#db-plot")); dbDrawGraph();
     $("#db-grow").innerHTML = dbIdeasHtml();
