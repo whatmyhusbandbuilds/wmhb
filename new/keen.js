@@ -134,7 +134,10 @@ const kfWarn = () => newWarn(form.values["Event date"], form.enquiry ? "q" + for
    him forward: a date opens Starts if it is empty, a time opens Package, a package closes it and shows the money. Under the rows,
    the lines charged and the Total, a perforated tear, and the stub: the deposit (version 49's words under it), the balance and
    the bond with their due days. What is saved is version 34's to 49's, field for field (keenFields); keenPay works out the money. */
-const DK_ROWS = [["who", "To"], ["type", "Event"], ["date", "Date"], ["time", "Starts"], ["venue", "Venue"], ["pkg", "Package"], ["extras", "Extras"]];
+const DK_ROWS = [["who", "To"], ["found", "Found us"], ["type", "Event"], ["date", "Date"], ["time", "Starts"], ["venue", "Venue"], ["pkg", "Package"], ["extras", "Extras"]];
+/* version 55: "How did they find you?" from the tracker's How they found us list, needed to book; without the list it isn't asked */
+const dkFoundList = () => settingsList("How they found us");
+const dkRows = () => DK_ROWS.filter(r => r[0] !== "found" || dkFoundList().length);
 const DK_I = {
   plus: '<path d="M12 5.5v13M5.5 12h13"/>', chev: '<path d="M9 5.5l6.5 6.5L9 18.5"/>', left: '<path d="M14.5 5.5L8 12l6.5 6.5"/>', right: '<path d="M9.5 5.5L16 12l-6.5 6.5"/>',
   minus: '<path d="M5.5 12h13"/>', warn: '<path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.2v.1"/>'
@@ -174,6 +177,7 @@ function dkMissing(v, free) {
   if (!txt(v["Client name"])) return { k: "who", words: free ? "Add a name to save it." : "Add a name to book." };
   if (!txt(v["Event date"])) return { k: "date", words: free ? "Pick a date to save it." : "Pick a date to book." };
   if (!free && !txt(v["Package"])) return { k: "pkg", words: "Pick a package to book." };
+  if (dkFoundList().length && !dkFoundList().includes(txt(v["How they found us"]))) return { k: "found", words: free ? "Pick how they found you to save it." : "Pick how they found you to book." };
   return null;
 }
 /** "Book Mele in" from an enquiry (the name as it is typed), "Save booking" for a New booking. */
@@ -183,6 +187,7 @@ function dkValue(k) {
   const v = form.values, pkg = kfTerms().packages[txt(v["Package"])] || null;
   if (k === "who") return (txt(v["Client name"]) ? esc(v["Client name"]) : dkAdd("Add a name")) + (dkEmailOk(v["Email"]) ? "<small>" + esc(v["Email"]) + "</small>" : txt(v["Email"]) ? "<small class=\"dk-amber\">Check the email</small>" : "<small class=\"dk-amber\">No email yet</small>");
   if (k === "type") return txt(v["Event type"]) ? esc(v["Event type"]) : dkAdd("Choose");
+  if (k === "found") return txt(v["How they found us"]) ? esc(v["How they found us"]) : dkAdd("Choose");
   if (k === "date") { const w = txt(v["Event date"]) && kfWarn(); return txt(v["Event date"]) ? esc(kfDay(v["Event date"])) + (w ? "<small class=\"dk-amber\">Already a booking that day</small>" : "") : dkAdd("Add"); }
   if (k === "time") return isClock(v["Start time"]) ? esc(dkClockWords(v["Start time"])) : dkAdd("Add");
   if (k === "venue") return txt(v["Venue"]) ? esc(v["Venue"]) : dkAdd("Add");
@@ -252,6 +257,7 @@ function dkExtrasPanel() {
 function dkPanel(k) {
   if (k === "who") return "<div class=\"dk-stack\">" + kfBox("Client name", "Name on the invoice", "text") + kfBox("Email", "Email", "email", { under: "<small>" + KEEN_WORDS.emailHint + "</small>" }) + "</div>";
   if (k === "type") return dkTypePanel();
+  if (k === "found") return pickChips("dk-found", dkFoundList(), txt(form.values["How they found us"]), "How did they find you?", "dk-found");
   if (k === "date") return dkCalendar();
   if (k === "time") return dkTimePanel();
   if (k === "venue") return kfBox("Venue", "Venue", "text");
@@ -285,7 +291,7 @@ function dkRowHtml(k, label) {
 function dkHtml() {
   const v = form.values, p = keenPay(v);
   return "<div class=\"dk\" id=\"dk\"><div class=\"dk-top\"><b>wmhb</b><span>Invoice</span></div><span class=\"dk-stamp" + (dkReady(v) ? " on" : "") + "\" id=\"dk-stamp\" aria-hidden=\"true\">Ready to book</span>" +
-    DK_ROWS.map(r => dkRowHtml(r[0], r[1])).join("") +
+    dkRows().map(r => dkRowHtml(r[0], r[1])).join("") +
     "<div class=\"dk-money\" id=\"dk-money\">" + dkMoney(p) + "</div><div class=\"dk-perf\" aria-hidden=\"true\"></div><div class=\"dk-stub\" id=\"dk-stub\">" + dkStub(p) + "</div></div>" +
     "<p class=\"sr\" id=\"kf-said\" aria-live=\"polite\"></p>";
 }
@@ -300,6 +306,7 @@ function dkFreeHtml() {
   const open = form.dk.open === "date" || form.dk.open === "time";
   return "<div class=\"dk-free\"><div class=\"fields kf-f\">" + kfBox("Client name", "Name", "text") + kfBox("Email", "Email (optional)", "email", { under: "<small>" + KEEN_WORDS.freeEmailHint + "</small>" }) + "</div>" +
     "<h3 class=\"fh\" id=\"dk-fth\">Event type</h3><div data-p=\"type\">" + dkTypePanel() + "</div>" +
+    (dkFoundList().length ? "<h3 class=\"fh\" id=\"dk-ffh\">How did they find you?</h3><div data-p=\"found\">" + dkPanel("found") + "</div>" : "") +
     "<div class=\"dk-tiles\" data-tiles>" + dkTile("date") + dkTile("time") + "</div>" +
     "<div class=\"dk-fold dk-ffold\" id=\"dk-fp\" data-open=\"" + open + "\"" + (open ? "" : " inert") + "><div><div class=\"dk-in\" data-p=\"" + (form.dk.open === "time" ? "time" : "date") + "\">" + (form.dk.open === "time" ? dkTimePanel() : dkCalendar()) + "</div></div></div>" +
     kfBox("Venue", "Venue", "text") +
@@ -389,6 +396,7 @@ const dkSet = (key, value) => { if (value == null || value === "") delete form.v
 /** Opens the row that still needs filling in (Book tapped too soon), with focus in it. */
 function dkOpenTo(k) {
   if (form.free && k === "who") { focusQuietly($("#kf-client-name", dlg)); return; }
+  if (form.free && k === "found") { const c = $("[data-p=found] .dk-chip", dlg); if (c) { c.scrollIntoView({ block: "center", behavior: dkSoft() ? "smooth" : "auto" }); focusQuietly(c); } return; }
   if (form.dk.open !== k) dkOpen(k, true); else { const box = $(".dk-r[data-k=\"" + k + "\"] .dk-in", dlg); const el = box && $("input, button:not([disabled])", box); if (el) focusQuietly(el); }
 }
 /** The key's fill and words while it works ("Saving the booking", "Making the invoice and agreement", ...). */
@@ -417,12 +425,13 @@ function keenFields(v) {
   KEEN_MORE.forEach(m => { if (kfNum(v[m.key]) && kfOffered(m)) out[m.key] = txt(v[m.key]); });
   if (v["Second event"] === "Yes" && !kfIncluded(pkg, KEEN_SECOND.name) && kfOffered(KEEN_SECOND)) out["Second event"] = "Yes";
   KEEN_CARRIED.forEach(k => { if (txt(v[k])) out[k] = v[k]; });
+  if (txt(v["How they found us"])) out["How they found us"] = txt(v["How they found us"]);      /* version 55 */
   return out;
 }
 /** What a free event saves (version 46): no package, no price, no extras; what came from an enquiry goes across as before. */
 function freeFields(v) {
   const out = {};
-  ["Client name", "Email", "Event type", "Event date", "Venue"].forEach(k => { if (txt(v[k])) out[k] = txt(v[k]); });
+  ["Client name", "Email", "Event type", "Event date", "Venue", "How they found us"].forEach(k => { if (txt(v[k])) out[k] = txt(v[k]); });
   KEEN_CARRIED.forEach(k => { if (txt(v[k])) out[k] = v[k]; });
   return out;
 }
@@ -439,7 +448,7 @@ dlg.addEventListener("submit", async e => {
   form.problem = ""; dkBusy_(free ? "Saving the free event" : "Saving the booking");
   const res = await save("addBooking", arg, data => {
     data.bookings.push({ row: -Date.now(), client: out["Client name"], date: out["Event date"], status: free ? "Booked" : "Waiting on deposit", type: out["Event type"] || "", venue: out["Venue"] || "", suburb: "", pkg: free ? FREE_EVENT : out["Package"], email: out["Email"] || "",
-      cancelled: "", total: p.total, received: 0, owing: p.total, invoice: "", gotInTouch: out["Got in touch by"] || "", handle: out["Handle or number"] || "" });
+      cancelled: "", total: p.total, received: 0, owing: p.total, invoice: "", gotInTouch: out["Got in touch by"] || "", handle: out["Handle or number"] || "", source: out["How they found us"] || "" });
     const q = from && data.enquiries.find(x => x.row === from.row); if (q) { q.status = "Waiting on deposit"; q.what = "Moved to bookings"; }
   });
   if (!form || sheetKind !== "new") return;
@@ -469,6 +478,12 @@ Object.assign(TAPS, {
     focusQuietly($("[data-fid=kf-" + (free ? "free" : "paid") + "]", dlg));
   },
   "dk-row": el => { if (form && !form.saving) dkOpen(el.dataset.k, keyed); },
+  /* version 55: how they found you, picked; on the docket its row closes and the next empty one opens */
+  "dk-found": el => {
+    if (!form || form.saving) return;
+    form.values["How they found us"] = el.dataset.v; kfFollow("How they found us");
+    if (!form.free && form.dk.open === "found") { const v = form.values; dkOpen(!txt(v["Event date"]) ? "date" : !isClock(v["Start time"]) ? "time" : "", keyed); if (!form.dk.open) focusForKeys($("[data-fid=dk-row-found]", dlg)); }
+  },
   "dk-type": el => {
     if (!form) return;
     const v = form.values, to = el.dataset.v, was = kindOfType(v["Event type"]), now = kindOfType(to), pkg = kfTerms().packages[txt(v["Package"])];

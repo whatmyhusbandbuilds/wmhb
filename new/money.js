@@ -245,10 +245,14 @@ const chips = (group, list, picked) => "<div class=\"chips\">" + list.map(x => "
  * fills it in: an expense to edit (row, was: what the row held), or what was there when a save failed, so nothing typed is lost,
  * photo included; problem is why it failed. once stays with it, so a save sent again after a failure is made only once.
  */
+/** Version 55: the tracker's Product list (empty until the tracker has it: then nothing is asked or written). */
+const costProducts = () => settingsList("Product");
 function openCost(values, problem) {
   cost = Object.assign({ usual: "", what: "", amount: "", type: "", invoice: "", date: todayIso(), notes: "", items: [], photo: null, receipt: "", ending: ".jpg", row: 0, was: null, once: "", auto: null, reading: false, photoBusy: false, readSaid: "" }, values || {});
   cost.items = (cost.items || []).map(x => Object.assign({}, x));
   if (!cost.once) cost.once = onceId();
+  /* version 55: which product, from the tracker's Product list; a new one starts on General */
+  if (cost.product == null) cost.product = !cost.row && costProducts().includes("General") ? "General" : "";
   if (!cost.auto) cost.auto = { what: false, amount: false, date: !cost.row, items: false };       /* a new one is dated today until the receipt says otherwise */
   const edit = !!cost.row, picks = [["", "No client"]].concat(comingUp().map(x => [x.b.invoice, chipName(x.b.client) + ", " + x.b.invoice]));
   if (cost.invoice && !picks.some(p => p[0] === cost.invoice)) { const b = (S.data.bookings || []).find(x => x.invoice === cost.invoice); picks.push([cost.invoice, (b ? chipName(b.client) + ", " : "") + cost.invoice]); }      /* an edit keeps its client, even once the event has been */
@@ -260,6 +264,7 @@ function openCost(values, problem) {
     "<div class=\"two cg\"><div class=\"fld\"><label for=\"c-amount\">Amount ($)</label><input class=\"inp wm-card\" id=\"c-amount\" type=\"number\" inputmode=\"decimal\" min=\"0\" step=\"any\" value=\"" + esc(cost.amount) + "\"></div></div>" +
     "<h3 class=\"sh mid\" id=\"c-ih\">Items <span class=\"sh-opt\">(optional)</span></h3><div id=\"c-items\" role=\"group\" aria-labelledby=\"c-ih\">" + itemsBlock() + "</div>" +
     "<h3 class=\"sh mid\">Type</h3>" + chips("type", expenseTypes().map(t => [t, t]), cost.type) +
+    (costProducts().length ? "<h3 class=\"sh mid\" id=\"c-ph\">Which product is this for?</h3>" + chips("product", costProducts().map(t => [t, t]), cost.product).replace("<div class=\"chips\">", "<div class=\"chips\" role=\"group\" aria-labelledby=\"c-ph\">") : "") +
     "<h3 class=\"sh mid\">Was it for one client?</h3>" + chips("invoice", picks, cost.invoice) +
     "<p class=\"err\" id=\"err\" role=\"alert\">" + esc(problem || "") + "</p><button class=\"btn big save\" type=\"submit\">" + (edit ? "Save changes" : "Save expense") + "</button></form><button class=\"btn line cancel\" type=\"button\" data-do=\"close\">Cancel</button>");
   dlg.setAttribute("aria-label", edit ? "Edit the expense" : "Add an expense");
@@ -270,19 +275,21 @@ dlg.addEventListener("submit", async e => {
   costRead();
   const c = cost, err = $("#err", dlg), what = txt(c.what), amount = num(c.amount), date = txt(c.date), row = c.row;
   if (!what || !(amount > 0) || !c.type) { err.textContent = "An expense needs what it was, an amount and a type."; return; }
+  const product = costProducts().includes(c.product) ? c.product : "";
+  if (!row && costProducts().length && !product) { err.textContent = "Pick which product this is for."; return; }      /* version 55: a new expense needs one */
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { err.textContent = "Pick the date on the receipt."; focusQuietly($("#c-date", dlg)); return; }
   if (c.photoBusy) { err.textContent = "The photo is still getting ready. Try again in a moment."; return; }
   const items = c.items.map(x => ({ what: txt(x.what), amount: x.amount === "" || x.amount == null ? null : Number(x.amount) })).filter(x => x.what || x.amount != null);
   if (items.some(x => x.amount != null && !(x.amount >= 0))) { err.textContent = "An item’s price needs to be a number, zero or more."; return; }
-  const out = { what, amount, type: c.type, invoice: c.invoice, date, items, notes: c.notes || "", once: c.once };
+  const out = Object.assign({ what, amount, type: c.type, invoice: c.invoice, date, items, notes: c.notes || "", once: c.once }, product ? { product } : {});      /* an edit left on no product leaves the cell as it is */
   if (c.photo) out.receipt = { mime: c.photo.mime, data: c.photo.data };
   if (row) Object.assign(out, { row, was: c.was });
   const kept = Object.assign({}, c, { what, items: c.items.map(x => Object.assign({}, x)), reading: false, photoBusy: false, readSaid: c.reading ? "" : c.readSaid });
   const change = data => {
     const b = out.invoice ? data.bookings.find(x => x.invoice === out.invoice) : null;      /* "No client" has no invoice number: it belongs to no booking */
-    const now = { date, what, type: out.type, amount, invoice: out.invoice, client: b ? b.client : "", items: items.map(x => ({ what: x.what || "Item", amount: x.amount })) };
+    const now = Object.assign({ date, what, type: out.type, amount, invoice: out.invoice, client: b ? b.client : "", items: items.map(x => ({ what: x.what || "Item", amount: x.amount })) }, product ? { product } : {});
     if (row) { const x = data.expenses.find(r => r.row === row); if (x) Object.assign(x, now, c.photo ? { receipt: "pending" } : {}); }
-    else data.expenses.push(Object.assign({ row: -Date.now(), notes: out.notes, removed: "", receipt: c.photo ? "pending" : "" }, now));
+    else data.expenses.push(Object.assign({ row: -Date.now(), notes: out.notes, removed: "", receipt: c.photo ? "pending" : "", product: "" }, now));
     data.reports = null;
   };
   if (row) {

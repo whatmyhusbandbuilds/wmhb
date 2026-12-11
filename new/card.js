@@ -247,7 +247,7 @@ function openDayCard(cell, item, byKey) {
   card.addEventListener("pointerdown", fcDown); card.addEventListener("pointermove", fcMove); card.addEventListener("pointerup", fcUp); card.addEventListener("pointercancel", fcUp);
   /* a button acts on its click (a tap or a key), not on the finger's lift: the click that follows a lift would land on the
      sheet that had just opened and close it again. A drag on the card is not a click. */
-  card.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-act]"); if (!b || !fc || fc.phase !== "open" || fc.dragged) return; e.preventDefault(); fcAct(b.dataset.act); });
+  card.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-act]"); if (!b || !fc || fc.phase !== "open" || fc.dragged) return; e.preventDefault(); fcAct(b.dataset.act, b); });
   ov.addEventListener("wheel", e => e.preventDefault(), { passive: false });
   fc.scrim.addEventListener("click", () => closeDayCard());
   if (!item.empty && cell.closest("#ymon")) holdTip();                   /* the hold's tip (version 28), only from the opened month, where there are days to hold (version 52) */
@@ -275,11 +275,11 @@ function fcEnd(quiet) {
   if (!quiet && t) focusForKeys(t.matches("button") ? t : $(".pcb, .pill, .lce", t));          /* a row or a month tile (version 51) is the button itself */
 }
 /** A button on the card: the card goes, and its view opens over the calendar, as from the swipe. */
-function fcAct(act) {
+function fcAct(act, el) {
   if (!fc) return;
   const item = fc.item, row = fc.row;
   if (item.empty) { const iso = item.iso; fcEnd(true); if (act === "addq") openAddEnquiry({ "Event date": iso }); else openNew({ "Event date": iso }); return; }      /* Add a booking or an enquiry, that day filled in */
-  if (!item.booking) { enquiryAct(act, item); return; }
+  if (!item.booking) { enquiryAct(act, item, el); return; }
   if (act === "design") { openDesign(row); return; }                           /* the Design sheet over the card, which stays; closing it comes back to the tile (version 32) */
   fcEnd(true);
   if (act === "money") openMoney(row);
@@ -309,12 +309,18 @@ function goTo(url) { const a = document.createElement("a"); a.href = url; if (/^
 function cardPanel(html, panel) {
   const box = $("#fc-acts", fc.ov); if (!box) return;
   box.className = panel === false ? "facts" : "facts fpanel"; box.innerHTML = html;
+  cardFit();
+  const first = $("a.fact, button.fact", box); if (first) { if (keyed) focusForKeys(first); else focusQuietly(first); }
+}
+/** The card grows or shrinks to what is on it now, still in the middle. */
+function cardFit() {
   const face = fc.faces[1].firstElementChild; face.style.height = "auto";
   const h = face.offsetHeight; face.style.height = "";
   fc.g = cardGeo(cardTile(), h); Object.assign(fc.card.style, { top: fc.g.T + "px", height: fc.g.H + "px" });
-  const first = $("a.fact, button.fact", box); if (first) { if (keyed) focusForKeys(first); else focusQuietly(first); }
 }
-function enquiryAct(act, item) {
+/* version 55: the reason picked in Not going ahead's question */
+let fcWhy = "";
+function enquiryAct(act, item, el) {
   const q = item.ref;
   if (act === "contact") {
     const links = enquiryLinks(q), said = contactRows(q, true).filter(r => !r[2].length);
@@ -328,17 +334,29 @@ function enquiryAct(act, item) {
   if (act === "details") { fcEnd(true); openSheet(item.id); return; }
   if (act === "nope") {                                                                    /* asks first, as the sheet's Discard does */
     /* the same question as the enquiry sheet's Cancelled (version 46) */
-    cardPanel("<p class=\"fask\">Cancel " + esc(item.name) + "’s enquiry?</p><p class=\"fask fasksub\">It leaves the Timeline and goes into Cancelled. You can set it back to New any time.</p><button type=\"button\" class=\"fact fyes\" data-act=\"nope-yes\">Yes, cancel</button><button type=\"button\" class=\"fact fback2\" data-act=\"back\">Keep it</button>");
+    /* version 55: and why, from the tracker's Lost reason list when it has one */
+    const list = settingsList("Lost reason"); fcWhy = "";
+    cardPanel("<p class=\"fask\">Cancel " + esc(item.name) + "’s enquiry?</p><p class=\"fask fasksub\">It leaves the Timeline and goes into Cancelled. You can set it back to New any time.</p>" +
+      (list.length ? "<p class=\"fask fwhy\" id=\"fc-why-h\">Why didn’t it go ahead?</p>" + pickChips("nope-why", list, "", "Why didn’t it go ahead?", "fc-why").replace(/data-do=/g, "data-act=") + "<p class=\"err\" id=\"fc-why-e\" role=\"alert\"></p>" : "") +
+      "<button type=\"button\" class=\"fact fyes\" data-act=\"nope-yes\">Yes, cancel</button><button type=\"button\" class=\"fact fback2\" data-act=\"back\">Keep it</button>");
     return;
   }
-  if (act === "nope-yes") { saveNotGoingAhead(item); return; }
+  if (act === "nope-why" && el) { fcWhy = el.dataset.v; pickedChip(el); const e = $("#fc-why-e", fc.ov); if (e && e.textContent) { e.textContent = ""; cardFit(); } return; }
+  if (act === "nope-yes") {
+    const list = settingsList("Lost reason");
+    if (list.length && !list.includes(fcWhy)) {                      /* a reason is needed first, said in words */
+      const e = $("#fc-why-e", fc.ov); if (e) { e.textContent = "Pick why it didn’t go ahead, then Yes, cancel."; cardFit(); }
+      return;
+    }
+    saveNotGoingAhead(item, list.length ? fcWhy : ""); return;
+  }
 }
 /** Not going ahead: the enquiry's status set to Cancelled, as Confirm on its sheet saves it. The card flips home first; the
     change shows at once, and if it doesn't save the enquiry comes back and the app says so (save). */
-async function saveNotGoingAhead(item) {
+async function saveNotGoingAhead(item, reason) {
   const q = item.ref;
   closeDayCard();
-  const res = await save("saveClient", { kind: "enquiry", row: q.row, name: q.name, status: "Cancelled" }, data => { const e = data.enquiries.find(r => r.row === q.row); if (e) { e.status = "Cancelled"; e.what = "Cancelled"; } });
+  const res = await save("saveClient", { kind: "enquiry", row: q.row, name: q.name, status: "Cancelled", reason: reason || "" }, data => { const e = data.enquiries.find(r => r.row === q.row); if (e) { e.status = "Cancelled"; e.what = "Cancelled"; e.lostReason = reason || ""; e.closedOn = todayIso(); } });
   if (res) toast(item.name + "’s enquiry is cancelled. You can set it back to New from Enquiries.");
 }
 /** The calendar was drawn again while the card was out: its day stays empty. */

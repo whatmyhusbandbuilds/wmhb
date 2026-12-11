@@ -226,7 +226,7 @@ const expenseAt = row => (S.data && S.data.expenses || []).find(x => x.row === r
 /** An expense as the add-an-expense sheet holds it, for Edit. */
 function costOf(x) {
   return { row: x.row, was: { what: x.what, amount: x.amount, invoice: x.invoice || "", date: x.date }, what: x.what, amount: String(num(x.amount)), type: txt(x.type), invoice: txt(x.invoice),
-    date: x.date || todayIso(), notes: txt(x.notes), items: (x.items || []).map(i => ({ what: i.what, amount: i.amount })), receipt: x.receipt && x.receipt !== "pending" ? x.receipt : "", ending: ".jpg" };
+    date: x.date || todayIso(), notes: txt(x.notes), product: txt(x.product), items: (x.items || []).map(i => ({ what: i.what, amount: i.amount })), receipt: x.receipt && x.receipt !== "pending" ? x.receipt : "", ending: ".jpg" };
 }
 function openExpense(row, said) {
   const x = expenseAt(row); if (!x) { hide(); return; }

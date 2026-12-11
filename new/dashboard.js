@@ -127,9 +127,10 @@ function dbIdeasAll() {
         : "No open enquiries are for " + (empty.length === 1 ? "it" : "them") + ", so Sara could post your free dates on Instagram."),
       fact: asks.length ? asks.map(e => e.name.split(/\s+/)[0] + " " + (e.day ? dParts(e.day).d + " " + dParts(e.day).mo : "in " + dParts(e.month).mo)).join(", ") : "0 events booked in " + listAnd(empty.map(dbMonthShort)) });
   }
-  /* 2. of the enquiries lost in the last 90 days (by the day they came in: the tracker keeps no day for a cancel), more than half
-     wanted a date under 30 days from when they came in. Three at least, so one lost enquiry isn't called a pattern */
-  const lost = eqAll().filter(e => e.kind === "cancelled" && !dbIsTest(e.name) && e.asked && e.asked >= addDays(today, -90) && e.key);
+  /* 2. of the enquiries lost in the last 90 days, more than half wanted a date under 30 days from when they came in. Three at
+     least, so one lost enquiry isn't called a pattern. Lost when: the day it was closed (Closed on, version 55), or for one
+     cancelled before the tracker kept that day, the day it came in */
+  const lost = eqAll().filter(e => { const at = isoDay(e.q.closedOn) || e.asked; return e.kind === "cancelled" && !dbIsTest(e.name) && e.asked && at >= addDays(today, -90) && e.key; });
   const rushed = lost.filter(e => eqDays(e.asked, e.key) < 30);
   if (lost.length >= 3 && rushed.length * 2 > lost.length)
     out.push({ key: "early", title: "Catch people earlier", line: "Most lost enquiries wanted a date only days or weeks away. Saying “book 2 months ahead” on the website and Instagram could stop that.",
@@ -160,7 +161,8 @@ function dbIdeasHtml() {
 
 /* ---------- Today: what to do, most urgent first, six at most ----------
    The same checks as Aadil's morning brief, in its order: events in the next two days, videos to send, enquiries to answer or
-   follow up, deposits not in, bonds to give back, reviews to ask for. One row for each client, so each opens that client and
+   follow up, deposits not in, bonds to give back, reviews to ask for (until the client sheet says whether one came in, version
+   55). One row for each client, so each opens that client and
    ticks off by itself; when there are more than six, every kind that has rows gets one first, then the rest go in the brief's
    order. A tick hides a row for the rest of that day on this device. */
 const DB_KINDS = ["event", "video", "enquiry", "deposit", "bond", "review"];
@@ -192,7 +194,7 @@ function dbTasks() {
   booked.filter(x => x.f.stage === "waiting" && !x.f.free && x.f.total > 0).forEach(x =>
     add("deposit", id(x), "Remind " + x.b.client + " about their deposit", dbDepositWords(x) + (x.f.date ? ", event " + fmt(x.f.date) : ""), "m" + x.b.row));
   booked.filter(x => x.f.bond === "held" && x.f.date && x.f.date <= addDays(today, -3)).forEach(x => add("bond", id(x), "Return " + x.b.client + "’s bond", (x.f.bondHeld ? money(x.f.bondHeld) + " bond, " : "") + "event was " + fmt(x.f.date), "m" + x.b.row));
-  booked.filter(x => /ask\s+for\s+(a\s+)?reviews?/i.test(txt(x.b.nextStep))).forEach(x => add("review", id(x), "Ask " + x.b.client + " for a review", x.f.date ? "Their event was " + fmt(x.f.date) : "Next step on the tracker", "b" + x.b.row));
+  booked.filter(x => /ask\s+for\s+(a\s+)?reviews?/i.test(txt(x.b.nextStep)) && !txt(x.b.videos && x.b.videos.review)).forEach(x => add("review", id(x), "Ask " + x.b.client + " for a review", x.f.date ? "Their event was " + fmt(x.f.date) : "Next step on the tracker", "b" + x.b.row));
   return out;
 }
 /** The six to show from what isn't ticked: one of each kind first, then the rest in the brief's order; shown in the brief's order. */
