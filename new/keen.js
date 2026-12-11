@@ -273,7 +273,7 @@ function dkStub(p) {
   const due = p.dueNow ? KEEN_WORDS.dueNow : p.due ? "Due " + kfDay(p.due) : "";
   return (p.deposit == null ? dkRow("To pay", p.total, due, "first") : dkRow("Deposit, locks in the date", p.deposit, keenHeld(p), "first") + dkRow("Balance", p.balance, due)) + (p.bond != null ? dkRow("Bond, refundable", p.bond, due) : "");
 }
-const dkReady = v => !!(txt(v["Client name"]) && txt(v["Event date"]) && isClock(v["Start time"]) && txt(v["Package"]));
+const dkReady = v => isClock(v["Start time"]) && !dkMissing(v, false);      /* version 55: Found us too, once the tracker has its list */
 function dkFoot() {
   const v = form.values, miss = dkMissing(v, form.free), saving = form.saving;
   const note = saving ? form.saving : miss ? miss.words : form.free ? KEEN_WORDS.freeNote : dkEmailOk(v["Email"]) ? "Saves the booking and puts the booking email in Gmail drafts. Nothing is sent." : "No email yet, so no booking email will be made. You can add it afterwards.";
