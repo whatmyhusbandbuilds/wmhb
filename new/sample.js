@@ -200,7 +200,7 @@ function demoAnswer(fn, arg) {
       designFiles: { sampledesignfile000001: { draw: "ruby-screen", added: at(-3), row: 9, name: "Ruby screen.jpg" }, sampledesignfile000004: { draw: "ruby-sticker", added: at(-2), row: 9, name: "Ruby sticker page.png" },
         sampledesignfile000101: { draw: "charlotte-screen", added: at(-1), row: 7, name: "Charlotte screen.jpg" }, sampledesignfile000201: { draw: "aroha-sticker", added: at(-1), row: 14, name: "Aroha sticker page.png" },
         sampledesignfile000301: { draw: "ruby-screen", added: at(-4), row: 10, name: "Canva screen.jpg" }, sampledesignfile000302: { draw: "ruby-sticker", added: at(-1), row: 10, name: "Canva sticker page.png" } },
-      designBoards: {}, designCount: 200
+      designBoards: {}
     };
     /* made-up folder addresses for the Videos tab (no real Drive link is kept in the repo). Glow Studio has none of its own yet, so it opens the main folder. */
     demoDb.bookings.forEach(b => { if (b.row !== 12) b.videos.folder = "https://example.com/sample-videos/" + b.invoice; });
@@ -506,22 +506,12 @@ function demoAnswer(fn, arg) {
     if (!mine.includes(arg.file)) throw told("That picture is no longer in the client’s folder. Press Refresh and try again.");
     b.designs.files = Object.assign({ screen: "", sticker: "", top: "", bottom: "" }, b.designs.files, { [arg.part]: arg.file });
     return later({ id: arg.file, added: files[arg.file].added }, 400);
-  } else if (fn === "saveDesignFile" || fn === "getDesignFiles" || fn === "saveDesignBoard" || fn === "getDesignBoard") {
+  } else if (fn === "getDesignFiles" || fn === "saveDesignBoard" || fn === "getDesignBoard") {
     /* the design (version 32), checked as Code.gs checks it; the pictures stay in memory */
     const b = db.bookings.find(x => x.row === arg.row && x.id === arg.id); if (!b) throw told("The bookings have moved. Press Refresh and try again.");
     const later = (value, ms) => new Promise(done => setTimeout(() => done(value), ms || 400));
     const PARTS = ["screen", "sticker", "top", "bottom"], VIEWS = ["front", "angle"], files = db.designFiles, mine = b.designs.files;      /* version 32's top and bottom too, as Code.gs */
     const gone = id => !files[id] || files[id].gone;
-    if (fn === "saveDesignFile") {
-      if (!PARTS.includes(arg.part)) throw told("\"" + arg.part + "\" is not a part of the design.");
-      if (!/^image\/(jpeg|png|webp)$/.test(arg.mime || "")) throw told("That file is not a picture the app can use. Try a PNG or a JPG.");
-      if (!arg.data) throw told("The picture arrived empty. Try again.");
-      if (arg.data.length > 14000000) throw told("That picture is too big. Try a smaller one.");
-      const id = "sampledesignfile" + String(++db.designCount).padStart(6, "0");
-      files[id] = { mime: arg.mime, data: arg.data, added: t };
-      b.designs.files = Object.assign({}, mine, { [arg.part]: id });
-      return later({ id, added: t }, 700);
-    }
     if (fn === "getDesignFiles") {
       const out = {};
       (arg.parts && arg.parts.length ? arg.parts : PARTS).forEach(k => {

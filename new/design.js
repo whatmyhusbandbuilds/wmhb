@@ -2,8 +2,8 @@
 /* wmhb app: a client's design (version 32, Aadil's brief; version 33: one sticker page). One Design tile on the booking's card
    opens one sheet with three pages:
    - Add: the two pictures, the screen and the sticker (one page with the top and bottom sticker on it, read by the app: see
-     "reading the sticker page"). Each saves by itself to the client's folder in 07 Client Designs (saveDesignFile); nothing
-     is held for a Confirm.
+     "reading the sticker page"). Each is picked from the pictures in the client's folder in 07 Client Designs (version 36);
+     nothing is held for a Confirm.
    - The board: the pictures on the board's two photos, Front and Angle, drawn here with the drawing kit in art.js.
    - Edit uploads: the Add page again, to swap a picture out. There is no remove.
    Where the pictures come from (Aadil's 4.3):
@@ -21,11 +21,6 @@
 const DS_PARTS = [["screen", "Screen", "1920 × 1080"], ["sticker", "Sticker", "One page with the top and bottom sticker"]];
 const DS_KEYS = DS_PARTS.map(p => p[0]), DS_VIEWS = ["front", "angle"];
 const DS_PART_NAME = { screen: "Screen", sticker: "Sticker" };
-/* A file is kept as it was chosen when it is a PNG or a JPG of 10 MB or less (and, for the screen, no wider than 1920);
-   otherwise it is shrunk first: the screen to 1920 wide as a JPG, a sticker to 2400 wide as a PNG so its see-through parts
-   stay. 10 MB is about 14,000,000 characters once encoded, the most Code.gs takes. */
-const DS_MOST = 10 * 1024 * 1024, DS_SCREEN_W = 1920, DS_STICKER_W = [2400, 1800, 1200];
-const DS_NOT_A_PICTURE = "That file is not a picture the app can use. Try a PNG or a JPG.";
 const DS_GONE_LINE = "This picture is no longer in Drive. Add it again.";
 const DS_PALETTE = '<path d="M12 3.5a8.5 8.5 0 0 0 0 17c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.7 1.7-1.7h2.2A4.3 4.3 0 0 0 21 10.4C21 6.6 17 3.5 12 3.5z"/><circle cx="7.4" cy="11.3" r="1.1"/><circle cx="9.6" cy="7.4" r="1.1"/><circle cx="14.2" cy="7.2" r="1.1"/>';
 const DS_VIEW_KEY = "wmhb2-design-view";
@@ -461,20 +456,7 @@ function dsTileIn(b) {
 
 /* ---------- the Design sheet ---------- */
 let ds = null;                                  /* {row, page: "add" | "board" | "edit", err, fail (the mark that couldn't be loaded)} */
-const dsPend = new Map();                       /* "<row>:<part>" → {url}: a picture chosen and still saving */
 let dsView = (() => { try { return localStorage.getItem(DS_VIEW_KEY) === "front" ? "front" : "angle"; } catch (x) { return "angle"; } })();
-let dsInput = null;
-/** The file chooser: one input, kept across the sheet's redraws so a picture chosen while it redraws still arrives. No
-    capture, so the photo library and Files both show. */
-function dsChooser() {
-  if (!dsInput) {
-    dsInput = document.createElement("input");
-    Object.assign(dsInput, { type: "file", accept: "image/png,image/jpeg,image/webp", id: "ds-file" });
-    dsInput.className = "ds-file"; dsInput.setAttribute("aria-hidden", "true"); dsInput.tabIndex = -1;      /* out of sight, not display:none: an older iPhone won't open a hidden one */
-    dsInput.addEventListener("change", () => { const file = dsInput.files && dsInput.files[0], part = dsInput.dataset.part, row = +dsInput.dataset.row; dsInput.value = ""; if (file && part && row) dsChoose(row, part, file); });
-  }
-  return dsInput;
-}
 /** Opens the Design sheet: on Add before anything is uploaded, otherwise on the board. */
 function openDesign(row, page) {
   const b = dsAt(row); if (!b) return;
@@ -513,15 +495,15 @@ function dsAddHtml(b, edit) {
     "<p class=\"said\" id=\"said\" role=\"status\"></p>" +
     "<button class=\"btn big ds-go\" type=\"button\" data-do=\"ds-board\" data-fid=\"ds-show\"" + (n ? "" : " disabled") + ">Show on the board</button>";
 }
-/** One of the two rows: the whole row is one button that opens the phone's picture chooser. The Sticker row also says, once
+/** One of the two rows: the whole row is one button that opens the list of pictures in the client's folder. The Sticker row also says, once
     its page is read, the two stickers' sizes and anything that won't fit. */
 function dsSlot(b, p) {
-  const part = p[0], id = dsLive(b)[part], gone = dsGoneParts(b).includes(part), pend = dsPend.get(b.row + ":" + part), info = id ? dsInfo.get(id) : null;
-  const has = !!(id || pend), url = pend ? pend.url : info ? info.url : "";
-  const hint = pend ? "Saving…" : id ? (info && info.added ? "Added " + day_(info.added) : p[2]) : gone ? DS_GONE_LINE : p[2];
+  const part = p[0], id = dsLive(b)[part], gone = dsGoneParts(b).includes(part), info = id ? dsInfo.get(id) : null;
+  const has = !!id, url = info ? info.url : "";
+  const hint = id ? (info && info.added ? "Added " + day_(info.added) : p[2]) : gone ? DS_GONE_LINE : p[2];
   const pill = has ? "Replace" : gone ? "Add again" : "Choose";
-  const read = part === "sticker" && id && !pend ? dsStickerKnown(b) : null, sizes = dsStickerSizes(read), lines = dsStickerLines(read);
-  return "<button type=\"button\" class=\"ds-slot wm-card" + (gone && !pend ? " gone" : "") + "\" data-do=\"ds-pick\" data-part=\"" + part + "\" data-fid=\"ds-pick-" + part + "\"" + (pend ? " aria-disabled=\"true\"" : "") +
+  const read = part === "sticker" && id ? dsStickerKnown(b) : null, sizes = dsStickerSizes(read), lines = dsStickerLines(read);
+  return "<button type=\"button\" class=\"ds-slot wm-card" + (gone ? " gone" : "") + "\" data-do=\"ds-pick\" data-part=\"" + part + "\" data-fid=\"ds-pick-" + part + "\"" +
     " aria-label=\"" + esc([p[1], sizes, hint].filter(Boolean).concat(lines, [pill]).join(". ").replace(/\.\./g, ".")) + "\">" +
     "<span class=\"ds-th" + (has ? (part === "screen" ? "" : " light") + (url ? "" : " wait") : " none") + "\" aria-hidden=\"true\">" + (url ? "<img alt=\"\" src=\"" + url + "\">" : has ? "" : cardIcon(CARD_ICONS.add, 22)) + "</span>" +
     "<span class=\"ds-tx\" aria-hidden=\"true\"><b>" + p[1] + "</b>" + (sizes ? "<span class=\"ds-size\">" + esc(sizes) + "</span>" : "") + "<span>" + esc(hint) + "</span>" + lines.map(l => "<span class=\"ds-warn\">" + esc(l) + "</span>").join("") + "</span><span class=\"ds-pill\" aria-hidden=\"true\">" + pill + "</span></button>";
@@ -585,62 +567,6 @@ async function dsStickerFill(b) {
   const now = dsAt(row); if (now && dsStickerKnown(now) && sheetKind === "design" && ds && ds.row === row && ds.page === "board") keepFocus(dsDraw);
 }
 
-/* ---------- choosing a picture ---------- */
-/** The picture to send: the file itself when it is small enough, or a smaller copy (see DS_MOST). Throws if it isn't a picture. */
-async function dsPrepare(part, file) {
-  const type = String(file.type || "").toLowerCase();
-  if (type && !/^image\/(png|jpeg|webp)$/.test(type)) throw new Error(DS_NOT_A_PICTURE);
-  let img; try { img = await dsImage(file); } catch (x) { throw new Error(DS_NOT_A_PICTURE); }
-  const w = img.naturalWidth, h = img.naturalHeight; if (!w || !h) throw new Error(DS_NOT_A_PICTURE);
-  if ((type === "image/png" || type === "image/jpeg") && file.size <= DS_MOST && (part !== "screen" || w <= DS_SCREEN_W)) return { blob: file, mime: type };
-  if (part === "screen") {
-    const k = Math.min(1, DS_SCREEN_W / w), c = dsCanvas(img, w * k, h * k);
-    try { const blob = await dsBlob(c, "image/jpeg", 0.9); if (blob.size <= DS_MOST) return { blob, mime: "image/jpeg" }; } finally { freeCanvas(c); }
-  } else {
-    for (const most of DS_STICKER_W) {
-      const k = Math.min(1, most / w), c = dsCanvas(img, w * k, h * k);
-      try { const blob = await dsBlob(c, "image/png"); if (blob.size <= DS_MOST) return { blob, mime: "image/png" }; } finally { freeCanvas(c); }
-    }
-  }
-  throw new Error("That picture is too big. Try a smaller one.");
-}
-/**
- * A picture chosen for a part: it shows in its row at once with "Saving…", then saves by itself (nothing is held for a
- * Confirm). If it fails, the row goes back to what it was and the reason shows under the rows (a toast if the sheet has
- * closed). Once saved, this device keeps it, the board is drawn again and its two pictures are saved for the other phones.
- */
-async function dsChoose(row, part, file) {
-  const b = dsAt(row); if (!b) return;
-  const key = row + ":" + part, name = DS_PART_NAME[part];
-  if (dsPend.has(key)) return;
-  let pic;
-  try { pic = await dsPrepare(part, file); }
-  catch (x) { dsSay(row, x.message || DS_NOT_A_PICTURE); return; }
-  const pend = { url: URL.createObjectURL(pic.blob) }; dsPend.set(key, pend);
-  if (ds && ds.row === row) ds.err = "";
-  dsRedraw(row);
-  saving++;
-  try {
-    let read = null;                                                         /* a sticker page is read once, here, and kept with the file */
-    if (part === "sticker") { try { read = await dsReadSticker(pic.blob); } catch (x) { read = { v: DS_READ_V, none: true, over: [] }; } }
-    const res = await server("saveDesignFile", { row, id: b.id, part, mime: pic.mime, data: (await asDataUrl(pic.blob)).split(",")[1] });
-    await dsKeepFile(res.id, pic.blob, res.added, read);
-    const now = dsAt(row);
-    if (now) { const was = txt(dsFilesOf(now)[part]); designOf(now).files = Object.assign({ screen: "", sticker: "" }, dsFilesOf(now), { [part]: res.id }); if (was && was !== res.id) { dsStore.del("file:" + was); dsInfo.delete(was); } }
-    if (newest || answers) mixed = true;                                     /* an answer read before this landed would undo it */
-    dsPend.delete(key); URL.revokeObjectURL(pend.url);
-    refresh();
-    dsBoardsAgain(row);
-  } catch (x) {
-    dsPend.delete(key); URL.revokeObjectURL(pend.url); dsRedraw(row);
-    dsSay(row, "The " + name.toLowerCase() + " didn’t save. " + why(x), b.client);
-  } finally { saving--; settle(); }
-}
-/** A reason under the rows while the sheet is open on that client; otherwise a toast that names the client. */
-function dsSay(row, words, client) {
-  if (sheetKind === "design" && ds && ds.row === row && ds.page !== "board") { ds.err = words; const slot = $("#err", dlg); if (slot) { slot.textContent = words; const ok = $("#said", dlg); if (ok) ok.textContent = ""; } return; }
-  toast(client ? client + ": " + words.charAt(0).toLowerCase() + words.slice(1) : words);
-}
 function dsRedraw(row) { if (sheetKind === "design" && ds && ds.row === row) keepFocus(dsDraw); }
 const dsAfterUpload = {};
 /** After an upload: the board drawn again from the pictures and saved for the other phones, one at a time per client (the
@@ -652,7 +578,6 @@ function dsBoardsAgain(row) {
   (async () => {
     do {
       job.again = false;
-      if (DS_KEYS.some(k => dsPend.has(row + ":" + k))) continue;            /* another of its pictures is still saving: that one draws */
       const b = dsAt(row); if (!b || !dsCount(b)) break;
       try { await dsDrawHere(row); dsArrived(row); }
       catch (x) { if (sheetKind === "design" && ds && ds.row === row && ds.page === "board") { ds.fail = dsMark(dsAt(row) || b); keepFocus(dsDraw); } }
@@ -679,7 +604,7 @@ Object.assign(TAPS, {
     sheetReturn = () => { openWhy(row, "design", true); sheetReturn = whyBack; };
   },
   "ds-pick": el => {                         /* version 36: the pictures in the client's folder, not the phone's own */
-    if (!ds || el.getAttribute("aria-disabled") === "true") return;
+    if (!ds) return;
     ds.back = ds.page; ds.part = el.dataset.part; ds.pics = null; ds.loading = false; dsGo("pick");
   },
   "ds-pick-back": () => { if (ds) { ds.pics = null; dsGo(ds.back || "add"); } },
