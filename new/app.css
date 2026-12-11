@@ -2530,6 +2530,7 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 .db-svg .db-mo.on{fill:#FAFAF7;font-weight:800}
 .db-key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;font-weight:700;color:rgba(250,250,247,.72)}
 .db-key span{display:flex;align-items:center;gap:6px}
+.db-keynone i{display:block;width:16px;height:10px;box-sizing:border-box;border-radius:2px;background:rgba(241,169,30,.2);border:1px solid rgba(241,169,30,.55)}
 .db-cols{display:flex;flex-direction:column;gap:24px}
 .db-cols section{display:flex;flex-direction:column;gap:8px}
 .db-cols .db-sh{padding:0 4px}
@@ -2542,8 +2543,8 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 .db-ideas b{font-size:16px;font-weight:800;color:#FAFAF7}
 .db-ideas span{font-size:14px;line-height:1.4;font-weight:500;color:rgba(250,250,247,.8)}
 .db-ideas .db-fact{font-size:12.5px;font-weight:700;color:#F1C22D}
-.db-today li{align-items:stretch;transition:opacity 200ms ease,transform 200ms ease}
-.db-today li.db-going{opacity:0;transform:translateX(24px)}
+.db-today li{align-items:stretch}
+.db-today li.db-going{overflow:hidden;pointer-events:none}
 .db-tick{flex:none;width:44px;min-height:52px;margin:0 0 0 -11px;padding:0;border:0;background:none;display:flex;align-items:flex-start;justify-content:center;padding-top:13px;cursor:pointer}
 .db-tick i{display:block;width:22px;height:22px;box-sizing:border-box;border-radius:50%;border:2px solid rgba(250,250,247,.5)}
 .db-tick:active i{background:rgba(250,250,247,.18)}
@@ -2558,7 +2559,6 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 .db-deposit,.db-bond{color:#5FC08A;background:rgba(43,123,79,.28)}
 .db-empty{margin:0;padding:16px;font-size:15px;font-weight:700;color:#FAFAF7}
 .db-note{margin:0 4px;font-size:13px;font-weight:600;color:rgba(250,250,247,.66)}
-@media (prefers-reduced-motion:reduce){.db-today li{transition:none}}
 @media (min-width:1000px){
   .db{padding:0;gap:28px}
   .db-lead{font-size:19px;margin-top:-8px}
