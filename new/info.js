@@ -88,13 +88,15 @@ function notesView(b) {
     (lines.length < NOTES_MOST ? addNoteBtn("ci-add-note", "ci-add-note") : "");
 }
 /* Version 55: "Did a review come in?" While the tracker's Next step says Ask for review, the tracker's Review list as chips; a
-   tap saves it on the Videos tab at once (saveClient review), and the Dashboard's Review row and review idea follow it. */
+   tap saves it on the Videos tab at once (saveClient review), and the Dashboard's Review row and review idea follow it. Once
+   asked, it stays on the open sheet (held.rv) when Next step moves on, so a wrong tap can be changed and focus stays put. */
 const askingReview = b => /ask\s+for\s+(a\s+)?reviews?/i.test(txt(b.nextStep));
 let rvSaving = false;
 function reviewAsk(b) {
-  const list = settingsList("Review"); if (!askingReview(b) || !list.length || moneyOf(b).cancelled) return "";
+  const list = settingsList("Review"); if (!(askingReview(b) || held.rv) || !list.length || moneyOf(b).cancelled) return "";
+  held.rv = true;
   const now = txt(b.videos && b.videos.review), all = now && !list.includes(now) ? [now].concat(list) : list;
-  return "<h3 class=\"ci-sh\" id=\"ci-rv-h\">Did a review come in?</h3><div class=\"ci-rv\">" + pickChips("ci-review", all, now, "Did a review come in?", "ci-rv") + "</div>";
+  return "<h3 class=\"ci-sh\" id=\"ci-rv-h\">Did a review come in?</h3><div class=\"ci-review\">" + pickChips("ci-review", all, now, "Did a review come in?", "ci-rv") + "</div>";
 }
 async function saveReview(el) {
   const id = sheetFor, b = whoOf(id); if (!b || id[0] !== "b" || rvSaving) return;

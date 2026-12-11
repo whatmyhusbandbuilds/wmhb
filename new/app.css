@@ -2038,13 +2038,12 @@ body.hq-on input,body.hq-on textarea{-webkit-user-select:text;user-select:text} 
 .fask.fasksub{margin-top:-4px;font-size:14px;font-weight:600;line-height:1.35;opacity:.9}
 .la-ask{scroll-margin-bottom:110px}
 /* version 55: questions from a tracker list (why it didn't go ahead, the review) use the docket's chips, 44 px to tap */
-.la-ask,.fpanel,.cx-why,.ci-rv{--raise:#1D1E21;--dkline:rgba(250,250,247,.14)}
-.la-ask .dk-chip,.fpanel .dk-chip,.cx-why .dk-chip,.ci-rv .dk-chip,.dk-in[data-p=found] .dk-chip,.dk-free [data-p=found] .dk-chip{min-height:44px}
+.la-ask,.cx-why,.ci-review{--raise:#1D1E21;--dkline:rgba(250,250,247,.14)}
+.la-ask .dk-chip,.cx-why .dk-chip,.ci-review .dk-chip,.dk-in[data-p=found] .dk-chip,.dk-free [data-p=found] .dk-chip{min-height:44px}
 .la-why-h{margin:14px 0 8px;font-size:15px;font-weight:800;color:#fff}
 .la-why-e{margin:8px 0 0;font-size:14.5px;font-weight:700;color:#FFD2CB}
-.la-why-e:empty,.fpanel .err:empty{display:none}
-.fpanel .fwhy{margin-top:6px}
-.ci-rv{padding:4px 0 6px}
+.la-why-e:empty{display:none}
+.ci-review{padding:4px 0 6px}
 
 /* ======================================================================
    Version 47 (Aadil, 9 Dec 2026): a receipt with every expense, an expense's details, Received / By event

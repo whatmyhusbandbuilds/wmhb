@@ -2003,7 +2003,7 @@ function saveClient_(arg) {
     onClients.push({ heading: 'Event date', type: 'date', text: date });
   }
   if (arg.cancel) {
-    const reason = tidy_(arg.cancel.reason, 300), refund = Number(arg.cancel.refund);
+    const reason = tidy_(arg.cancel.reason, 330), refund = Number(arg.cancel.refund);      /* version 55: room for a picked Lost reason and the box's 300 */
     if (!reason) throw new Error('Say why the booking is cancelled.');
     if (!isFinite(refund) || refund < 0) throw new Error('The refund needs to be an amount, zero or more.');
     onClients.push({ heading: 'Cancelled', type: 'yes', text: options_(lists, 'Yes')[0] }, { heading: 'Cancel reason', type: 'text', text: reason },
