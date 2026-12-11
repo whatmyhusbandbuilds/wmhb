@@ -104,7 +104,15 @@ function demoServer(fn, arg) {
         bk(20, 16, "Aria and Ben", mon(14, 20), "Wedding", "Sample Vineyard", "Forever", 1170, { invoiceSent: at(-30), gotInTouch: "Instagram", handle: "@sample.ariaben" }),
         bk(21, 17, "Kate and Wiremu", mon(22, 14), "Wedding", "Sample Gardens", "Forever", 1170, { invoiceSent: at(-14), gotInTouch: "Email", email: "katewiremu@example.com" }),
         bk(22, 18, "Isla", mon(27, 6), "Wedding", "Sample Lodge", "Forever", 1170, { invoiceSent: at(-8), gotInTouch: "Instagram", handle: "@sample.isla" }),
-        bk(23, 0, "Sample Community Fair", mon(-14, 5), "Expo / show", "Sample Park", "Free event", 0, { invoice: "" })
+        bk(23, 0, "Sample Community Fair", mon(-14, 5), "Expo / show", "Sample Park", "Free event", 0, { invoice: "" }),
+        /* version 52, what needs him: a wedding booked and paid with its bond due tomorrow and four things to do (the bond, start
+           time, design and sticker); a balance due in 5 days; a bond gone late (with four to do, 12 days out); an event 10 days out
+           with two things still to do; and one with nothing left */
+        on(bk(24, 19, "Losa and Tom", at(29), "Wedding", "Sample Chapel", "Forever", 1170, { invoiceSent: at(-40), gotInTouch: "Email", email: "losatom@example.com" }), { venueConfirmed: "Yes" }),
+        bk(25, 20, "Sina", at(19), "Birthday", "Sample Bowls Club", "Celebration hire", 910, { invoiceSent: at(-10), gotInTouch: "Instagram", handle: "@sample.sina" }),
+        on(bk(26, 21, "Ana", at(12), "Birthday", "Sample Marae", "Celebration hire", 450, { invoiceSent: at(-30), gotInTouch: "Text or call", handle: "021 555 0144" }), { venueConfirmed: "Yes" }),
+        on(bk(27, 22, "Tia", at(10), "Engagement party", "Sample Boathouse", "Celebration hire", 910, { invoiceSent: at(-25), gotInTouch: "Email", email: "tia@example.com" }), { venueConfirmed: "Yes", designApproved: "Yes" }),
+        on(bk(28, 23, "Nikau", at(45), "Birthday", "Sample Hall", "Celebration hire", 910, { invoiceSent: at(-20), gotInTouch: "Instagram", handle: "@sample.nikau" }), { venueConfirmed: "Yes", setupTime: "5:00 PM", startTime: "6:00 PM", designApproved: "Yes" }, { stickerPrinted: "Yes" })
       ],
       enquiries: [
         eq(2, "Rangi", "Instagram @sample.rangi", "Wedding", "", "", "Cancelled", "Cancelled"),
@@ -125,7 +133,10 @@ function demoServer(fn, arg) {
         pay(-20, 2, 670, "Hire"), pay(-20, 2, 250, "Bond in"), pay(-12, 3, 240, "Hire"), pay(-9, 4, 670, "Hire"), pay(-9, 4, 250, "Bond in"),
         pay(-7, 6, 240, "Hire"),      /* version 44: Olivia's bond hasn't gone back yet, so her past day shows the red ! */ pay(-5, 5, 1030, "Hire"),
         /* version 51: Grace's deposit; Liam paid in full (no bond yet); the far weddings' deposits */
-        pay(-4, 14, 240, "Hire"), pay(-8, 15, 240, "Hire"), pay(-3, 15, 670, "Hire"), pay(-28, 16, 240, "Hire"), pay(-12, 17, 240, "Hire"), pay(-6, 18, 240, "Hire")
+        pay(-4, 14, 240, "Hire"), pay(-8, 15, 240, "Hire"), pay(-3, 15, 670, "Hire"), pay(-28, 16, 240, "Hire"), pay(-12, 17, 240, "Hire"), pay(-6, 18, 240, "Hire"),
+        /* version 52: Losa and Tom paid in full (no bond yet); Sina's deposit; Ana paid in full (no bond, and it was due); Tia and Nikau paid with their bonds in */
+        pay(-35, 19, 240, "Hire"), pay(-3, 19, 930, "Hire"), pay(-9, 20, 240, "Hire"), pay(-28, 21, 240, "Hire"), pay(-5, 21, 210, "Hire"),
+        pay(-24, 22, 240, "Hire"), pay(-6, 22, 670, "Hire"), pay(-6, 22, 250, "Bond in"), pay(-18, 23, 240, "Hire"), pay(-2, 23, 670, "Hire"), pay(-2, 23, 250, "Bond in")
       ],
       expenses: [
         cost(-60, "Cable box", "Equipment", 250), cost(-52, "Monitor arm", "Equipment", 95), cost(-38, "Host for the day", "Contractor", 240),

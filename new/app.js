@@ -483,15 +483,149 @@ let sheetKind = "", closing = false, discarding = false;
    sheet opened from the Details sheet goes back to Details: version 21). Set after show(); any other sheet clears it. */
 let sheetReturn = null;
 const GRAB = "<div class=\"grab\" aria-hidden=\"true\"></div>";
+
+/* ---------- version 52: how a sheet moves (Aadil, 11 Dec 2026: "not just a blink and it's gone") ----------
+   One way to open, follow a finger, spring back and leave, shared by the <dialog>, the opened month (wall.js), search
+   (nav.js) and "Which client?" (clients.js). Whatever opens with a movement leaves with the same movement backwards, by every
+   way of closing it, and its dark layer fades with it over the same time: a sheet slides back down by its own height in
+   260 ms (after a flick, at the finger's speed), search sinks and fades, the day's menu shrinks back into its day. With
+   Reduce Motion each is a 200 ms fade both ways. Only transform and opacity move.
+   What leaves is the thing itself with its ids taken off, or for a <dialog>, which has to close at once for the code that
+   follows hide(), a copy of it in its place. A tap goes straight through what is leaving, and focus, sheet.closed, the held
+   toast and the page carry on at once, in the same order as before. A new drag, or the same thing opened again, while it is
+   still moving carries on from where it has got to. */
+const MOVE = { ease: "cubic-bezier(.32,.72,0,1)", open: 380, leave: 260, fade: 200 };
+const lessMotion = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
+/** Where el is now: how far it has slid down (px) and its opacity, mid-slide, mid-drag or mid-fade included. */
+function moveAt(el) {
+  const cs = getComputedStyle(el), t = cs.transform;
+  let y = 0; try { if (t && t !== "none") y = new DOMMatrixReadOnly(t).m42; } catch (e) { y = 0; }
+  return { y, o: +cs.opacity };
+}
+/** Stops whatever moves el (its opening slide, a spring, a leave) and holds it where it is now, so what comes next starts there. */
+function moveHold(el) {
+  const at = moveAt(el);
+  el.getAnimations().forEach(a => a.cancel());
+  el.style.animation = "none"; el.style.transition = "none";
+  el.style.transform = at.y ? "translateY(" + at.y + "px)" : "";
+  el.style.opacity = at.o < 1 ? String(at.o) : "";
+  return at;
+}
+/** Springs el back to its place from where it is now: no bounce. */
+function moveBack(el, ms) {
+  const at = moveHold(el);
+  el.style.transform = ""; el.style.opacity = "";
+  if (Math.abs(at.y) < .5 && at.o >= 1) return null;
+  return el.animate([{ transform: "translateY(" + at.y + "px)", opacity: at.o }, { transform: "translateY(0)", opacity: 1 }], { duration: lessMotion() ? MOVE.fade : ms || MOVE.open, easing: MOVE.ease });
+}
+/**
+ * Takes el away the way it came in, from where it is now, its dark layer (scrim) fading with it, then done(). how: "down" (a
+ * sheet: down by its own height; v = the finger's speed in px a ms after a flick), "box" (the laptop's centred box: the
+ * same, fading), "sink" (search: a little down as it fades), "shrink" (the day's menu: back into its day). Returns the
+ * movement; cancelling it (moveHold) means done() never runs.
+ */
+function moveAway(el, scrim, how, done, v) {
+  const at = moveHold(el), fade = lessMotion(), h = el.getBoundingClientRect().height;
+  let ms = fade ? MOVE.fade : MOVE.leave, ease = MOVE.ease, frames;
+  if (fade) frames = [{ opacity: at.o }, { opacity: 0 }];
+  else if (how === "sink") frames = [{ transform: "translateY(" + at.y + "px)", opacity: at.o }, { transform: "translateY(" + (at.y + 24) + "px)", opacity: 0 }];
+  else if (how === "shrink") frames = [{ transform: "scale(1)", opacity: at.o }, { transform: "scale(.9)", opacity: 0 }];
+  else {
+    const to = h + 2;
+    if (v > .3 && to > at.y) { ms = Math.max(120, Math.min(360, (to - at.y) / v)); ease = "linear"; }      /* a flick: it carries on at the finger's speed */
+    frames = [{ transform: "translateY(" + at.y + "px)", opacity: at.o }, { transform: "translateY(" + to + "px)", opacity: how === "box" ? 0 : at.o }];
+  }
+  const a = el.animate(frames, { duration: ms, easing: ease, fill: "forwards" });
+  if (scrim) {
+    const so = moveAt(scrim).o; scrim.getAnimations().forEach(x => x.cancel()); scrim.style.animation = "none";
+    scrim.animate([{ opacity: so }, { opacity: 0 }], { duration: ms, easing: "ease", fill: "forwards" });
+  }
+  let over = false;
+  const end = () => { if (over) return; over = true; clearTimeout(t); if (done) done(); }, t = setTimeout(end, ms + 150);
+  a.onfinish = end; a.oncancel = () => { over = true; clearTimeout(t); };
+  return a;
+}
+/** el and everything in it lose their ids (so nothing finds what is leaving) and can't be reached or tapped. */
+function moveOff(el) {
+  el.removeAttribute("id"); $$("[id]", el).forEach(n => n.removeAttribute("id"));
+  el.setAttribute("aria-hidden", "true"); el.inert = true; el.style.pointerEvents = "none";
+}
+/**
+ * A copy of an open <dialog> (d) and its dark layer, in their place on the screen, that leaves the way the dialog came in, so
+ * the dialog itself can close at once. bg = the dark layer's colour. Returns { g, sc, a } or null when there is nothing
+ * to see (already swiped off the screen).
+ */
+function dialogCopy(d, how, bg, z, v) {
+  const r = d.getBoundingClientRect(), at = moveAt(d);
+  if (!r.height || at.o < .02 || at.y >= r.height - 1) return null;
+  let bo = 1; try { bo = +getComputedStyle(d, "::backdrop").opacity; if (!(bo >= 0)) bo = 1; } catch (e) { bo = 1; }
+  const g = d.cloneNode(true), sc = document.createElement("div");
+  moveOff(g); g.classList.remove("held"); g.classList.add("dcopy");
+  g.style.cssText = "z-index:" + (z + 1) + ";left:" + r.left + "px;top:" + (r.top - at.y) + "px;width:" + r.width + "px;height:" + r.height + "px;transform:translateY(" + at.y + "px);opacity:" + at.o;
+  sc.className = "dcopy-scrim"; sc.style.cssText = "z-index:" + z + ";background:" + bg + ";opacity:" + bo;
+  const cv = $$("canvas", d); $$("canvas", g).forEach((c, n) => { try { c.getContext("2d").drawImage(cv[n], 0, 0); } catch (e) { /* nothing to copy */ } });
+  document.body.append(sc, g);
+  g.scrollTop = d.scrollTop;
+  const rec = { g, sc };
+  rec.a = moveAway(g, sc, how, () => { g.remove(); sc.remove(); }, v);
+  return rec;
+}
+/** Takes a leaving copy off the screen's moving layer: its sheet goes now, its dark layer finishes fading. Returns the copy's
+    sheet, still in the page, for its content and where it had got to. */
+function copyCatch(rec) {
+  if (!rec || !rec.g.isConnected) return null;
+  rec.a.oncancel = null; rec.a.onfinish = null;
+  const g = rec.g, top = g.getBoundingClientRect().top, scroll = g.scrollTop, o = moveAt(g).o;
+  rec.a.cancel(); g.remove();
+  const sa = rec.sc.getAnimations()[0]; if (sa) sa.onfinish = () => rec.sc.remove(); else rec.sc.remove();
+  return { g, top, scroll, o };
+}
+
+/* The <dialog>: a copy of it leaves while the dialog itself closes at once. */
+let dlgCopy = null;
+function dlgLeave(v) {
+  if (dlgCopy) { const old = copyCatch(dlgCopy); if (old) old.g.remove(); }
+  dlgCopy = dialogCopy(dlg, phone() ? "down" : "box", "rgba(28,27,21,.5)", 50, v);
+}
+/* One sheet becoming another (Details to Edit details and back, a sheet that goes back to the one it came from, a sheet that
+   closes and opens again before it has gone): the sheet stays put, what was in it fades out on top of what comes in, and
+   its top edge eases from where it was to where it is now (moved by transform only; the sheet's own colour fills below it
+   while it does). swapNext = the next show() is such a change even though it is the same kind of sheet. */
+let swapNext = false, swapSkip = false;
+function swapTo(old) {
+  const layer = document.createElement("div");
+  layer.className = "swapold"; old.nodes.forEach(n => layer.appendChild(n)); moveOff(layer);
+  dlg.appendChild(layer);
+  queueMicrotask(() => {                                         /* after the code that drew it has set the sheet's scroll */
+    if (!layer.isConnected) return;
+    layer.style.top = (dlg.scrollTop - old.scroll) + "px";
+    layer.style.minHeight = (old.scroll + dlg.clientHeight) + "px";      /* down to the sheet's bottom edge, whatever comes in */
+    const fade = lessMotion(), d = old.top - dlg.getBoundingClientRect().top;
+    /* what was there lies over what comes in, on the sheet's own colour, and fades: one layer moves, so what both have never
+       dims and nothing is half drawn (fading each part that comes in on its own made every frame slow in WebKit) */
+    layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: fade ? MOVE.fade : 260, easing: "ease", fill: "forwards" }).onfinish = () => layer.remove();
+    setTimeout(() => layer.remove(), 700);
+    if (fade || Math.abs(d) < 1) return;
+    if (phone()) dlg.classList.add("swapping");
+    const a = dlg.animate([{ transform: "translateY(" + d + "px)" }, { transform: "translateY(0)" }], { duration: old.open ? MOVE.open : 300, easing: MOVE.ease });
+    a.onfinish = a.oncancel = () => dlg.classList.remove("swapping");
+  });
+}
 function show(kind, html, cls) {
+  const swap = !swapSkip && !drag.on && (dlg.open ? swapNext || (!!sheetKind && kind !== sheetKind) : !!dlgCopy);
+  let old = null;
+  swapNext = false;
+  if (swap && dlg.open) old = { nodes: [...dlg.childNodes], top: dlg.getBoundingClientRect().top, scroll: dlg.scrollTop };
+  else if (swap) { const c = copyCatch(dlgCopy); dlgCopy = null; if (c) old = { nodes: [...c.g.childNodes], top: c.top, scroll: c.scroll, open: true }; }
   if (kind !== sheetKind) { discarding = false; sheetReturn = null; }
-  sheetKind = kind; dlg.className = "wm-sheet" + (cls ? " " + cls : "") + (dlg.open && dlg.classList.contains("held") ? " held" : "");
+  sheetKind = kind; dlg.className = "wm-sheet" + (cls ? " " + cls : "") + ((dlg.open && dlg.classList.contains("held")) || (old && old.open) ? " held" : "");
   dlg.innerHTML = GRAB + html;      /* a sheet that has been swiped and sprung back doesn't slide in again when it is redrawn */
   if (discarding) askDiscard();
   if (!dlg.open) { lockPage(); dlg.showModal(); dlg.scrollTop = 0; }
+  if (old) swapTo(old);
 }
-/** Closes the sheet straight away, dropping anything it holds. */
-function hide() { if (dlg.open) { closing = true; dlg.close(); unlockPage(); } }        /* the page is let go at once: what is tapped next may scroll it */
+/** Closes the sheet straight away, dropping anything it holds; a copy of it slides away (v: after a flick, at the finger's speed). */
+function hide(v) { if (dlg.open) { dlgLeave(typeof v === "number" ? v : 0); closing = true; dlg.close(); unlockPage(); } }        /* the page is let go at once: what is tapped next may scroll it */
 dlg.addEventListener("close", () => {
   const kind = sheetKind, sheet = SHEETS[kind], lost = !closing && !!(sheet && sheet.dirty && sheet.dirty() && sheet.reopen);
   closing = false; discarding = false; sheetReturn = null; sheetKind = ""; dlg.innerHTML = ""; dlg.removeAttribute("style"); unlockPage();
@@ -517,16 +651,22 @@ const sheetFoot = (main, said, wrong) => "<div class=\"sfoot\" id=\"sfoot\"><p c
   "<button class=\"btn line\" type=\"button\" data-do=\"discard\" data-fid=\"discard\">Discard</button><button class=\"btn big\" type=\"button\" data-do=\"keep-editing\" data-fid=\"keep-editing\">Keep editing</button></div></div></div>";
 function askDiscard() {
   const foot = $("#sfoot", dlg); if (!foot) { hide(); return; }
+  const was = foot.classList.contains("asking");
   discarding = true; foot.classList.add("asking");
+  if (!was) footIn($(".sfask", foot));                             /* version 52: the question fades in where the buttons were */
   const keep = $("[data-do=keep-editing]", foot); if (keep && !foot.contains(document.activeElement)) focusQuietly(keep);
 }
+const footIn = el => { if (el) el.animate(lessMotion() ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: lessMotion() ? MOVE.fade : 220, easing: MOVE.ease }); };
 function keepEditing() {
   discarding = false; const foot = $("#sfoot", dlg); if (!foot) return;
-  foot.classList.remove("asking");
+  if (foot.classList.contains("asking")) { foot.classList.remove("asking"); footIn($(".sfmain", foot)); }
   const main = $(".sfmain button", foot); if (main) focusQuietly(main);
 }
 /* Escape, and the back gesture on Android: the sheet asks first if it holds changes */
-dlg.addEventListener("cancel", e => { if (isDirty()) { e.preventDefault(); askDiscard(); } else if (sheetReturn) { e.preventDefault(); backOrHide(); } });
+dlg.addEventListener("cancel", e => {
+  if (!e.cancelable) { if (!isDirty()) dlgLeave(0); return; }         /* the browser closes it anyway: a copy still slides away */
+  e.preventDefault(); if (isDirty()) askDiscard(); else backOrHide();  /* version 52: closed by hide(), so it slides away */
+});
 /* While a sheet is open the page behind it never moves: it is held where it was, and put back exactly there when the sheet
    closes. (The sheet's own scrolling stays inside it: overscroll-behavior in app.css.) */
 let pageAt = null;
@@ -544,18 +684,23 @@ function unlockPage() {
 const pageY = () => pageAt === null ? scrollY : pageAt;
 
 /* ---------- swipe a sheet down to close it (phone; the laptop's centred box stays as it is) ----------
-   Drag the grab bar, or drag anywhere on the sheet when its content is at the top: it follows the finger 1:1. Dragging up
-   past its open position resists. Let go after more than a quarter of its height, or with a quick flick down, and it slides
-   off the bottom at the finger's speed and closes; otherwise it springs back up. With reduced motion it fades. */
-const drag = { armed: false, on: false, outside: false, grab: false, leaving: false, start: 0, last: 0, at: 0, v: 0, dy: 0, h: 0 };
+   Drag the grab bar, or drag anywhere on the sheet when its content is at the top: it follows the finger 1:1, from wherever
+   it is on the screen (still sliding in, or sliding away after a swipe, it is caught where it has got to). Dragging up past
+   its open position resists. Let go after more than a quarter of its height, or with a quick flick down, and it slides off
+   the bottom at the finger's speed and closes; otherwise it springs back up, with no bounce. With Reduce Motion nothing
+   follows the finger, and a swipe far enough fades it. */
+const drag = { armed: false, on: false, outside: false, grab: false, leaving: null, start: 0, last: 0, at: 0, v: 0, dy: 0, h: 0, base: 0 };
 const pull = d => -40 * (1 - 1 / (d / 90 + 1));                       /* past the open position: a rubber band, at most 40 px */
 dlg.addEventListener("touchstart", e => {
-  if (!dlg.open || !phone() || e.touches.length !== 1 || drag.leaving) return;
+  if (!dlg.open || !phone() || e.touches.length !== 1) return;
+  const caught = !!drag.leaving;
+  if (caught) { drag.leaving = null; moveHold(dlg); dlg.classList.add("held"); }      /* sliding away after a swipe: caught where it is (moveHold reads where, then stops it) */
   const t = e.touches[0], r = dlg.getBoundingClientRect();
-  drag.outside = t.clientY < r.top;                                     /* on the dark layer above the sheet */
-  drag.grab = t.clientY - r.top < 26 || !!(e.target.closest && e.target.closest(".grab"));    /* the grab bar, or the strip it sits in */
+  drag.outside = !caught && t.clientY < r.top;                          /* on the dark layer above the sheet */
+  drag.grab = caught || t.clientY - r.top < 26 || !!(e.target.closest && e.target.closest(".grab"));    /* the grab bar, or the strip it sits in */
   drag.armed = !drag.outside && (drag.grab || dlg.scrollTop <= 0);
-  drag.on = false; drag.start = drag.last = t.clientY; drag.at = e.timeStamp; drag.v = 0; drag.dy = 0; drag.h = r.height;
+  drag.on = false; drag.start = drag.last = t.clientY; drag.at = e.timeStamp; drag.v = 0; drag.dy = 0; drag.h = r.height; drag.base = 0;
+  if (caught) { drag.on = true; drag.base = moveAt(dlg).y; }
 }, { passive: true });
 dlg.addEventListener("touchmove", e => {
   if (!dlg.open) return;
@@ -565,38 +710,36 @@ dlg.addEventListener("touchmove", e => {
   if (!drag.on) {
     if (Math.abs(dy) < 6) return;
     if (dy < 0 && !drag.grab) { drag.armed = false; return; }           /* up on the content: it scrolls as usual */
-    drag.on = true; dlg.classList.add("held");
+    drag.on = true; drag.base = lessMotion() ? 0 : moveHold(dlg).y; dlg.classList.add("held");      /* still sliding in: from where it has got to */
   }
   if (e.cancelable) e.preventDefault();
   if (e.timeStamp > drag.at) drag.v = (y - drag.last) / (e.timeStamp - drag.at);
   drag.last = y; drag.at = e.timeStamp; drag.dy = dy;
-  dlg.style.transition = "none"; dlg.style.transform = "translateY(" + (dy >= 0 ? dy : pull(-dy)) + "px)";
+  if (lessMotion()) return;                                             /* with Reduce Motion nothing follows the finger */
+  const at = drag.base + dy;
+  dlg.style.transition = "none"; dlg.style.transform = "translateY(" + (at >= 0 ? at : pull(-at)) + "px)";
 }, { passive: false });
 const dragEnd = e => {
   const was = drag.on; drag.on = false; drag.armed = false; drag.outside = false;
   if (!was || !dlg.open) return;
   const v = e.timeStamp - drag.at > 100 ? 0 : drag.v;                  /* the finger stopped before it let go: no flick */
-  const away = drag.dy > drag.h * 0.25 || (v > 0.5 && drag.dy > 10);
+  const away = drag.base + drag.dy > drag.h * 0.25 || (v > 0.5 && drag.dy > 10);
   if (away && !isDirty()) closeSheetDown(v);
-  else { if (away) askDiscard(); dlg.style.transition = matchMedia("(prefers-reduced-motion:reduce)").matches ? "none" : "transform 380ms cubic-bezier(.32,.72,0,1)"; dlg.style.transform = "translateY(0)"; }      /* back up */
+  else { if (away) askDiscard(); moveBack(dlg); }                       /* back up */
 };
 dlg.addEventListener("touchend", dragEnd); dlg.addEventListener("touchcancel", dragEnd);
-/** Slides an open sheet off the bottom, the way it came in, at the finger's speed (px per ms), then closes it. */
+/** Slides an open sheet off the bottom, the way it came in, at the finger's speed (px per ms), then closes it; or, opened
+    from another sheet, slides that one back up in its place. */
 function closeSheetDown(v) {
-  if (matchMedia("(prefers-reduced-motion:reduce)").matches) {
-    dlg.style.transition = "opacity 200ms ease"; dlg.style.opacity = "0"; drag.leaving = true;
-    setTimeout(() => { drag.leaving = false; downDone(); }, 210); return;
-  }
-  const from = Math.max(0, drag.dy), to = dlg.getBoundingClientRect().height + 40, fast = v > 0.3;
-  const ms = fast ? Math.max(120, Math.min(360, (to - from) / v)) : 280;
-  dlg.style.transition = "transform " + ms + "ms " + (fast ? "linear" : "cubic-bezier(.32,.72,0,1)"); dlg.style.transform = "translateY(" + to + "px)"; drag.leaving = true;
-  setTimeout(() => { drag.leaving = false; downDone(); }, ms + 20);
+  if (!sheetReturn) { hide(v); return; }
+  drag.leaving = moveAway(dlg, null, "down", () => { drag.leaving = null; downDone(); }, v);
 }
-/** Swiped away: closed, or back to the sheet it came from, which slides up again. */
+/** Swiped away, opened from another sheet: that sheet slides back up in its place. */
 function downDone() {
-  if (!sheetReturn) { hide(); return; }
-  dlg.removeAttribute("style"); dlg.classList.remove("held"); dlg.style.animation = "none"; void dlg.offsetWidth; dlg.style.animation = "";
-  backOrHide();
+  if (!dlg.open) return;
+  moveHold(dlg); dlg.classList.add("held");
+  swapSkip = true; try { backOrHide(); } finally { swapSkip = false; }
+  if (dlg.open) moveBack(dlg);
 }
 
 /* ---------- the copy on this device (version 23) ----------

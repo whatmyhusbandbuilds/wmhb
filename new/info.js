@@ -113,34 +113,115 @@ function endsWords(b, start) {
   const h = n => n + " hour" + (n === 1 ? "" : "s");
   return "Ends " + sayClock(two(Math.floor(at / 60) % 24) + ":" + two(at % 60)) + ". The " + h(hours) + (hours === 1 ? " comes" : " come") + " from the package" + (extra > 0 ? " and " + extra + " extra hour" + (extra === 1 ? "" : "s") : "") + ".";
 }
-const ciFld = (id, label, control) => "<div class=\"fld\"><label for=\"" + id + "\">" + label + "</label>" + control + "</div>";
 const ciOff = () => held && held.saving ? " disabled" : "";
-const ciInp = (key, id, type, more) => "<input class=\"inp wm-card\" id=\"" + id + "\" data-ci=\"" + key + "\" data-fid=\"" + id + "\" type=\"" + type + "\" value=\"" + esc(held.edit[key]) + "\"" + (more || "") + ciOff() + ">";
-/** A box with its tracker list. A value the list no longer has stays as it is, so it isn't lost. */
-function ciSel(key, id, options, blank) {
-  const v = held.edit[key], opts = v && !options.includes(v) ? [v].concat(options) : options;
-  return "<select class=\"inp ci-sel\" id=\"" + id + "\" data-ci=\"" + key + "\" data-fid=\"" + id + "\"" + ciOff() + "><option value=\"\">" + esc(blank) + "</option>" + opts.map(o => "<option" + (o === v ? " selected" : "") + ">" + esc(o) + "</option>").join("") + "</select>";
+/* Version 52 (Aadil, 11 Dec 2026): Edit details as rows in cards, built from the booking docket's parts (keen.js), not loose
+   boxes. A row is its label, its value (or the docket's "Add" tag) and a chevron; tapping it opens its control under it in a
+   sunk panel with the docket's fold, one at a time, focus straight into it. The phone's own time boxes are gone: on an iPhone
+   an empty one shows the time it is now, so Starts and Set up take the docket's time picker, and a time is only ever one he
+   tapped. What it saves is version 30's: the same held.edit, infoChanges and saveClient. */
+const CI_ROWS = [
+  ["Who", [["name", "Name", "text", "Client name", " maxlength=\"80\""], ["phone", "Phone", "tel", "Phone", " maxlength=\"40\""],
+    ["insta", "Instagram", "text", "Instagram", " maxlength=\"60\" autocapitalize=\"off\" autocorrect=\"off\" spellcheck=\"false\""],
+    ["email", "Email", "email", "Email", " maxlength=\"120\" autocapitalize=\"off\" autocorrect=\"off\" spellcheck=\"false\""], ["src", "Got in touch by", "src"]]],
+  ["When", [["date", "Date", "date"], ["start", "Starts", "time", "start"], ["setup", "Set up", "time", "setup"]]],
+  ["Where", [["venue", "Venue", "text", "Venue", " maxlength=\"120\""], ["suburb", "Suburb", "text", "Suburb", " maxlength=\"60\""], ["region", "Region", "chips", "Region"]]],
+  ["About", [["type", "Event type", "chips", "Event type"], ["found", "Found us", "chips", "How they found us"], ["ref", "Referred by", "text", "Referred by", " maxlength=\"80\""]]]
+];
+const ciRowOf = k => { for (const c of CI_ROWS) { const r = c[1].find(x => x[0] === k); if (r) return r; } return null; };
+const CI_CHEV = "<svg class=\"ci-chev\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M9 5l7 7-7 7\"/></svg>";
+/** What a row shows: the value as it stands in held.edit (as he types or picks), or the "Add" tag. Never a time he didn't set. */
+function ciValue(r, b) {
+  const h = held.edit, k = r[0];
+  if (k === "src") { const src = held.source || sourceOf(b, false); return src.source ? "<span class=\"ci-srcv\">" + sourceIcon(src.source, 16) + esc(src.source) + "</span>" : dkAdd("Add"); }
+  if (k === "date") { const f = moneyOf(b); return f.date ? esc(fullDay(f.date)) : dkAdd("Add"); }
+  if (r[2] === "time") return isClock(h[r[3]]) ? esc(dkClockWords(h[r[3]])) : dkAdd("Add");
+  return txt(h[r[3]]) ? ciPieces(k, txt(h[r[3]])) : dkAdd("Add");
+}
+/* A long email breaks only after its @, a handle only after a dot: each piece is kept whole (it never breaks inside a word),
+   and a piece that still won't fit beside the label stacks its row, label above and the value below at full width (ciFit). */
+const ciNb = s => "<span class=\"ci-nb\">" + esc(s) + "</span>";
+function ciPieces(k, v) {
+  if (k === "email" && v.indexOf("@") > 0) { const at = v.indexOf("@") + 1; return ciNb(v.slice(0, at)) + "<wbr>" + ciNb(v.slice(at)); }
+  if (k === "insta" && v.indexOf(".") >= 0) return v.split(".").map((p, i, a) => p + (i < a.length - 1 ? "." : "")).filter(Boolean).map(ciNb).join("<wbr>");
+  return esc(v);
+}
+/** Stack each row whose value has a piece too wide to sit beside its label; it goes back beside the label when it fits. */
+function ciFit() {
+  if (!dlg.open || sheetKind !== "client") return;
+  $$(".ci-r", dlg).forEach(row => {
+    const v = $(".ci-rv", row);
+    row.classList.toggle("stack", false);
+    if (v && $(".ci-nb", v) && v.scrollWidth > v.clientWidth + 1) row.classList.toggle("stack", true);
+  });
+}
+addEventListener("resize", ciFit);
+if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", ciFit);
+/** The control under a text row: one box, 16 px, the right keyboard; the keyboard's Done (Enter) closes the row. */
+const ciText = r => "<input class=\"inp wm-card\" id=\"ci-" + r[0] + "\" data-ci=\"" + r[3] + "\" data-fid=\"ci-" + r[0] + "\" type=\"" + r[2] + "\" value=\"" + esc(held.edit[r[3]]) + "\" autocomplete=\"off\" enterkeyhint=\"done\" aria-label=\"" + r[1] + "\"" + (r[4] || "") + ciOff() + ">";
+/** The chips from the tracker's list, as the docket's Event row. A value the list no longer has stays as a chip of its own, so it
+    isn't lost; whatever is picked can be cleared. */
+function ciChips(r) {
+  const L = S.data.lists || {}, list = L[r[3]] || [], v = txt(held.edit[r[3]]), all = v && !list.includes(v) ? [v].concat(list) : list;
+  return "<div class=\"dk-chips\" role=\"radiogroup\" aria-label=\"" + r[1] + "\">" + all.map(t => "<button type=\"button\" class=\"dk-chip\" role=\"radio\" aria-checked=\"" + (t === v) + "\" data-do=\"ci-chip\" data-k=\"" + r[0] + "\" data-v=\"" + esc(t) + "\" data-fid=\"ci-" + r[0] + "-" + esc(t.replace(/\W+/g, "-")) + "\"" + ciOff() + ">" + esc(t) + "</button>").join("") + "</div>" +
+    (v ? "<button type=\"button\" class=\"linkbtn dk-link\" data-do=\"ci-clear\" data-k=\"" + r[0] + "\" data-fid=\"ci-" + r[0] + "-clear\" aria-label=\"Clear " + r[1].toLowerCase() + "\"" + ciOff() + ">Clear</button>" : "");
+}
+/** The docket's time picker for Starts or Set up: the hour (8 am to 11 pm), then :00 :15 :30 :45; "Another time" for any other;
+    "Not sure of the time yet" clears it. Empty, it asks for the hour: nothing is filled in for him. */
+function ciTime(r) {
+  const key = r[3], t = held.edit[key], c = isClock(t) ? dkClock(t) : null, other = (held.ciOther || {})[key] || (c && (c.h < 8 || [0, 15, 30, 45].indexOf(c.m) < 0));
+  let hours = "";
+  for (let hr = 8; hr <= 23; hr++) hours += "<button type=\"button\" class=\"dk-hr\" data-do=\"ci-hour\" data-k=\"" + r[0] + "\" data-v=\"" + hr + "\" data-fid=\"ci-" + r[0] + "-hr-" + hr + "\" aria-pressed=\"" + (!!c && c.h === hr) + "\" aria-label=\"" + (hr % 12 || 12) + " " + (hr < 12 ? "am" : "pm") + "\"" + ciOff() + "><span>" + (hr % 12 || 12) + "<small>" + (hr < 12 ? "am" : "pm") + "</small></span></button>";
+  return "<div class=\"dk-tg\"><div class=\"dk-now\">" + (c ? "<b class=\"dk-big\">" + c.n + "<small>" + c.ap + "</small></b><span>Tap the minutes to change them</span>" : "<b class=\"dk-ask\">Tap the hour</b><span>Then the minutes</span>") + "</div>" +
+    "<div class=\"dk-hrs\" role=\"group\" aria-label=\"Hour\">" + hours + "</div>" +
+    "<div class=\"dk-mins\" role=\"group\" aria-label=\"Minutes\">" + [0, 15, 30, 45].map(x => "<button type=\"button\" data-do=\"ci-min\" data-k=\"" + r[0] + "\" data-v=\"" + x + "\" data-fid=\"ci-" + r[0] + "-min-" + x + "\" aria-pressed=\"" + (!!c && c.m === x) + "\" aria-label=\"" + dkPad(x) + " minutes\"" + (c && !ciOff() ? "" : " disabled") + ">:" + dkPad(x) + "</button>").join("") + "</div>" +
+    "<div class=\"dk-tlinks\">" + (c ? "<button type=\"button\" class=\"linkbtn dk-link\" data-do=\"ci-notime\" data-k=\"" + r[0] + "\" data-fid=\"ci-" + r[0] + "-notime\"" + ciOff() + ">Not sure of the time yet</button>" : "") +
+      (other ? "" : "<button type=\"button\" class=\"linkbtn dk-link\" data-do=\"ci-other\" data-k=\"" + r[0] + "\" data-fid=\"ci-" + r[0] + "-other\"" + ciOff() + ">Another time</button>") + "</div>" +
+    (other ? "<div class=\"fld dk-otime\"><label for=\"ci-" + r[0] + "\">Another time</label><input class=\"inp wm-card\" id=\"ci-" + r[0] + "\" data-ci=\"" + key + "\" data-fid=\"ci-" + r[0] + "\" type=\"time\" value=\"" + esc(isClock(t) ? t : "") + "\"" + ciOff() + "></div>" : "") + "</div>";
+}
+/** One row: a button with aria-expanded over its sunk panel (inert while closed). Got in touch by and Date open their own sheets. */
+function ciRowHtml(r, b) {
+  const k = r[0], open = held.ciOpen === k, f = moneyOf(b), val = "<span class=\"ci-rv\" data-civ=\"" + k + "\">" + ciValue(r, b) + "</span>";
+  if (k === "src") { const src = held.source || sourceOf(b, false);
+    return "<div class=\"ci-r\" data-k=\"src\"><button type=\"button\" class=\"ci-rb\" data-do=\"src-open\" data-who=\"b" + b.row + "\" data-fid=\"src-b" + b.row + "\" aria-haspopup=\"dialog\" aria-label=\"Got in touch by: " + esc(src.source || "not set") + ". Change it\"" + ciOff() + "><span class=\"ci-rl\">" + r[1] + "</span>" + val + CI_CHEV + "</button></div>"; }
+  if (k === "date") return "<div class=\"ci-r\" data-k=\"date\">" + (f.cancelled ? "<div class=\"ci-rb ci-still\"><span class=\"ci-rl\">" + r[1] + "</span>" + val + "</div>"
+    : "<button type=\"button\" class=\"ci-rb\" data-do=\"ci-date\" data-fid=\"ci-date\" aria-haspopup=\"dialog\" aria-label=\"Date: " + esc(f.date ? fullDay(f.date) : "no date yet") + ". Change the date\"" + ciOff() + "><span class=\"ci-rl\">" + r[1] + "</span>" + val + CI_CHEV + "</button>") + "</div>";
+  const panel = r[2] === "time" ? ciTime(r) : r[2] === "chips" ? ciChips(r) : ciText(r);
+  return "<div class=\"ci-r\" data-k=\"" + k + "\" data-open=\"" + open + "\"><button type=\"button\" class=\"ci-rb\" data-do=\"ci-row\" data-k=\"" + k + "\" data-fid=\"ci-row-" + k + "\" aria-expanded=\"" + open + "\" aria-controls=\"ci-p-" + k + "\"" + ciOff() + ">" +
+    "<span class=\"ci-rl\">" + r[1] + "</span>" + val + CI_CHEV + "</button>" +
+    "<div class=\"dk-fold\" id=\"ci-p-" + k + "\"" + (open ? "" : " inert") + "><div><div class=\"dk-in\" role=\"group\" aria-label=\"" + r[1] + "\" data-p=\"" + k + "\">" + panel + "</div></div></div></div>";
 }
 /* A note box grows with what is in it. A longer note already in the tracker is kept whole: its box takes its length. */
 const noteBox = (n, i) => "<div class=\"ci-nt\"><textarea class=\"inp wm-card\" id=\"ci-note-" + i + "\" data-note=\"" + i + "\" data-fid=\"ci-note-" + i + "\" rows=\"1\" maxlength=\"" + Math.max(NOTE_MAX, n.length) + "\" aria-label=\"Note " + (i + 1) + "\"" + ciOff() + ">" + esc(n) + "</textarea>" +
   "<button class=\"ci-x\" type=\"button\" data-do=\"ci-note-x\" data-note=\"" + i + "\" data-fid=\"ci-note-x-" + i + "\" aria-label=\"Remove this note\"" + ciOff() + ">" + ciIcon(CI_ICON.cross, 14) + "</button></div>";
 function infoEdit(b) {
-  const h = held.edit, L = S.data.lists || {}, f = moneyOf(b), src = held.source || sourceOf(b, false), pair = (a, c) => "<div class=\"ci-g2\">" + a + c + "</div>";
+  const h = held.edit;
   return "<div class=\"ci-e\"><div class=\"ci-h\"><div class=\"t\"><h2 id=\"dlg-title\" tabindex=\"-1\">Edit details</h2><p class=\"ci-s\"><span>" + esc(b.client) + (txt(b.invoice) ? ", <b>" + esc(b.invoice) + "</b>" : "") + "</span></p></div>" +
     "<button class=\"ci-pill ci-top\" type=\"button\" data-do=\"close\" data-fid=\"ci-cancel\">Cancel</button></div>" +
-    ciFld("ci-name", "Name", ciInp("Client name", "ci-name", "text", " autocomplete=\"off\" maxlength=\"80\"")) +
-    pair(ciFld("ci-phone", "Phone", ciInp("Phone", "ci-phone", "tel", " autocomplete=\"off\" maxlength=\"40\"")), ciFld("ci-insta", "Instagram", ciInp("Instagram", "ci-insta", "text", " autocomplete=\"off\" autocapitalize=\"off\" maxlength=\"60\""))) +
-    ciFld("ci-email", "Email", ciInp("Email", "ci-email", "email", " autocomplete=\"off\" autocapitalize=\"off\" maxlength=\"120\"")) +
-    "<div class=\"fld ci-src\"><span class=\"ci-lab\">Got in touch by</span>" + sourceTag(src, "b" + b.row) + "</div>" +
-    "<div class=\"ci-dt\"><span>" + (f.date ? esc(fullDay(f.date)) : "No date yet") + "</span>" + (f.cancelled ? "" : "<button class=\"ci-mini\" type=\"button\" data-do=\"ci-date\" data-fid=\"ci-date\"" + ciOff() + ">Change the date</button>") + "</div>" +
-    pair(ciFld("ci-start", "Start", ciInp("start", "ci-start", "time", "")), ciFld("ci-setup", "Set up", ciInp("setup", "ci-setup", "time", ""))) +
-    "<p class=\"ci-hint\" id=\"ci-ends\" aria-live=\"polite\">" + esc(endsWords(b, h.start)) + "</p>" +
-    ciFld("ci-venue", "Venue", ciInp("Venue", "ci-venue", "text", " autocomplete=\"off\" maxlength=\"120\"")) +
-    pair(ciFld("ci-suburb", "Suburb", ciInp("Suburb", "ci-suburb", "text", " autocomplete=\"off\" maxlength=\"60\"")), ciFld("ci-region", "Region", ciSel("Region", "ci-region", L["Region"] || [], "Choose"))) +
-    pair(ciFld("ci-type", "Event type", ciSel("Event type", "ci-type", L["Event type"] || [], "Choose")), ciFld("ci-found", "Found us", ciSel("How they found us", "ci-found", L["How they found us"] || [], "Not sure"))) +
-    ciFld("ci-ref", "Referred by", ciInp("Referred by", "ci-ref", "text", " autocomplete=\"off\" maxlength=\"80\" placeholder=\"Nobody\"")) +
-    "<h3 class=\"ci-sh ci-nh\">Notes</h3><div class=\"ci-nts\">" + h.notes.map(noteBox).join("") + "</div>" +
-    (h.notes.length < NOTES_MOST ? addNoteBtn("ci-note-add", "ci-note-add") : "<p class=\"ci-hint\">That’s the most: " + NOTES_MOST + " notes.</p>") + "</div>";
+    CI_ROWS.map(c => "<h3 class=\"ci-sh ci-ch\">" + c[0] + "</h3><div class=\"ci-card\">" + c[1].map(r => ciRowHtml(r, b)).join("") + "</div>" +
+      (c[0] === "When" ? "<p class=\"ci-hint\" id=\"ci-ends\" aria-live=\"polite\">" + esc(endsWords(b, h.start)) + "</p>" : "")).join("") +
+    "<h3 class=\"ci-sh ci-ch\">Notes</h3><div class=\"ci-card ci-ncard\"><div class=\"ci-nts\">" + h.notes.map(noteBox).join("") + "</div>" +
+    (h.notes.length < NOTES_MOST ? addNoteBtn("ci-note-add", "ci-note-add") : "<p class=\"ci-hint\">That’s the most: " + NOTES_MOST + " notes.</p>") + "</div></div>";
+}
+/** Opens one row's panel (closing any other), or closes it (the same row again, or ""). focus: into the control, in the same
+    tap, so the keyboard comes up at once on a text row. */
+function ciOpen(k, focus) {
+  if (!held || !held.edit) return;
+  held.ciOpen = held.ciOpen === k ? "" : k;
+  $$(".ci-r[data-open]", dlg).forEach(r => { const on = r.dataset.k === held.ciOpen; r.dataset.open = on; $(".ci-rb", r).setAttribute("aria-expanded", on); $(".dk-fold", r).inert = !on; });
+  if (!held.ciOpen) return;
+  const row = $(".ci-r[data-k=\"" + held.ciOpen + "\"]", dlg), box = row && $(".dk-in", row), input = box && $("input", box);
+  if (input) { input.focus({ preventScroll: true }); try { const n = input.value.length; if (input.type !== "email" && input.type !== "time") input.setSelectionRange(n, n); } catch (e) {} }
+  else if (box && focus) { const el = $("[aria-pressed=true], [aria-checked=true], button:not([disabled])", box); if (el) focusQuietly(el); }
+  if (row) setTimeout(() => { const r = row.getBoundingClientRect(), d = dlg.getBoundingClientRect(), foot = $("#sfoot", dlg), bottom = foot ? foot.getBoundingClientRect().top : d.bottom;
+    const panelEnd = r.top + row.scrollHeight; if (r.top < d.top + 8 || panelEnd > bottom - 8) dlg.scrollTo({ top: dlg.scrollTop + Math.min(r.top - d.top - 12, panelEnd - bottom + 16), behavior: reduced() ? "auto" : "smooth" }); }, 320);
+}
+/** After a pick: the row's value and its panel follow (the end time under When follows Starts). */
+function ciFollow(k, redrawPanel) {
+  const r = ciRowOf(k), b = whoOf(sheetFor); if (!r || !b) return;
+  const v = $("[data-civ=\"" + k + "\"]", dlg); if (v) { v.innerHTML = ciValue(r, b); ciFit(); }
+  if (redrawPanel) { const box = $(".dk-in[data-p=\"" + k + "\"]", dlg); if (box) keepFocus(() => { box.innerHTML = r[2] === "time" ? ciTime(r) : ciChips(r); }); }
+  if (k === "start") { const el = $("#ci-ends", dlg); if (el) el.textContent = endsWords(b, held.edit.start); }
+  const err = $("#err", dlg); if (err && err.textContent) err.textContent = "";
 }
 /** Every note box as tall as what is in it. */
 function growNotes(only) { (only ? [only] : $$(".ci-nt textarea", dlg)).forEach(t => { t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; }); }
@@ -177,7 +258,7 @@ function infoChanges(b, out, edits) {
 /** Edit: the form takes the sheet's place, at its top. addNote = with a new empty note box at the end, in view and focused. */
 function infoEditOpen(addNote) {
   const id = sheetFor, b = whoOf(id); if (!b || id[0] !== "b" || !held || held.saving) return;
-  held.edit = editValues(b); held.source = null;
+  held.edit = editValues(b); held.source = null; held.ciOpen = ""; held.ciOther = {};
   if (addNote && held.edit.notes.length < NOTES_MOST) held.edit.notes.push("");
   const said = $("#said", dlg); if (said) said.textContent = "";
   openSheet(id, true); dlg.scrollTop = 0;
@@ -187,7 +268,7 @@ function infoEditOpen(addNote) {
 /** Back to what opens (Cancel with nothing changed, Discard, Escape, the dark layer, a swipe down), focus on Edit. */
 function infoBack() {
   discarding = false;
-  if (held) { held.edit = null; held.source = null; }
+  if (held) { held.edit = null; held.source = null; held.ciOpen = ""; held.ciOther = {}; }
   if (!whoOf(sheetFor)) { hide(); return; }
   openSheet(sheetFor, true); dlg.scrollTop = 0;
   focusQuietly($("[data-fid=ci-edit]", dlg));
@@ -198,7 +279,28 @@ function infoRedraw(focusSel) {
   const el = focusSel && $(focusSel, dlg); if (el) { el.scrollIntoView({ block: "nearest" }); el.focus({ preventScroll: true }); }
 }
 
+let ciBlurred = null;                     /* the text row a blur just closed, and when (an iPhone doesn't focus a tapped button) */
+/** A time picked on Starts or Set up: "16:30", or "" (not sure yet). */
+const ciSetTime = (k, v) => { const r = ciRowOf(k); if (!r || !held || !held.edit || held.saving) return; held.edit[r[3]] = v; ciFollow(k, true); };
 Object.assign(TAPS, {
+  "ci-row": el => {
+    if (!held || !held.edit || held.saving) return;
+    if (ciBlurred && ciBlurred.k === el.dataset.k && Date.now() - ciBlurred.at < 600) { ciBlurred = null; return; }      /* its own row tapped to close it: the box's blur closed it already */
+    ciOpen(el.dataset.k, keyed);
+  },
+  "ci-chip": el => { const r = ciRowOf(el.dataset.k); if (!r || !held || !held.edit || held.saving) return; held.edit[r[3]] = el.dataset.v; ciFollow(r[0], true); },
+  "ci-clear": el => {
+    const r = ciRowOf(el.dataset.k); if (!r || !held || !held.edit || held.saving) return; held.edit[r[3]] = ""; ciFollow(r[0], true);
+    focusQuietly($(".dk-in[data-p=\"" + r[0] + "\"] .dk-chip", dlg));
+  },
+  "ci-hour": el => ciSetTime(el.dataset.k, dkPad(+el.dataset.v) + ":00"),
+  "ci-min": el => { const r = ciRowOf(el.dataset.k); if (!r || !held || !held.edit || !isClock(held.edit[r[3]])) return; ciSetTime(el.dataset.k, held.edit[r[3]].slice(0, 3) + dkPad(+el.dataset.v)); },
+  "ci-notime": el => { const r = ciRowOf(el.dataset.k); if (!r || !held) return; held.ciOther = Object.assign({}, held.ciOther, { [r[3]]: false }); ciSetTime(el.dataset.k, ""); },
+  "ci-other": el => {
+    const r = ciRowOf(el.dataset.k); if (!r || !held || !held.edit || held.saving) return;
+    held.ciOther = Object.assign({}, held.ciOther, { [r[3]]: true }); ciFollow(r[0], true);
+    const box = $("#ci-" + r[0], dlg); if (box) focusQuietly(box);      /* the phone's own time box, only now, on his tap; the row shows what it holds as it changes */
+  },
   "ci-edit": () => infoEditOpen(false),
   "ci-add-note": () => infoEditOpen(true),
   "ci-note-add": () => {
@@ -224,8 +326,26 @@ dlg.addEventListener("input", e => {
   const t = e.target;
   if (t.dataset && t.dataset.ci) {
     held.edit[t.dataset.ci] = t.value;
+    const row = t.closest(".ci-r"); if (row) { const v = $("[data-civ]", row), r = ciRowOf(row.dataset.k), b = whoOf(sheetFor); if (v && r && b) { v.innerHTML = ciValue(r, b); ciFit(); } }      /* the row's value follows what is typed */
     if (t.dataset.ci === "start") { const el = $("#ci-ends", dlg), b = whoOf(sheetFor); if (el && b) el.textContent = endsWords(b, t.value); }
   } else if (t.dataset && t.dataset.note != null && t.tagName === "TEXTAREA") { held.edit.notes[+t.dataset.note] = t.value; growNotes(t); }
   else return;
   const err = $("#err", dlg); if (err && err.textContent) err.textContent = "";
+});
+/* The keyboard's Done (Enter) closes the row, focus back on it; Escape closes an open row before it closes the sheet */
+dlg.addEventListener("keydown", e => {
+  if (sheetKind !== "client" || !held || !held.edit || !held.ciOpen) return;
+  const k = held.ciOpen, inBox = e.target.closest && e.target.closest(".ci-r[data-k=\"" + k + "\"] input");
+  if (e.key === "Escape" || (e.key === "Enter" && inBox)) {
+    e.preventDefault(); e.stopPropagation();
+    ciOpen(k, false); focusQuietly($("[data-fid=ci-row-" + k + "]", dlg));
+  }
+}, true);
+/* Done on an iPhone's keyboard bar only takes the keyboard away: a text row whose box loses focus to nothing in its row closes */
+dlg.addEventListener("focusout", e => {
+  if (sheetKind !== "client" || !held || !held.edit || !held.ciOpen) return;
+  const row = e.target.closest && e.target.closest(".ci-r"), r = row && ciRowOf(row.dataset.k);
+  if (!r || r[2] === "time" || r[2] === "chips" || row.dataset.k !== held.ciOpen || (e.relatedTarget && row.contains(e.relatedTarget))) return;
+  if (e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest(".ci-rb")) return;      /* another row's tap opens that one */
+  setTimeout(() => { if (held && held.edit && held.ciOpen === row.dataset.k && !row.contains(document.activeElement)) { ciOpen(row.dataset.k, false); ciBlurred = { k: row.dataset.k, at: Date.now() }; } }, 0);
 });

@@ -242,7 +242,7 @@ function openDayCard(cell, item, byKey) {
   cardUnder(true);
   fc = { ov, card, faces: [$(".ffront", ov), back], scrim: $(".fcscrim", ov), tile: cell, iso: cell.dataset.iso, item, row: item.ref ? item.ref.row : 0, g, phase: "opening", byKey };
   const done = () => { if (!fc || fc.phase !== "opening") return; fc.phase = "open"; if (fc.byKey) focusForKeys($(".fact", ov)); else focusQuietly($("#fc-name", ov)); };
-  if (fcReduced()) { fp = { x: 0, y: 0, sx: .92, sy: .92, ry: 180, scrim: 0, op: 0 }; fcApply(); fcTween([{ to: { sx: 1, sy: 1, scrim: 1, op: 1 }, d: 220, e: FC_FADE }], done); }
+  if (fcReduced()) { fp = { x: 0, y: 0, sx: 1, sy: 1, ry: 180, scrim: 0, op: 0 }; fcApply(); fcTween([{ to: { scrim: 1, op: 1 }, d: MOVE.fade, e: FC_FADE }], done); }      /* version 52: Reduce Motion, a 200 ms fade both ways */
   else { fp = { x: g.dx, y: g.dy, sx: g.sx, sy: g.sy, ry: 0, scrim: 0, op: 1 }; fcApply(); fcTween([{ to: { x: 0, y: 0, sx: 1, sy: 1, ry: 180, scrim: 1 }, d: 480, e: FC_OUT }], done); }
   card.addEventListener("pointerdown", fcDown); card.addEventListener("pointermove", fcMove); card.addEventListener("pointerup", fcUp); card.addEventListener("pointercancel", fcUp);
   /* a button acts on its click (a tap or a key), not on the finger's lift: the click that follows a lift would land on the
@@ -250,14 +250,14 @@ function openDayCard(cell, item, byKey) {
   card.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-act]"); if (!b || !fc || fc.phase !== "open" || fc.dragged) return; e.preventDefault(); fcAct(b.dataset.act); });
   ov.addEventListener("wheel", e => e.preventDefault(), { passive: false });
   fc.scrim.addEventListener("click", () => closeDayCard());
-  if (!item.empty) holdTip();                                            /* the first client's card on this version: the hold's tip (version 28) */
+  if (!item.empty && cell.closest("#ymon")) holdTip();                   /* the hold's tip (version 28), only from the opened month, where there are days to hold (version 52) */
   if (item.booking) dsCardOpened(item.ref);                              /* its board, fetched if this device hasn't got it yet: the card doesn't wait (version 32) */
 }
 /** Flips the card back into its day, from wherever it is now. */
 function closeDayCard() {
   if (!fc || fc.phase === "closing") return;
   fc.phase = "closing"; fdrag = null;
-  if (fcReduced()) { fcTween([{ to: { sx: .92, sy: .92, scrim: 0, op: 0 }, d: 180, e: FC_FADE }], () => fcEnd()); return; }
+  if (fcReduced()) { fcTween([{ to: { scrim: 0, op: 0 }, d: MOVE.fade, e: FC_FADE }], () => fcEnd()); return; }
   const g = cardGeo(cardTile(), fc.g.H);
   fcTween([{ to: { x: g.dx, y: g.dy, sx: g.sx, sy: g.sy, ry: 0, scrim: 0 }, d: 430, e: FC_BACK }], () => fcEnd());
 }
@@ -267,7 +267,11 @@ function fcEnd(quiet) {
   cancelAnimationFrame(fraf); fraf = 0;
   const t = cardTile(), was = fc;
   if (t) t.style.visibility = ""; if (was.tile && was.tile !== t) was.tile.style.visibility = "";
-  was.ov.remove(); fc = null; fdrag = null; cardUnder(false);
+  /* version 52: a card still out (a button on it opens a sheet next) fades as the sheet slides up over it, never a blink */
+  /* it starts once the sheet coming up over it has been drawn, so a slow first frame of that sheet can't eat the fade */
+  if (quiet && was.phase !== "closing") { const ov = was.ov; moveOff(ov); requestAnimationFrame(() => requestAnimationFrame(() => { if (ov.isConnected) ov.animate([{ opacity: 1 }, { opacity: 0 }], { duration: MOVE.fade, easing: "ease", fill: "forwards" }).onfinish = () => ov.remove(); })); setTimeout(() => ov.remove(), 1000); }
+  else was.ov.remove();
+  fc = null; fdrag = null; cardUnder(false);
   if (!quiet && t) focusForKeys(t.matches("button") ? t : $(".pcb, .pill, .lce", t));          /* a row or a month tile (version 51) is the button itself */
 }
 /** A button on the card: the card goes, and its view opens over the calendar, as from the swipe. */
@@ -370,7 +374,7 @@ function fcMove(e) {
   }
   d.hist.push([e.clientX, e.clientY, e.timeStamp]);
   while (d.hist.length > 2 && e.timeStamp - d.hist[0][2] > 100) d.hist.shift();
-  if (fcReduced()) { fp.y = Math.max(0, dy); fp.scrim = 1 - Math.min(1, fp.y / 420) * .8; fcApply(); return; }
+  if (fcReduced()) { d.ry = Math.max(0, dy); return; }       /* version 52: with Reduce Motion nothing follows the finger; far enough down, it fades away */
   fcDragTo(d.bx, d.by, dx, dy);
 }
 function fcUp(e) {
@@ -380,7 +384,7 @@ function fcUp(e) {
   setTimeout(() => { if (fc) fc.dragged = false; }, 350);       /* the drag's own click is past: keys work again */
   const a = d.hist[0], z = d.hist[d.hist.length - 1], still = e && e.timeStamp - z[2] > 100;      /* held still before letting go: no flick (version 24) */
   const vy = still ? 0 : (z[1] - a[1]) / Math.max(1, z[2] - a[2]);
-  if (fp.y > 100 || vy > .5) closeDayCard();
+  if ((fcReduced() ? d.ry || 0 : fp.y) > 100 || vy > .5) closeDayCard();
   else { fc.phase = "open"; fcTween([{ to: { x: 0, y: 0, scrim: 1 }, d: 420, e: FC_SPRING }], null); }
 }
 document.addEventListener("keydown", e => { if (e.key === "Escape" && fc && !dlg.open) { e.preventDefault(); closeDayCard(); } });      /* with the Design sheet over it, Escape closes the sheet only */

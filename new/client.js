@@ -11,7 +11,7 @@
    Nothing has Undo: a payment logged by mistake is removed in History. A payment is never deleted: it is marked removed in
    the tracker, keeps its line in History, and counts for nothing. An enquiry has one sheet, as before. */
 
-let sheetFor = "", sheetPart = "", held = null, histOpen = false, barWas = null;      /* sheetPart "money": the Money sheet; "" the client sheet */
+let sheetFor = "", sheetPart = "", held = null, histOpen = false, barWas = null, clientView = "";      /* sheetPart "money": the Money sheet; "" the client sheet */
 const bookingAt = row => (S.data.bookings || []).find(b => b.row === row);
 const enquiryAt = row => (S.data.enquiries || []).find(q => q.row === row);
 const whoOf = id => !S.data || !id ? null : id[0] === "b" ? bookingAt(+id.slice(1)) : enquiryAt(+id.slice(1));
@@ -56,6 +56,9 @@ function openSheet(id, keep, said, part) {
   sheetFor = id;
   const booking = id[0] === "b", f = booking ? moneyOf(x) : null;
   const money = booking && sheetPart === "money", info = booking && !money, editing = info && !!held.edit;
+  const view = id + (money ? "m" : editing ? "e" : "v");
+  if (dlg.open && sheetKind === "client" && clientView !== view) swapNext = true;      /* version 52: another view of it (Money, Edit details, another client) cross-fades in place */
+  clientView = view;
   const body = !booking ? lookAHtml(x)                    /* version 44: look A (enquiries.js), each tap saved as it is made */
     : money ? bookingHead(x) + (f.cancelled ? cancelledPart(x) : f.free ? "<p class=\"none\">A free event: nothing to pay, and no bond.</p>" : payPart(x) + holdPart(x) + bondPart(x)) + historyPart(x)
     : editing ? infoEdit(x) : infoView(x);
@@ -64,7 +67,7 @@ function openSheet(id, keep, said, part) {
     : sheetFoot("<button class=\"btn big confirm\" type=\"button\" data-do=\"cs-confirm\" data-fid=\"cs-confirm\"" + (held.saving ? " disabled" : "") + ">" + (held.saving ? "Saving…" : "Confirm") + "</button>", said || slotSaid, said ? "" : slotErr)));
   dlg.setAttribute("aria-label", !booking ? "Enquiry" : money ? "Money" : editing ? "Edit details" : "Client");
   if (money && !f.cancelled) growBar(id, f);
-  if (info) { sheetReturn = editing ? infoBack : null; if (editing) growNotes(); }        /* Edit's Cancel, Escape, the dark layer and a swipe down go back to the view */
+  if (info) { sheetReturn = editing ? infoBack : null; if (editing) { growNotes(); ciFit(); } }        /* Edit's Cancel, Escape, the dark layer and a swipe down go back to the view */
 }
 SHEETS.client = {
   sync() { if (!whoOf(sheetFor)) { hide(); return; } keepFocus(() => openSheet(sheetFor, true)); },
@@ -518,7 +521,7 @@ async function confirmCancel() {
   if (sheetKind === "cancel") openSheet(id, false, said, arg.cancel ? "money" : "");      /* the Money sheet with the refund, or the client sheet with the new date */
 }
 Object.assign(TAPS, {
-  "cx-mode": el => { if (!cx || cx.saving) return; cx.mode = el.dataset.mode; SHEETS.cancel.sync(); const focus = cx.mode === "cancel" ? $("#cx-reason", dlg) : null; if (focus) focus.focus({ preventScroll: true }); },
+  "cx-mode": el => { if (!cx || cx.saving) return; if (cx.mode !== el.dataset.mode) swapNext = true; cx.mode = el.dataset.mode; SHEETS.cancel.sync(); const focus = cx.mode === "cancel" ? $("#cx-reason", dlg) : null; if (focus) focus.focus({ preventScroll: true }); },
   "cx-month": el => { if (!cx) return; const n = cx.ym[0] * 12 + cx.ym[1] + +el.dataset.by; cx.ym = [Math.floor(n / 12), n % 12]; SHEETS.cancel.sync(); },
   "cx-day": el => { if (!cx || cx.saving) return; cx.date = el.dataset.day; SHEETS.cancel.sync(); },
   "cx-confirm": () => confirmCancel()

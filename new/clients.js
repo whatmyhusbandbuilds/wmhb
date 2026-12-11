@@ -107,9 +107,13 @@ const itemOf = id => S.items.find(i => i.id === id);
 const statusWords = i => i.kind === "booked" ? "Booked (paid)" : i.kind === "deposit" ? "Deposit received (" + money(i.owing) + " to pay)" : i.kind === "done" ? "Done" + (i.owing > 0 ? " (" + money(i.owing) + " to pay)" : "")
   : i.kind === "waiting" ? "Waiting on deposit" : i.status === "New" ? "Enquiry: new" : "Enquiry: waiting on response";
 function badges(i) {
-  const t = statusWords(i);
+  /* version 52: what is due next, and when (wall.js dueNext), as the wall's rows say it: first and bold yellow with a clock
+     when it is soon, red once late. Deposit in with the balance's words beside it, the status drops its "($450 to pay)" */
+  const due = dueNext(i), t = due && i.kind === "deposit" ? "Deposit received" : statusWords(i);
+  const dueB = due ? "<span class=\"badge due" + (due.tone ? " " + due.tone : "") + "\">" + (due.tone === "soon" ? CLOCK : "") + esc(due.w) + "</span>" : "";
   const hold = i.booking && i.kind === "waiting" && heldOf(i.ref);            /* version 49: the day the date is held until */
-  return "<span class=\"badge " + i.kind + "\">" + esc(t) + "</span>" + (hold ? "<span class=\"badge " + (hold.ended ? "ended" : "held") + "\">" + esc(hold.words) + "</span>" : "") + (clashes(i) ? "<span class=\"badge clashb\">" + (i.booking ? "No guestbook free" : "Both guestbooks out") + "</span>" : "");
+  const late = i.booking && lateOf(i.ref), lateB = late ? "<span class=\"badge due late\">" + late.what + " " + late.days + " day" + (late.days === 1 ? "" : "s") + " late</span>" : "";
+  return lateB + (due && due.tone ? dueB : "") + "<span class=\"badge " + i.kind + "\">" + esc(t) + "</span>" + (due && !due.tone ? dueB : "") + (hold ? "<span class=\"badge " + (hold.ended ? "ended" : "held") + "\">" + esc(hold.words) + "</span>" : "") + (clashes(i) ? "<span class=\"badge clashb\">" + (i.booking ? "No guestbook free" : "Both guestbooks out") + "</span>" : "");
 }
 /* In a sentence a name loses any note in brackets: "Jess (example)" reads as "Jess". */
 const plain = i => withoutBrackets(i.name);
@@ -501,7 +505,7 @@ function rowHtml(i) {
   const p = i.date ? dParts(i.date) : null, mon = /^([A-Za-z]{3})[a-z]*\s+(\d{4})$/.exec(i.dateText);
   const when = (p ? "<span class=\"wd\">" + p.wd + "</span><span class=\"dt\">" + p.d + " " + p.mo + "</span>" : "<span class=\"wd\">No date</span><span class=\"dt\">" + esc(mon ? mon[1] + " " + mon[2] : i.dateText || "yet") + "</span>") + (i.booking ? timesHtml(i.ref) : "");
   /* how they got in touch shows only on the client sheet, not in the list */
-  const body = "<span class=\"when\">" + when + "</span><span class=\"who\"><span class=\"n\">" + esc(i.name) + "</span><span class=\"s\">" + esc([i.type, i.venue].filter(Boolean).join(", ")) + "</span><span class=\"bs\">" + badges(i) + "</span></span>";
+  const body = "<span class=\"when\">" + when + "</span><span class=\"who\"><span class=\"n\">" + esc(i.name) + todoChip(i) + (todoLeft(i) ? "<span class=\"sr\">, " + todoSaid(todoLeft(i)) + "</span>" : "") + "</span><span class=\"s\">" + esc([i.type, i.venue].filter(Boolean).join(", ")) + "</span><span class=\"bs\">" + badges(i) + "</span></span>";
   /* a booking shows its invoice number, the reference used everywhere. Tapping a row opens the client. */
   const row = "<button type=\"button\" class=\"row\" data-do=\"item\" data-item=\"" + i.id + "\" data-fid=\"r-" + i.id + "\" aria-haspopup=\"dialog\">" + body + (i.booking && txt(i.ref.invoice) ? "<span class=\"inv\">" + esc(i.ref.invoice) + "</span>" : "") + "</button>";
   if (!i.booking) return row;                                         /* an enquiry's row doesn't swipe: its sheet has Keen and the status */
@@ -744,12 +748,14 @@ function openHold(cell, list, byKey) {
   /* beside the day: above it, or below it when there is no room above (the phone's top bar covers the top) */
   const m = $(".holdm", wrap), r = cell.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight, topMin = phone() ? $(".bar.ph").getBoundingClientRect().bottom + 6 : 8;
   const left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)), above = r.top - h - 8;
-  m.style.left = left + "px"; m.style.top = (above >= topMin ? above : Math.min(innerHeight - h - 8, r.bottom + 8)) + "px";
+  const top = above >= topMin ? above : Math.min(innerHeight - h - 8, r.bottom + 8);
+  m.style.left = left + "px"; m.style.top = top + "px";
+  m.style.transformOrigin = Math.round(r.left + r.width / 2 - left) + "px " + (top < r.top ? h : 0) + "px";      /* version 52: it pops out of its day, and shrinks back into it */
   if (byKey) { const first = $("button.qbtn, button.holdc", m); if (first) first.focus({ preventScroll: true }); }      /* not after a touch or a click: no ring round Board (version 22) */
 }
 function closeHold(quiet) {
   const wrap = $("#holdm"); if (!wrap) return;
-  wrap.remove();
+  moveOff(wrap); moveAway($(".holdm", wrap), $(".holdscrim", wrap), "shrink", () => wrap.remove());      /* version 52: back into its day as the dark layer fades */
   if (!quiet && holdFrom) { const back = $(".pcb, .pill", holdFrom); if (back && !dlg.open) focusForKeys(back); }
 }
 document.addEventListener("keydown", e => { if (e.key === "Escape" && $("#holdm")) { e.preventDefault(); closeHold(); } });

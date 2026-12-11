@@ -55,14 +55,64 @@ function beyond(st, way) {
 /* ---------- the words: a month in words, why it needs him, and what a row's status line says ---------- */
 const KIND_WORDS = [["booked", "booked", "booked"], ["deposit", "deposit received", "deposit received"], ["waiting", "waiting on deposit", "waiting on deposit"], ["enquiry", "enquiry", "enquiries"], ["done", "done", "done"]];
 const monthSaid = its => KIND_WORDS.map(k => [k, its.filter(i => i.kind === k[0]).length]).filter(x => x[1]).map(x => x[1] + " " + (x[1] === 1 ? x[0][1] : x[0][2])).join(", ");
+/* ---------- what needs him (version 52, Aadil 11 Dec 2026: "the wall says none of it") ----------
+   Aadil's two numbers, in this one place so he can change them: money due in this many days or fewer counts as soon (bold
+   yellow with a clock, and the month's red "!"), and a booking this many days or fewer from its event with checklist rows still
+   to do lights the "!" and turns its "N to do" chip red. */
+const NEEDS = { due: 7, close: 14 };
+/** Days from today to a day: 0 today, 1 tomorrow, below 0 gone. */
+const daysTo = iso => Math.round((ms(iso) - ms(todayIso())) / DAY);
+const CLOCK = "<svg class=\"yclk\" aria-hidden=\"true\" width=\"12\" height=\"12\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M12 7.5V12l3 2\"/></svg>";
+/**
+ * The next money due on a booking, and when: { w, said, tone } or null. tone: "late", "soon" (in NEEDS.due days or fewer) or "".
+ *  - booked and paid, bond not paid: "Bond due tomorrow", by the date the card shows beside the shield (moneyOf's balanceDue);
+ *    past it, "Bond late, was due Sat 28 Nov" (lateOf knows only the deposit and the final payment);
+ *  - deposit in: "Balance $450 due Sat 9 Jan", by the date Money's "Next:" shows;
+ *  - waiting on deposit: only close in, when the deposit is due with the rest (version 49: otherwise it has a hold, not a due day).
+ * Money lateOf already calls late ("Deposit 2 days late") is left to it, so it is never said twice.
+ */
+function dueNext(i) {
+  if (!i.booking) return null;
+  const f = moneyOf(i.ref); if (f.cancelled || f.past || f.free) return null;
+  let what, iso;
+  if (i.kind === "booked") { if (f.bond !== "due" || !f.balanceDue) return null; what = "Bond"; iso = f.balanceDue; }
+  else if (i.kind === "deposit" || i.kind === "waiting") {
+    const n = f.next; if (!n || !n.due || lateOf(i.ref)) return null;
+    what = n.what === "Balance" ? "Balance " + money(n.amount) : n.what; iso = n.due;
+  } else return null;
+  const d = daysTo(iso), who = plain(i) + "’s " + (what.startsWith("Balance") ? "balance" : what.toLowerCase());
+  if (d < 0) return { w: what + " late, was due " + heldDay(iso), said: who + " " + -d + " day" + (d === -1 ? "" : "s") + " late", tone: "late" };
+  const when = d === 0 ? "today" : d === 1 ? "tomorrow" : d <= NEEDS.due ? "in " + d + " days" : heldDay(iso);
+  return { w: what + " due " + when, said: who + " due " + when, tone: d <= NEEDS.due ? "soon" : "" };
+}
+/** How many checklist rows are left: the card's own count (checklistLeft), so the two never disagree. Null when there is no chip. */
+const todoLeft = i => i.booking ? checklistLeft(i.ref) || null : null;
+/** The event is NEEDS.close days away or fewer. */
+const todoClose = i => !!i.date && daysTo(i.date) <= NEEDS.close;
+const todoSaid = n => n + " thing" + (n === 1 ? "" : "s") + " still to do";
+/** The "4 to do" chip on a row's name line: a dark tag with the gold checklist icon, red with white words close to the event.
+    Not a button: the row opens the card, and the row's own name says it. */
+function todoChip(i) {
+  const n = todoLeft(i); if (!n) return "";
+  return "<span class=\"ytodo" + (todoClose(i) ? " close" : "") + "\" aria-hidden=\"true\"><svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\">" + QUICK_ICON.details + "</svg>" + n + " to do</span>";
+}
+/** The checklist rows still to do that the status line doesn't already say (the money rows: the deposit, the full payment and
+    the bond have their own words), by their own names in lowercase, in the checklist's order: "start time, design, sticker". */
+function todoNames(i) {
+  if (!todoLeft(i)) return "";
+  return readyOf({ b: i.ref, f: moneyOf(i.ref) }).filter(r => !r.done && !["deposit", "fee", "bond"].includes(r.key)).map(r => r.label.toLowerCase()).join(", ");
+}
 /** Why a month needs him (the red "!"): money late, a hold that has ended, a follow-up due or an enquiry so close it would be
-    due now, a day with more bookings than guestbooks (or an enquiry on a day both are out), a bond to return. In words. */
+    due now, a day with more bookings than guestbooks (or an enquiry on a day both are out), a bond to return; and since version
+    52, money due soon, a bond gone late, and things still to do close to the day. In words. */
 function needsOf(its) {
   const why = [], add = w => { if (!why.includes(w)) why.push(w); }, own = i => plain(i) + "’s";
   its.forEach(i => {
     if (i.booking) {
-      const late = lateOf(i.ref), f = moneyOf(i.ref), hold = i.kind === "waiting" && heldOf(i.ref);
+      const late = lateOf(i.ref), f = moneyOf(i.ref), hold = i.kind === "waiting" && heldOf(i.ref), due = dueNext(i), left = todoLeft(i);
       if (late) add(own(i) + " " + late.what.toLowerCase() + " " + late.days + " day" + (late.days === 1 ? "" : "s") + " late");
+      if (due && due.tone) add(due.said);
+      if (left && todoClose(i)) add(plain(i) + " has " + left + " thing" + (left === 1 ? "" : "s") + " to do before " + fmt(i.date));
       if (hold && hold.ended) add(own(i) + " hold ended");
       if (f.past && !f.cancelled && f.bond === "held") add(own(i) + " bond to return");
     } else {
@@ -74,22 +124,35 @@ function needsOf(its) {
   });
   return why;
 }
-/** A row's status line, in words: where they are up to, then everything the day tile's marks used to say (version 51). */
-function rowWords(i) {
-  const out = [statusWords(i)];
+/** One row needs him: it alone would light its month's "!". */
+const needsHim = i => needsOf([i]).length > 0;
+/**
+ * A row's status line, in parts: [{ w, tone, lead }]. What needs him comes first (version 52), then where they are up to, then
+ * the rest. tone: "late" (red), "soon" (bold yellow with a clock) or "". full (the opened month) ends with what is left to do.
+ */
+function rowParts(i, full) {
+  const lead = [], rest = [], put = (w, tone, first) => (first ? lead : rest).push({ w, tone: tone || "" });
+  let status = statusWords(i);
   if (i.booking) {
-    const f = moneyOf(i.ref), hold = i.kind === "waiting" && heldOf(i.ref), late = lateOf(i.ref);
-    if (hold) out.push(hold.words);
-    if (late) out.push(late.what + " " + late.days + " day" + (late.days === 1 ? "" : "s") + " late");
-    if (i.kind === "booked" && f.bond !== "none") out.push(f.bond === "held" || f.bond === "back" ? "Bond paid" : "Bond still to pay");
-    if (f.past && !f.cancelled && f.bond === "held") out.push("Bond to return");
+    const f = moneyOf(i.ref), hold = i.kind === "waiting" && heldOf(i.ref), late = lateOf(i.ref), due = dueNext(i);
+    if (late) put(late.what + " " + late.days + " day" + (late.days === 1 ? "" : "s") + " late", "late", true);
+    if (due) put(due.w, due.tone, !!due.tone);
+    if (due && i.kind === "deposit") status = "Deposit received";           /* the balance's own words say what is left to pay */
+    if (hold) put(hold.words, "", hold.ended);
+    if (i.kind === "booked") { if (f.bond === "held" || f.bond === "back") put("Bond paid"); else if (f.bond === "due" && !due) put("Bond still to pay"); }      /* no day to tell yet */
+    if (f.past && !f.cancelled && f.bond === "held") put("Bond to return", "", true);
   } else {
-    if (i.due) out.push("Follow-up due");
-    if (urgentEnquiry(i.ref)) out.push("Close in: everything due when they book");
+    if (i.due) put("Follow-up due", "", true);
+    if (urgentEnquiry(i.ref)) put("Close in: everything due when they book", "", true);
   }
-  if (clashes(i)) out.push(i.booking ? "No guestbook free" : "Both guestbooks out");
+  if (clashes(i)) put(i.booking ? "No guestbook free" : "Both guestbooks out", "", true);
+  const out = lead.map(x => Object.assign(x, { lead: true })).concat({ w: status, tone: "" }, rest);
+  const left = full && todoNames(i);
+  if (left) out.push({ w: "To do: " + left, tone: "" });
   return out;
 }
+/** The words alone, as a list (spoken, and the laptop's list). */
+const rowWords = (i, full) => rowParts(i, full).map(x => x.w);
 /** A day's dot (a tile's) or round day (the opened month's): the most urgent booking on it, else an enquiry (red when a follow-up is due). */
 const dayTone = its => { const bk = its.filter(i => i.booking).sort((a, b) => URGENT[a.kind] - URGENT[b.kind])[0]; return bk ? bk.kind : its.length ? (its.some(i => i.due) ? "fu" : "enquiry") : ""; };
 const CHEV_R = "<svg aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\"><path d=\"M9 5l7 7-7 7\"/></svg>";
@@ -131,15 +194,18 @@ function tileHtml(mo, first, today) {
     "<span class=\"wth\"><span class=\"wtn\">" + MO[m] + (first || m === 0 ? " <i>" + y + "</i>" : "") + "</span><span class=\"wtr\">" + (why.length ? "<b class=\"wtb\">!</b>" : "") + (n ? "<b class=\"wtc\">" + n + "</b>" : "") + "</span></span>" +
     "<span class=\"wtd\" aria-hidden=\"true\">" + dots + "</span></button>";
 }
-/** A row for one booking or enquiry in the picked month: the weekday and day, the name and the kind of event, then the status
-    line with its dot. On a day with two bookings the guestbook letter leads the name. where: "wp" (the panel) or "ym" (the opened month). */
+/** A row for one booking or enquiry in the picked month: the weekday and day, the name and the kind of event with the "4 to do"
+    chip at its right, then the status line with its dot, what needs him first (version 52). On a day with two bookings the
+    guestbook letter leads the name. where: "wp" (the panel: two lines, the status line cut with an ellipsis) or "ym" (the opened
+    month: it says it all and may wrap, ending with what is left to do). */
 function wrowHtml(i, where) {
-  const p = dParts(i.date), kindOf = i.booking ? typeShown(i.ref) : i.type, words = rowWords(i), gb = i.booking && i.gb ? i.gb + ": " : "";
-  const title = gb + i.name + (kindOf ? ", " + kindOf : "");
-  const label = plain(i) + (i.booking && i.gb != null ? ", " + gbSaid(i) : "") + (kindOf ? ", " + kindOf : "") + ", " + fmt(i.date) + ": " + words.join(", ") + ". Open their card";
+  const p = dParts(i.date), kindOf = i.booking ? typeShown(i.ref) : i.type, gb = i.booking && i.gb ? i.gb + ": " : "";
+  const parts = rowParts(i, where === "ym"), left = todoLeft(i), title = gb + i.name + (kindOf ? ", " + kindOf : "");
+  const label = plain(i) + (i.booking && i.gb != null ? ", " + gbSaid(i) : "") + (kindOf ? ", " + kindOf : "") + ", " + fmt(i.date) + (left ? ", " + todoSaid(left) : "") + ": " + rowWords(i, true).join(", ") + ". Open their card";
+  const line = parts.map(x => x.tone ? "<b class=\"y" + x.tone + "\">" + (x.tone === "soon" ? CLOCK : "") + esc(x.w) + "</b>" : esc(x.w)).join(" · ");
   return "<button type=\"button\" class=\"yrow wm-track\" data-do=\"yrow\" data-item=\"" + i.id + "\" data-iso=\"" + i.date + "\" data-fid=\"" + where + "-" + i.id + "\" aria-haspopup=\"dialog\" aria-label=\"" + esc(label) + "\">" +
     "<span class=\"yrd\" aria-hidden=\"true\"><span>" + p.wd + "</span><b>" + p.d + "</b></span>" +
-    "<span class=\"yrw\" aria-hidden=\"true\"><span class=\"yrn\">" + esc(title) + "</span><span class=\"yrs\"><i class=\"yd " + (i.booking ? i.kind : i.due ? "fu" : "enquiry") + "\"></i><span>" + esc(words.join(" · ")) + "</span></span></span>" + CHEV_R + "</button>";
+    "<span class=\"yrw\" aria-hidden=\"true\"><span class=\"yrnl\"><span class=\"yrn\">" + esc(title) + "</span>" + todoChip(i) + "</span><span class=\"yrs\"><i class=\"yd " + (i.booking ? i.kind : i.due ? "fu" : "enquiry") + "\"></i><span class=\"yrt\">" + line + "</span></span></span>" + CHEV_R + "</button>";
 }
 /** What an empty month says: on Past, with a filter on, or free. */
 function emptyWords(n) {
@@ -148,13 +214,17 @@ function emptyWords(n) {
   return n < nowIx() ? "No events in " + name + "." : "Nothing booked. Every date in " + name + " is free.";
 }
 const addWords = n => "Add a booking in " + MONTHS[ixYm(n)[1]];
-/** The panel under the twelve months: the picked month's title, Open month (or See all N), the gold +, its first two rows. */
+/** The panel under the twelve months: the picked month's title, Open month (or See all N), the gold +, two of its rows. */
 function panelHtml() {
   const n = ymIx(), its = monthItems(n), past = n < nowIx();
+  /* version 52: the two rows lead with what needs him (anything that lights the "!"), then today onwards, then days gone; each
+     group by date. See all and the opened month stay in date order. */
+  const today = todayIso(), rank = i => needsHim(i) ? 0 : i.date >= today ? 1 : 2;
+  const two = its.map((i, k) => [rank(i), k, i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, 2).map(x => x[2]);
   return "<div class=\"wph\"><h2 id=\"wp-title\">" + ixName(n, true) + "</h2>" +
     "<button type=\"button\" class=\"wpo\" data-do=\"wopen\" data-fid=\"wopen\" aria-haspopup=\"dialog\" aria-label=\"" + (its.length > 2 ? "See all " + its.length + " in " : "Open ") + MONTHS[S.ym[1]] + "\"><span>" + (its.length > 2 ? "See all " + its.length : "Open month") + "</span></button>" +
     (!past && its.length ? "<button type=\"button\" class=\"wpa k-gold\" data-do=\"wadd\" data-fid=\"wadd\" aria-haspopup=\"dialog\" aria-label=\"" + addWords(n) + "\">" + ADD_PLUS + "</button>" : "") + "</div>" +
-    (its.length ? "<div class=\"wprows\">" + its.slice(0, 2).map(i => wrowHtml(i, "wp")).join("") + "</div>"
+    (its.length ? "<div class=\"wprows\">" + two.map(i => wrowHtml(i, "wp")).join("") + "</div>"
       : "<div class=\"wpempty\"><p>" + esc(emptyWords(n)) + "</p>" + (past ? "" : "<button type=\"button\" class=\"wpwide k-gold\" data-do=\"wadd\" data-fid=\"wadd\" aria-haspopup=\"dialog\">" + addWords(n) + "</button>") + "</div>");
 }
 /** The quiet line under the months: what lies past them, and the way back once it has moved on. */
@@ -250,6 +320,9 @@ function monthUnder(on) { UNDER.forEach(s => { const el = $(s); if (el) el.inert
 function openMonth(from) {
   if ($("#ymon") || !phone()) return;
   closeHold(true);
+  /* version 52: still leaving? the new one carries on from where that one had got to */
+  const was = $(".ymon.going"), wasAt = was ? moveAt($(".ymsheet", was)) : null, wasDim = was ? moveAt($(".ymscrim", was)).o : 1;
+  if (was) was.remove();
   ymFrom = from && from.dataset.fid || "";
   const wrap = document.createElement("div"); wrap.className = "ymon"; wrap.id = "ymon";
   wrap.innerHTML = "<button class=\"ymscrim\" type=\"button\" data-do=\"ym-close\" tabindex=\"-1\" aria-label=\"Close the month\"></button>" +
@@ -259,22 +332,26 @@ function openMonth(from) {
   $("#app").appendChild(wrap);
   monthUnder(true); lockPage();
   drawMonth();
+  if (wasAt) {
+    const sheet = $(".ymsheet", wrap), scrim = $(".ymscrim", wrap);
+    sheet.style.animation = scrim.style.animation = "none";
+    sheet.animate([{ transform: "translateY(" + wasAt.y + "px)", opacity: wasAt.o }, { transform: "translateY(0)", opacity: 1 }], { duration: lessMotion() ? MOVE.fade : MOVE.open, easing: MOVE.ease });
+    scrim.animate([{ opacity: wasDim }, { opacity: 1 }], { duration: lessMotion() ? MOVE.fade : 260, easing: "ease" });
+  }
   if (keyed) focusForKeys($(".ymx", wrap)); else focusQuietly($("#ym-title", wrap));
 }
-/** quiet: something else takes focus next (or the screen is going). */
-function closeMonth(quiet) {
-  const wrap = $("#ymon"); if (!wrap || wrap.classList.contains("going")) return;
+/** quiet: something else takes focus next (or the screen is going). v: after a flick, the finger's speed (px a ms).
+    Version 52: it slides back down the way it came, from wherever it is, and the dark layer fades with it, by every way of
+    closing it; the wall can be reached, the page is let go and focus goes back at once, while it slides. */
+function closeMonth(quiet, v) {
+  const wrap = $("#ymon"); if (!wrap) return;
   closeHold(true);
-  const sheet = $(".ymsheet", wrap), done = () => {
-    wrap.remove(); monthUnder(false); if (!dlg.open) unlockPage();
-    const back = ymFrom && $("[data-fid=\"" + ymFrom + "\"]");
-    if (!quiet && back) focusQuietly(back);
-  };
-  if (quiet) { done(); return; }
-  wrap.classList.add("going");
-  const fade = reduced(); sheet.style.transition = fade ? "opacity 200ms ease" : "transform 280ms cubic-bezier(.32,.72,0,1)";
-  if (fade) sheet.style.opacity = "0"; else sheet.style.transform = "translateY(" + (sheet.offsetHeight + 40) + "px)";
-  setTimeout(done, fade ? 210 : 290);
+  const sheet = $(".ymsheet", wrap), scrim = $(".ymscrim", wrap);
+  ymd = null; moveOff(wrap); wrap.classList.add("going");
+  moveAway(sheet, scrim, "down", () => wrap.remove(), v);
+  monthUnder(false); if (!dlg.open) unlockPage();
+  const back = ymFrom && $("[data-fid=\"" + ymFrom + "\"]");
+  if (!quiet && back) focusQuietly(back);
 }
 /** The opened month's days: round, Monday first, real numbers. Each does what a day does today (clients.js: TAPS item, day,
     empty; the hold), so the ids and the data-do are the calendar's own. */
@@ -341,9 +418,9 @@ document.addEventListener("touchstart", e => {
   const sheet = e.target.closest && e.target.closest("#ymon .ymsheet"), wrap = $("#ymon");
   if (!wrap) return;
   if (!sheet) { if (e.target.closest && e.target.closest(".ymscrim")) ymd = { scrim: true }; return; }
-  if (e.touches.length !== 1 || wrap.classList.contains("going")) return;
+  if (e.touches.length !== 1) return;
   const t = e.touches[0], r = sheet.getBoundingClientRect();
-  ymd = { sheet, body: $("#ymbody", sheet), x: t.clientX, y: t.clientY, top: t.clientY - r.top < 64 || !!e.target.closest(".grab, .ymhead"), at0: sheet.scrollTop, way: "", dx: 0, dy: 0, hist: [[t.clientX, t.clientY, e.timeStamp]] };
+  ymd = { sheet, body: $("#ymbody", sheet), x: t.clientX, y: t.clientY, top: t.clientY - r.top < 64 || !!e.target.closest(".grab, .ymhead"), at0: sheet.scrollTop, way: "", dx: 0, dy: 0, base: 0, hist: [[t.clientX, t.clientY, e.timeStamp]] };
 }, { passive: true });
 document.addEventListener("touchmove", e => {
   const d = ymd; if (!d) return;
@@ -357,13 +434,14 @@ document.addEventListener("touchmove", e => {
     else if (dy > 0 && (d.top || d.sheet.scrollTop <= 0)) d.way = "y";
     else { d.off = true; return; }                                    /* up, or down inside the scrolled sheet: it scrolls */
     closeHold(true);
+    if (d.way === "y" && !reduced()) d.base = moveHold(d.sheet).y;    /* still sliding up: the finger takes it from where it has got to */
   }
   if (e.cancelable) e.preventDefault();
   d.dx = dx; d.dy = dy;
   d.hist.push([t.clientX, t.clientY, e.timeStamp]); while (d.hist.length > 2 && e.timeStamp - d.hist[0][2] > 100) d.hist.shift();
   if (reduced()) return;                                              /* with Reduce Motion nothing follows the finger */
   if (d.way === "x") { d.body.style.transition = "none"; d.body.style.transform = "translateX(" + dx + "px)"; d.body.style.opacity = String(Math.max(.4, 1 - Math.abs(dx) / 500)); }
-  else { d.sheet.style.transition = "none"; d.sheet.style.transform = "translateY(" + Math.max(0, dy) + "px)"; }
+  else { d.sheet.style.transition = "none"; d.sheet.style.transform = "translateY(" + Math.max(0, d.base + dy) + "px)"; }
 }, { passive: false });
 const ymLetGo = e => {
   const d = ymd; ymd = null;
@@ -379,9 +457,9 @@ const ymLetGo = e => {
     if (by) { d.body.style.transition = "none"; monthStep(by); }
     return;
   }
-  const away = d.dy > d.sheet.offsetHeight * .25 || (vy > .5 && d.dy > 10);
-  if (away) { closeMonth(); return; }
-  d.sheet.style.transition = reduced() ? "none" : "transform 380ms cubic-bezier(.32,.72,0,1)"; d.sheet.style.transform = "";
+  const away = d.base + d.dy > d.sheet.offsetHeight * .25 || (vy > .5 && d.dy > 10);
+  if (away) { closeMonth(false, vy); return; }
+  moveBack(d.sheet);                                                  /* not far enough: it springs back, no bounce */
 };
 document.addEventListener("touchend", ymLetGo); document.addEventListener("touchcancel", ymLetGo);
 /* the tap that ends a swipe opens nothing */

@@ -492,6 +492,8 @@ function dsDraw() {
   const b = ds && dsAt(ds.row); if (!b) { hide(); return; }
   const board = ds.page === "board";
   const said = sheetKind === "design" && $("#said", dlg) ? $("#said", dlg).textContent : "";
+  if (dlg.open && sheetKind === "design" && ds.drawn !== ds.page) swapNext = true;      /* version 52: another page of the Design sheet cross-fades in place */
+  ds.drawn = ds.page;
   show("design", ds.page === "pick" ? dsPickHtml(b) : board ? dsBoardHtml(b) : dsAddHtml(b, ds.page === "edit"), "dssheet" + (board && !phone() ? " wide" : ""));
   dlg.setAttribute("aria-label", ds.page === "pick" ? dsPickTitle() : board ? "Design, " + b.client : ds.page === "edit" ? "Edit uploads" : "Design");
   const slot = $("#said", dlg); if (slot && said) slot.textContent = said;
