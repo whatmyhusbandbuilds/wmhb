@@ -179,7 +179,7 @@ function dbTasks() {
   const id = x => txt(x.b.id) || "r" + x.b.row, add = (kind, key, title, detail, open) => out.push({ kind, key: kind + ":" + key, title, detail, open });
   booked.filter(x => x.f.date && x.f.date >= today && x.f.date <= addDays(today, 2)).forEach(x => {
     const hours = firstNumber(x.b.eventDay && x.b.eventDay.hours), where = [txt(x.b.venue), txt(x.b.suburb)].filter(Boolean).join(", "), w = dbWall(x.b), left = w && todoLeft(w);
-    add("event", id(x), "Pack and test the board for " + x.b.client, [dbDayWords(x.f.date, today), where, hours ? dbPlural(hours, "hour") : "", x.f.free ? "free event" : "", left ? left + " to do" : ""].filter(Boolean).join(", "), "b" + x.b.row);
+    add("event", id(x), "Pack and test the board for " + x.b.client, [dbDayWords(x.f.date, today), where, hours ? dbPlural(hours, "hour") : "", x.f.free ? "free event" : "", left ? left + "\u00a0to\u00a0do" : ""      /* the wall's chip, kept on one line */].filter(Boolean).join(", "), "b" + x.b.row);
   });
   booked.filter(x => /send\s+videos?/i.test(txt(x.b.nextStep))).sort(dbByDate).forEach(x => add("video", id(x), "Send videos to " + x.b.client, x.f.date ? "Their event was " + fmt(x.f.date) : "Next step on the tracker", "b" + x.b.row));
   dbOpenEnquiries().filter(e => e.kind === "new" || (e.follow && e.follow.due)).sort((a, b) => (a.key || "9") < (b.key || "9") ? -1 : (a.key || "9") > (b.key || "9") ? 1 : a.q.row - b.q.row).forEach(e => {
@@ -227,6 +227,7 @@ function dbTodayHtml() {
 
 /* ---------- the screen ---------- */
 SCREENS.dashboard = {
+  cls: () => " dbv",
   html: () => "<div class=\"db\" data-screen=\"dashboard\"><div id=\"db-lead\"></div>" +
     "<section class=\"db-trend wm-card\" aria-labelledby=\"db-h-trend\"><div class=\"db-sh\"><h2 id=\"db-h-trend\">How it’s going</h2><p>Booked value by the month of the event</p></div><div id=\"db-graph\" class=\"db-graph\"></div>" + DB_KEY + "</section>" +
     "<div class=\"db-cols\"><section class=\"db-grow\" aria-labelledby=\"db-h-grow\" id=\"db-grow\"></section><section class=\"db-day\" aria-labelledby=\"db-h-today\" id=\"db-today\"></section></div></div>",
