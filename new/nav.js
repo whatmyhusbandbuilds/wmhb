@@ -8,6 +8,8 @@
    from Aadil's reference). Screen and Board, the two sides of the old Designs, moved into More. A screen opened from More
    lights none of them. */
 const TB_ICONS = {
+  dashboard: ["<path d=\"M3.5 17.5l5-6 4 3.5 7.5-9\"/><path d=\"M3.5 20.5h17\"/>",      /* version 53: a small line graph; filled when on, the area under it */
+    "<path d=\"M3.5 17.6l5-6.1 4 3.5 7.5-9.1V19H3.5z\"/><path d=\"M3.5 20.8h17\" fill=\"none\" stroke-width=\"1.9\"/>"],
   clients: ["<rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4\"/>",
     "<path d=\"M3.5 9.1V7a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v2.1zM3.5 10.9h17V18a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z\"/><path d=\"M8 3v3.2M16 3v3.2\" fill=\"none\" stroke-width=\"1.9\"/>"],
   money: [DOLLAR, DOLLAR.replace("stroke-width=\"2.3\"", "fill=\"none\" stroke-width=\"3\"")],
@@ -19,7 +21,7 @@ const TB_ICONS = {
   prices: ["<path d=\"M3.5 12.2V4.5h7.7l9.3 9.3-7.7 7.7z\"/><circle cx=\"8\" cy=\"9\" r=\"1.4\"/>",
     "<path d=\"M3.5 12.2V4.5h7.7l9.3 9.3-7.7 7.7zM8 7.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3z\"/>"]
 };
-const SECTIONS = [["clients", "Calendar"], ["enquiries", "Enquiries"], ["money", "Money"], ["prices", "Prices"]];      /* version 44: Enquiries second */
+const SECTIONS = [["dashboard", "Dashboard"], ["clients", "Calendar"], ["enquiries", "Enquiries"], ["money", "Money"], ["prices", "Prices"]];      /* version 44: Enquiries second; version 53: the Dashboard first */
 /** The section that is on; none on a screen from More (Screen and Board too, since version 32). */
 const sectionNow = () => SECTIONS.some(s => s[0] === S.tab) ? S.tab : "";
 let lensAt = -1;                          /* the section the lens is under (its place), or -1 while it is faded out */

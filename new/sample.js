@@ -70,7 +70,9 @@ function demoServer(fn, arg) {
     const cost = (days, what, type, amount, inv, more) => Object.assign({ date: at(days), what, type, amount, invoice: inv ? ref("INV", inv) : "", notes: "", removed: "", receipt: "", items: [] }, more || {});
     demoDb = {
       bookings: [
-        bk(5, 1, "City Expo", at(-25), "Expo / show", "Showgrounds", "Market hire", 250),
+        /* version 53, the Dashboard: City Expo's videos went and its clips are cleared, so its Next step is Ask for review; Olivia's
+           videos haven't gone (Send videos) */
+        bk(5, 1, "City Expo", at(-25), "Expo / show", "Showgrounds", "Market hire", 250, { videos: { sent: at(-22), clipsOk: "Yes" } }),
         bk(6, 2, "Olivia", at(-10), "Birthday", "Golf Resort", "Celebration hire", 910),
         /* version 41: Charlotte's booking email went and her deposit is in, so You're booked is ready to make; Tane has paid in full and his is a draft */
         on(bk(7, 3, "Charlotte", at(17), "Birthday", "City Hotel", "Celebration hire", 1150, { emailDraft: "sampledraft3", emailThread: "samplethread3", invoiceSent: at(-14), email: "charlotte@example.com", gotInTouch: "Email", notes: "Surprise for her partner: keep it off Instagram until the night\nGuests from 7pm, speeches at 8" }), { venueConfirmed: "Yes" }, { names: "Charlotte's 30th", files: { screen: "sampledesignfile000101", sticker: "", top: "", bottom: "" } }),
@@ -104,7 +106,7 @@ function demoServer(fn, arg) {
         bk(20, 16, "Aria and Ben", mon(14, 20), "Wedding", "Sample Vineyard", "Forever", 1170, { invoiceSent: at(-30), gotInTouch: "Instagram", handle: "@sample.ariaben" }),
         bk(21, 17, "Kate and Wiremu", mon(22, 14), "Wedding", "Sample Gardens", "Forever", 1170, { invoiceSent: at(-14), gotInTouch: "Email", email: "katewiremu@example.com" }),
         bk(22, 18, "Isla", mon(27, 6), "Wedding", "Sample Lodge", "Forever", 1170, { invoiceSent: at(-8), gotInTouch: "Instagram", handle: "@sample.isla" }),
-        bk(23, 0, "Sample Community Fair", mon(-14, 5), "Expo / show", "Sample Park", "Free event", 0, { invoice: "" }),
+        bk(23, 0, "Sample Community Fair", mon(-14, 5), "Expo / show", "Sample Park", "Free event", 0, { invoice: "", videos: { sent: mon(-14, 8), clipsOk: "Yes", review: "Google, 5 stars" } }),      /* version 53: the one review logged */
         /* version 52, what needs him: a wedding booked and paid with its bond due tomorrow and four things to do (the bond, start
            time, design and sticker); a balance due in 5 days; a bond gone late (with four to do, 12 days out); an event 10 days out
            with two things still to do; and one with nothing left */
@@ -126,7 +128,11 @@ function demoServer(fn, arg) {
         eq(9, "Ella Morgan", "Instagram @sample.ella", "Birthday", MONTHS[dParts(at(245)).m] + " " + dParts(at(245)).y, "", "New"),
         eq(7, "Hannah Reid", "Phone 021 555 0123", "Wedding", long(at(108)), "Venue: Waikato", "Waiting on deposit", "Moved to bookings", "B-0006"),
         /* version 51: an enquiry on the day both guestbooks are out, six months on (the wall's red "!" for that month) */
-        eq(10, "Hana", "Instagram @sample.hana", "Birthday", long(mon(6, 12)), "", "New")
+        eq(10, "Hana", "Instagram @sample.hana", "Birthday", long(mon(6, 12)), "", "New"),
+        /* version 53, the Dashboard's "Catch people earlier": three lost in the last 90 days, two of them for a date under 30 days from when they came in */
+        Object.assign(eq(11, "Mereana", "Instagram @sample.mereana", "Birthday", long(at(-20)), "", "Cancelled", "Cancelled"), { received: at(-40) }),
+        Object.assign(eq(12, "Josh", "Phone 021 555 0155", "Engagement party", long(at(-45)), "", "Cancelled", "Cancelled"), { received: at(-60) }),
+        Object.assign(eq(13, "Fetu", "Instagram @sample.fetu", "Wedding", long(at(80)), "", "Cancelled", "Cancelled"), { received: at(-20) })
       ],
       payments: [
         pay(-45, 5, 240, "Hire"), pay(-40, 2, 240, "Hire"), pay(-36, 1, 250, "Hire"), pay(-30, 4, 240, "Hire"),
@@ -529,7 +535,8 @@ function demoServer(fn, arg) {
     return Object.assign({}, b, {
       /* version 39: the Money tab's extras under the names the tracker's read gives them */
       highlightReel: b.highlightReel != null ? b.highlightReel : b.highlight || "", customDesign: b.customDesign != null ? b.customDesign : b.customBoard || "",
-      status, total, received, owing, deposit: formulaDeposit(b), nextStep: status === "Waiting on deposit" ? "Get deposit" : status === "Deposit received" ? "Balance due" : "",
+      status, total, received, owing, deposit: formulaDeposit(b), nextStep: status === "Waiting on deposit" ? "Get deposit" : status === "Deposit received" ? "Balance due"
+        : status === "Done" ? (!txt((b.videos || {}).sent) ? "Send videos" : !txt((b.videos || {}).review) ? "Ask for review" : "") : "",      /* version 53: what the Dashboard's Today reads */
       bond: of(db.payments, b.invoice, "Bond back") ? "Returned" : of(db.payments, b.invoice, "Bond in") ? "Held" : "", costs: of(db.expenses, b.invoice)
     });
   });
