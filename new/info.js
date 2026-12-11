@@ -185,18 +185,10 @@ function ciChips(r) {
   return "<div class=\"dk-chips\" role=\"radiogroup\" aria-label=\"" + r[1] + "\">" + all.map(t => "<button type=\"button\" class=\"dk-chip\" role=\"radio\" aria-checked=\"" + (t === v) + "\" data-do=\"ci-chip\" data-k=\"" + r[0] + "\" data-v=\"" + esc(t) + "\" data-fid=\"ci-" + r[0] + "-" + esc(t.replace(/\W+/g, "-")) + "\"" + ciOff() + ">" + esc(t) + "</button>").join("") + "</div>" +
     (v ? "<button type=\"button\" class=\"linkbtn dk-link\" data-do=\"ci-clear\" data-k=\"" + r[0] + "\" data-fid=\"ci-" + r[0] + "-clear\" aria-label=\"Clear " + r[1].toLowerCase() + "\"" + ciOff() + ">Clear</button>" : "");
 }
-/** The docket's time picker for Starts or Set up: the hour (8 am to 11 pm), then :00 :15 :30 :45; "Another time" for any other;
-    "Not sure of the time yet" clears it. Empty, it asks for the hour: nothing is filled in for him. */
+/** The time picker (timePicker, keen.js) for Starts or Set up. */
 function ciTime(r) {
-  const key = r[3], t = held.edit[key], c = isClock(t) ? dkClock(t) : null, other = (held.ciOther || {})[key] || (c && (c.h < 8 || [0, 15, 30, 45].indexOf(c.m) < 0));
-  let hours = "";
-  for (let hr = 8; hr <= 23; hr++) hours += "<button type=\"button\" class=\"dk-hr\" data-do=\"ci-hour\" data-k=\"" + r[0] + "\" data-v=\"" + hr + "\" data-fid=\"ci-" + r[0] + "-hr-" + hr + "\" aria-pressed=\"" + (!!c && c.h === hr) + "\" aria-label=\"" + (hr % 12 || 12) + " " + (hr < 12 ? "am" : "pm") + "\"" + ciOff() + "><span>" + (hr % 12 || 12) + "<small>" + (hr < 12 ? "am" : "pm") + "</small></span></button>";
-  return "<div class=\"dk-tg\"><div class=\"dk-now\">" + (c ? "<b class=\"dk-big\">" + c.n + "<small>" + c.ap + "</small></b><span>Tap the minutes to change them</span>" : "<b class=\"dk-ask\">Tap the hour</b><span>Then the minutes</span>") + "</div>" +
-    "<div class=\"dk-hrs\" role=\"group\" aria-label=\"Hour\">" + hours + "</div>" +
-    "<div class=\"dk-mins\" role=\"group\" aria-label=\"Minutes\">" + [0, 15, 30, 45].map(x => "<button type=\"button\" data-do=\"ci-min\" data-k=\"" + r[0] + "\" data-v=\"" + x + "\" data-fid=\"ci-" + r[0] + "-min-" + x + "\" aria-pressed=\"" + (!!c && c.m === x) + "\" aria-label=\"" + dkPad(x) + " minutes\"" + (c && !ciOff() ? "" : " disabled") + ">:" + dkPad(x) + "</button>").join("") + "</div>" +
-    "<div class=\"dk-tlinks\">" + (c ? "<button type=\"button\" class=\"linkbtn dk-link\" data-do=\"ci-notime\" data-k=\"" + r[0] + "\" data-fid=\"ci-" + r[0] + "-notime\"" + ciOff() + ">Not sure of the time yet</button>" : "") +
-      (other ? "" : "<button type=\"button\" class=\"linkbtn dk-link\" data-do=\"ci-other\" data-k=\"" + r[0] + "\" data-fid=\"ci-" + r[0] + "-other\"" + ciOff() + ">Another time</button>") + "</div>" +
-    (other ? "<div class=\"fld dk-otime\"><label for=\"ci-" + r[0] + "\">Another time</label><input class=\"inp wm-card\" id=\"ci-" + r[0] + "\" data-ci=\"" + key + "\" data-fid=\"ci-" + r[0] + "\" type=\"time\" value=\"" + esc(isClock(t) ? t : "") + "\"" + ciOff() + "></div>" : "") + "</div>";
+  const key = r[3], k = r[0];
+  return timePicker(held.edit[key], (held.ciOther || {})[key], x => " data-do=\"ci-" + x + "\" data-k=\"" + k + "\"", x => "ci-" + k + "-" + x, ciOff(), "ci-" + k, " data-ci=\"" + key + "\"");
 }
 /** One row: a button with aria-expanded over its sunk panel (inert while closed). Got in touch by and Date open their own sheets. */
 function ciRowHtml(r, b) {

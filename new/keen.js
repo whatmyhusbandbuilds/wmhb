@@ -216,15 +216,23 @@ function dkCalendar() {
     "<p class=\"dk-calk\"><i aria-hidden=\"true\"></i>Already a booking that day</p>" + (w ? "<div class=\"dk-calw" + (w.hard ? " hard" : "") + "\" role=\"status\">" + w.words + "</div>" : "") + "</div>";
 }
 function dkTimePanel() {
-  const t = form.values["Start time"], c = isClock(t) ? dkClock(t) : null, other = form.dk.otherTime || (c && (c.h < 8 || [0, 15, 30, 45].indexOf(c.m) < 0));
+  const t = form.values["Start time"];
+  return timePicker(t, form.dk.otherTime, x => " data-do=\"dk-" + x + "\"", x => "dk-" + x, "", "kf-start-time", " data-key=\"Start time\"");
+}
+/** The time picker, the docket's Start time here and Edit details' Starts and Set up (ciTime, info.js): the hour (8 am to 11 pm),
+    then :00 :15 :30 :45; "Another time" for any other; "Not sure of the time yet" clears it. Empty, it asks for the hour:
+    nothing is filled in for him. t: the time ("16:30" or ''); other: the time box is asked for; tap(x): a button's data-do (and
+    data-k); fid(x): its data-fid; off: " disabled" while saving; id and data: the time box's id and its data attribute. */
+function timePicker(t, other, tap, fid, off, id, data) {
+  const c = isClock(t) ? dkClock(t) : null; other = other || (c && (c.h < 8 || [0, 15, 30, 45].indexOf(c.m) < 0));
   let hours = "";
-  for (let h = 8; h <= 23; h++) hours += "<button type=\"button\" class=\"dk-hr\" data-do=\"dk-hour\" data-v=\"" + h + "\" data-fid=\"dk-hr-" + h + "\" aria-pressed=\"" + (!!c && c.h === h) + "\" aria-label=\"" + (h % 12 || 12) + " " + (h < 12 ? "am" : "pm") + "\"><span>" + (h % 12 || 12) + "<small>" + (h < 12 ? "am" : "pm") + "</small></span></button>";
+  for (let h = 8; h <= 23; h++) hours += "<button type=\"button\" class=\"dk-hr\"" + tap("hour") + " data-v=\"" + h + "\" data-fid=\"" + fid("hr-" + h) + "\" aria-pressed=\"" + (!!c && c.h === h) + "\" aria-label=\"" + (h % 12 || 12) + " " + (h < 12 ? "am" : "pm") + "\"" + off + "><span>" + (h % 12 || 12) + "<small>" + (h < 12 ? "am" : "pm") + "</small></span></button>";
   return "<div class=\"dk-tg\"><div class=\"dk-now\">" + (c ? "<b class=\"dk-big\">" + c.n + "<small>" + c.ap + "</small></b><span>Tap the minutes to change them</span>" : "<b class=\"dk-ask\">Tap the hour</b><span>Then the minutes</span>") + "</div>" +
     "<div class=\"dk-hrs\" role=\"group\" aria-label=\"Hour\">" + hours + "</div>" +
-    "<div class=\"dk-mins\" role=\"group\" aria-label=\"Minutes\">" + [0, 15, 30, 45].map(x => "<button type=\"button\" data-do=\"dk-min\" data-v=\"" + x + "\" data-fid=\"dk-min-" + x + "\" aria-pressed=\"" + (!!c && c.m === x) + "\" aria-label=\"" + dkPad(x) + " minutes\"" + (c ? "" : " disabled") + ">:" + dkPad(x) + "</button>").join("") + "</div>" +
-    "<div class=\"dk-tlinks\">" + (c ? "<button type=\"button\" class=\"linkbtn dk-link\" data-do=\"dk-notime\" data-fid=\"dk-notime\">Not sure of the time yet</button>" : "") +
-      (other ? "" : "<button type=\"button\" class=\"linkbtn dk-link\" data-do=\"dk-other\" data-fid=\"dk-other\">Another time</button>") + "</div>" +
-    (other ? "<div class=\"fld dk-otime\"><label for=\"kf-start-time\">Another time</label><input class=\"inp wm-card\" id=\"kf-start-time\" data-key=\"Start time\" data-fid=\"kf-start-time\" type=\"time\" value=\"" + esc(isClock(t) ? t : "") + "\"></div>" : "") + "</div>";
+    "<div class=\"dk-mins\" role=\"group\" aria-label=\"Minutes\">" + [0, 15, 30, 45].map(x => "<button type=\"button\"" + tap("min") + " data-v=\"" + x + "\" data-fid=\"" + fid("min-" + x) + "\" aria-pressed=\"" + (!!c && c.m === x) + "\" aria-label=\"" + dkPad(x) + " minutes\"" + (c && !off ? "" : " disabled") + ">:" + dkPad(x) + "</button>").join("") + "</div>" +
+    "<div class=\"dk-tlinks\">" + (c ? "<button type=\"button\" class=\"linkbtn dk-link\"" + tap("notime") + " data-fid=\"" + fid("notime") + "\"" + off + ">Not sure of the time yet</button>" : "") +
+      (other ? "" : "<button type=\"button\" class=\"linkbtn dk-link\"" + tap("other") + " data-fid=\"" + fid("other") + "\"" + off + ">Another time</button>") + "</div>" +
+    (other ? "<div class=\"fld dk-otime\"><label for=\"" + id + "\">Another time</label><input class=\"inp wm-card\" id=\"" + id + "\"" + data + " data-fid=\"" + id + "\" type=\"time\" value=\"" + esc(isClock(t) ? t : "") + "\"" + off + "></div>" : "") + "</div>";
 }
 function dkPkgPanel() {
   const T = kfTerms(), v = form.values, now = txt(v["Package"]), kind = kindOfType(v["Event type"]), names = (S.data.packages || []).map(p => p.name);
