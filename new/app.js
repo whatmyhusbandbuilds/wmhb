@@ -52,7 +52,7 @@ const RULER = (() => { let p = "M0 0h500v6H0zM0 0h6v57h-6z"; for (let x = 22, k 
 const LOGO = "<div class=\"logo\" role=\"img\" aria-label=\"wmhb\"><div>wmhb</div><svg aria-hidden=\"true\" width=\"76\" height=\"9\" viewBox=\"0 0 500 57\"><path d=\"" + RULER + "\"/></svg></div>";
 
 /* ---------- what the app knows ---------- */
-const S = { tab: "clients", data: null, readAt: 0, trouble: "", T: null, payBy: {}, payAll: {} };
+const S = { tab: "dashboard", data: null, readAt: 0, trouble: "", T: null, payBy: {}, payAll: {} }; /* version 53: opens on the Dashboard */
 
 /* ---------- names ---------- */
 /* "Glow Studio (Mia)" is a business with its contact in brackets. */
@@ -316,6 +316,7 @@ const dayOf = iso => iso ? fmt(iso) + (dParts(iso).y !== +todayIso().slice(0, 4)
 /* Money's dollar sign (version 27): thicker and a little smaller than the first one, its stroke set on the path */
 const DOLLAR = '<path d="M15.6 8.3c-.5-1.3-1.9-2.1-3.6-2.1-2.1 0-3.6 1.1-3.6 2.8 0 1.6 1.3 2.3 3.6 2.9s3.6 1.3 3.6 2.9c0 1.7-1.5 2.8-3.6 2.8-1.7 0-3.1-.8-3.6-2.1M12 4.2v15.6" stroke-width="2.3"/>';
 const ICON = {
+  dashboard: '<path d="M3.5 17.5l5-6 4 3.5 7.5-9"/><path d="M3.5 20.5h17"/>',      /* version 53: a small line graph */
   clients: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   money: DOLLAR,                                           /* a dollar sign since version 27, not the banknote */
   enquiries: '<path d="M5 4.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-4.5 3.5v-3.5H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z"/>',      /* a speech bubble (version 44) */
@@ -328,6 +329,7 @@ const ICON = {
 };
 /* next = a tab that is not designed yet (Partners and Settings): it shows what it will have. Every other tab has its screen in SCREENS. */
 const TABS = [
+  { id: "dashboard", label: "Dashboard" },                 /* version 53: first, and the screen the app opens on (dashboard.js) */
   { id: "clients", label: "Calendar" },                    /* "Clients" until version 26; the id stays */
   { id: "enquiries", label: "Enquiries" },                 /* version 44: its own tab, second (enquiries.js) */
   { id: "money", label: "Money" },
@@ -404,7 +406,7 @@ const barHtml = () => "<div class=\"bar ph\"><button class=\"kb kfind\" type=\"b
  * right = a button for right of the title on a laptop. side = what sits right of the title on a laptop instead, if given.
  * cls = a class for a screen whose design has a different gap under the title.
  */
-const SECTION_TABS = ["clients", "enquiries", "money", "designs", "prices"];      /* the toolbar's five sections (Designs is Screen and Board) */
+const SECTION_TABS = ["dashboard", "clients", "enquiries", "money", "designs", "prices"];      /* the toolbar's five sections (Designs is Screen and Board) */
 function headHtml(title, right, side, cls) {
   /* on a phone the lit icon says where you are, so a section's title is for screen readers only (version 27); the screens
      behind More keep theirs, since nothing in the toolbar is lit there */

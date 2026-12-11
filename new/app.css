@@ -2503,3 +2503,65 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
   .wkrow{min-height:36px}
 }
 @media (min-width:2400px){.wtiles{grid-template-columns:repeat(12,minmax(0,1fr))}}
+
+/* ======================================================================
+   Version 53 (Aadil, 11 Dec 2026): the Dashboard (dashboard.js). The headline, one line graph, How to grow and Today
+   ====================================================================== */
+/* the toolbar has five sections: Dashboard, Calendar, Enquiries, Money, Prices */
+.tbar{left:max(14px,calc(50% - 206px));right:max(14px,calc(50% - 206px))}
+.tbar .lens{width:calc((100% - 12px)/5)}
+
+.db{display:flex;flex-direction:column;gap:24px;padding:4px 16px 0}
+.db-lead{margin:0;font-size:17px;line-height:1.4;font-weight:600;color:rgba(250,250,247,.82)}
+.db-lead b{font-weight:900;color:#FAFAF7}
+.db-lead b.db-gold{color:#F1C22D}
+.db-sh h2{margin:0;font-size:20px;font-weight:800;letter-spacing:-.01em;color:#FAFAF7}
+.db-sh h2:focus{outline:none}
+.db-sh p{margin:2px 0 0;font-size:13px;font-weight:600;color:rgba(250,250,247,.66)}
+.db-sh2{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.db-sh2 p{margin:0}
+.db-trend{padding:16px;display:flex;flex-direction:column;gap:10px}
+.db-graph{min-height:200px}
+.db-svg{display:block;max-width:100%;height:auto;font-family:var(--font);overflow:visible}
+.db-svg text{fill:rgba(250,250,247,.62);font-size:11px;font-weight:600}
+.db-svg .db-now{font-size:10.5px;font-weight:700}
+.db-svg .db-val{fill:#FAFAF7;font-size:12.5px;font-weight:800}
+.db-svg .db-none{fill:#F1A91E;font-weight:800}
+.db-svg .db-mo.on{fill:#FAFAF7;font-weight:800}
+.db-key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;font-weight:700;color:rgba(250,250,247,.72)}
+.db-key span{display:flex;align-items:center;gap:6px}
+.db-cols{display:flex;flex-direction:column;gap:24px}
+.db-cols section{display:flex;flex-direction:column;gap:8px}
+.db-cols .db-sh{padding:0 4px}
+.db-list{list-style:none;margin:0;padding:2px 16px}
+.db-list li{display:flex;border-bottom:1px solid rgba(250,250,247,.1)}
+.db-list li:last-child{border-bottom:0}
+.db-ideas li{gap:12px;padding:14px 0}
+.db-num{flex:none;width:26px;height:26px;border-radius:13px;background:rgba(241,194,45,.18);color:#F1C22D;font-size:14px;font-weight:900;display:flex;align-items:center;justify-content:center}
+.db-ideas li div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.db-ideas b{font-size:16px;font-weight:800;color:#FAFAF7}
+.db-ideas span{font-size:14px;line-height:1.4;font-weight:500;color:rgba(250,250,247,.8)}
+.db-ideas .db-fact{font-size:12.5px;font-weight:700;color:#F1C22D}
+.db-today li{align-items:stretch;transition:opacity 200ms ease,transform 200ms ease}
+.db-today li.db-going{opacity:0;transform:translateX(24px)}
+.db-tick{flex:none;width:44px;min-height:52px;margin:0 0 0 -11px;padding:0;border:0;background:none;display:flex;align-items:flex-start;justify-content:center;padding-top:13px;cursor:pointer}
+.db-tick i{display:block;width:22px;height:22px;box-sizing:border-box;border-radius:50%;border:2px solid rgba(250,250,247,.5)}
+.db-tick:active i{background:rgba(250,250,247,.18)}
+.db-row{flex:1;min-width:0;display:flex;align-items:flex-start;gap:10px;margin:0;padding:12px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.db-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.db-t b{font-size:15px;line-height:1.3;font-weight:700;color:#FAFAF7}
+.db-t span{font-size:13px;font-weight:600;color:rgba(250,250,247,.66)}
+.db-tag{flex:none;margin-top:1px;font-size:11px;font-weight:800;padding:3px 8px;border-radius:9px}
+.db-event{color:#F1C22D;background:rgba(241,194,45,.16)}
+.db-video,.db-review{color:#C9CDD3;background:rgba(138,142,149,.22)}
+.db-enquiry{color:#F1A91E;background:rgba(241,169,30,.16)}
+.db-deposit,.db-bond{color:#5FC08A;background:rgba(43,123,79,.28)}
+.db-empty{margin:0;padding:16px;font-size:15px;font-weight:700;color:#FAFAF7}
+.db-note{margin:0 4px;font-size:13px;font-weight:600;color:rgba(250,250,247,.66)}
+@media (prefers-reduced-motion:reduce){.db-today li{transition:none}}
+@media (min-width:1000px){
+  .db{padding:0;gap:28px}
+  .db-lead{font-size:19px;margin-top:-8px}
+  .db-cols{flex-direction:row;align-items:flex-start}
+  .db-cols section{flex:1 1 0;min-width:0}
+}
