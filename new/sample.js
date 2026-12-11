@@ -111,7 +111,7 @@ function demoAnswer(fn, arg) {
         bk(20, 16, "Aria and Ben", mon(14, 20), "Wedding", "Sample Vineyard", "Forever", 1170, { invoiceSent: at(-30), gotInTouch: "Instagram", handle: "@sample.ariaben" }),
         bk(21, 17, "Kate and Wiremu", mon(22, 14), "Wedding", "Sample Gardens", "Forever", 1170, { invoiceSent: at(-14), gotInTouch: "Email", email: "katewiremu@example.com" }),
         bk(22, 18, "Isla", mon(27, 6), "Wedding", "Sample Lodge", "Forever", 1170, { invoiceSent: at(-8), gotInTouch: "Instagram", handle: "@sample.isla" }),
-        bk(23, 0, "Sample Community Fair", mon(-14, 5), "Expo / show", "Sample Park", "Free event", 0, { invoice: "", videos: { sent: mon(-14, 8), clipsOk: "Yes", review: "Google, 5 stars" } }),      /* version 53: the one review logged */
+        bk(23, 0, "Sample Community Fair", mon(-14, 5), "Expo / show", "Sample Park", "Free event", 0, { invoice: "", videos: { sent: mon(-14, 8), clipsOk: "Yes", review: "Google review" } }),      /* version 53: the one review logged */
         /* version 52, what needs him: a wedding booked and paid with its bond due tomorrow and four things to do (the bond, start
            time, design and sticker); a balance due in 5 days; a bond gone late (with four to do, 12 days out); an event 10 days out
            with two things still to do; and one with nothing left */
@@ -167,10 +167,10 @@ function demoAnswer(fn, arg) {
         "Region": ["Auckland", "Hamilton", "Waikato (other)"], "How they found us": ["Instagram", "Referral", "Repeat client", "Website"], "Yes": ["Yes"],
         "Expense type": ["Equipment", "Running costs", "Marketing", "Software", "Contractor"], "Payment type": ["Hire", "Bond in", "Bond back"],
         "Got in touch by": ["Instagram", "Messenger", "WhatsApp", "TikTok", "Text or call", "Email", "Website form"],
-        /* version 55: the lists the four new questions offer (the Review list's values are made up) */
+        /* version 55: the lists the four new questions offer (version 56: the Review list as the real tracker's) */
         "Lost reason": ["Too short notice", "Went quiet", "Price", "Date already taken", "Chose someone else", "Other"],
         "Product": ["Guestbook 1", "Guestbook 2", "Photo booth", "General"],
-        "Review": ["Google, 5 stars", "Google", "Facebook", "Instagram", "No review"]
+        "Review": ["Google review", "Instagram", "Written testimonial", "Video testimonial", "None yet"]
       },
       /* name, who it is for, price, hours, takes a bond, days before the event the balance is due, deposit */
       /* the Prices tab in tracker v3's shape (version 34, from the real tab's layout and wording), as it is after 9 Dec 2026
@@ -568,7 +568,7 @@ function demoAnswer(fn, arg) {
       /* version 39: the Money tab's extras under the names the tracker's read gives them */
       highlightReel: b.highlightReel != null ? b.highlightReel : b.highlight || "", customDesign: b.customDesign != null ? b.customDesign : b.customBoard || "",
       status, total, received, owing, deposit: formulaDeposit(b), nextStep: status === "Waiting on deposit" ? "Get deposit" : status === "Deposit received" ? "Balance due"
-        : status === "Done" ? (!txt((b.videos || {}).sent) ? "Send videos" : !txt((b.videos || {}).review) ? "Ask for review" : "") : "",      /* version 53: what the Dashboard's Today reads */
+        : status === "Done" ? (!txt((b.videos || {}).sent) ? "Send videos" : /^(none yet)?$/i.test(txt((b.videos || {}).review)) ? "Ask for review" : "") : "",      /* version 53: what the Dashboard's Today reads; version 56: None yet as empty, as the tracker's formula */
       bond: of(db.payments, b.invoice, "Bond back") ? "Returned" : of(db.payments, b.invoice, "Bond in") ? "Held" : "", costs: of(db.expenses, b.invoice)
     });
   });

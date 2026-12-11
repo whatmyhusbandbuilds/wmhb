@@ -98,6 +98,8 @@ function dbPickMonth(i, focus) {
 }
 
 /* ---------- How to grow: up to three ideas, by these rules in this order ---------- */
+/** Version 56: as the tracker's Next step reads Review, empty or "None yet" (or a word starting "no") isn't a review yet. */
+const dbNoReview = b => /^((no|none yet)\b|$)/i.test(txt(b.videos && b.videos.review));
 /** Every idea that applies today, in the rules' order (the screen shows the first three). */
 function dbIdeasAll() {
   const out = [], today = todayIso(), now = dbMonthKey(today), booked = dbBooked();
@@ -120,7 +122,7 @@ function dbIdeasAll() {
     out.push({ key: "early", title: "Catch people earlier", line: "Most lost enquiries wanted a date only days or weeks away. Saying “book 2 months ahead” on the website and Instagram could stop that.",
       fact: rushed.length + " of " + lost.length + " lost enquiries were less than a month out" });
   /* 3. finished events with no review logged, or clips not cleared to share */
-  const done = booked.filter(x => x.f.stage === "done"), reviewed = done.filter(x => /\S/.test(txt(x.b.videos && x.b.videos.review)) && !/^no\b/i.test(txt(x.b.videos.review))).length;
+  const done = booked.filter(x => x.f.stage === "done"), reviewed = done.filter(x => !dbNoReview(x.b)).length;
   const cleared = done.filter(x => /^(yes|y|true|ok)/i.test(txt(x.b.videos && x.b.videos.clipsOk))).length;
   if (done.length && (reviewed < done.length || cleared < done.length))
     out.push({ key: "review", title: "Ask every client for a review",
@@ -145,8 +147,8 @@ function dbIdeasHtml() {
 
 /* ---------- Today: what to do, most urgent first, six at most ----------
    The same checks as Aadil's morning brief, in its order: events in the next two days, videos to send, enquiries to answer or
-   follow up, deposits not in, bonds to give back, reviews to ask for (until the client sheet says whether one came in, version
-   55). One row for each client, so each opens that client and
+   follow up, deposits not in, bonds to give back, reviews to ask for (until the client sheet says one came in, version
+   55; "None yet" is not one, version 56). One row for each client, so each opens that client and
    ticks off by itself; when there are more than six, every kind that has rows gets one first, then the rest go in the brief's
    order. A tick hides a row for the rest of that day on this device. */
 const DB_KINDS = ["event", "video", "enquiry", "deposit", "bond", "review"];
@@ -178,7 +180,7 @@ function dbTasks() {
   booked.filter(x => x.f.stage === "waiting" && !x.f.free && x.f.total > 0).forEach(x =>
     add("deposit", id(x), "Remind " + x.b.client + " about their deposit", dbDepositWords(x) + (x.f.date ? ", event " + fmt(x.f.date) : ""), "m" + x.b.row));
   booked.filter(x => x.f.bond === "held" && x.f.date && x.f.date <= addDays(today, -3)).forEach(x => add("bond", id(x), "Return " + x.b.client + "’s bond", (x.f.bondHeld ? money(x.f.bondHeld) + " bond, " : "") + "event was " + fmt(x.f.date), "m" + x.b.row));
-  booked.filter(x => /ask\s+for\s+(a\s+)?reviews?/i.test(txt(x.b.nextStep)) && !txt(x.b.videos && x.b.videos.review)).forEach(x => add("review", id(x), "Ask " + x.b.client + " for a review", x.f.date ? "Their event was " + fmt(x.f.date) : "Next step on the tracker", "b" + x.b.row));
+  booked.filter(x => /ask\s+for\s+(a\s+)?reviews?/i.test(txt(x.b.nextStep)) && dbNoReview(x.b)).forEach(x => add("review", id(x), "Ask " + x.b.client + " for a review", x.f.date ? "Their event was " + fmt(x.f.date) : "Next step on the tracker", "b" + x.b.row));
   return out;
 }
 /** The six to show from what isn't ticked: one of each kind first, then the rest in the brief's order; shown in the brief's order. */
