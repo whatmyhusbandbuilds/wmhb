@@ -1,16 +1,14 @@
 "use strict";
 /* wmhb app: the Dashboard (version 53, the "wmhb dashboard design" Aadil approved on 11 Dec 2026). The first toolbar icon and
-   the screen the app opens on. Top to bottom: one sentence of how much is booked and the profit so far, one line graph of
-   booked value by the month of the event, up to three ideas to grow, and what to do today.
+   the screen the app opens on. Top to bottom: one sentence of how much is booked and the profit so far, one number and one bare
+   line of booked value by the month of the event, up to three ideas to grow, and what to do today.
    Everything is worked out from what the app already has from the tracker (S.data), afresh each time the screen is drawn, so
    opening the app in the morning gives that day's list. Nothing here writes to the tracker: a tick on a Today row is kept on
    this device for that day only. Where Today says something the wall also says about a booking (late money, a date held, the
    "N to do" chip), it says it in the wall's words (wall.js: lateOf, dueNext, heldOf, todoLeft). */
 
 const DB_DONE = "wmhb2.dash.done.";                  /* + the day: the Today rows ticked off on this device that day */
-const DB_ROWS = 6, DB_IDEAS = 3, DB_AHEAD = 6;
-/** How far back the graph goes at most: on a phone five months (twelve points with this month and six ahead), on a laptop eleven. */
-const dbBack = () => phone() ? 5 : 11;
+const DB_ROWS = 6, DB_IDEAS = 3;
 const dbIsTest = name => /^test$/i.test(txt(name));     /* the enquiry called "Test" is never counted */
 const dbMonthKey = iso => iso.slice(0, 7);
 const dbMonthAdd = (key, n) => { const y = +key.slice(0, 4), m = +key.slice(5, 7) - 1 + n, yy = y + Math.floor(m / 12), mm = ((m % 12) + 12) % 12; return yy + "-" + String(mm + 1).padStart(2, "0"); };
@@ -31,86 +29,86 @@ function dbHeadline() {
   return "<p class=\"db-lead\"><b>" + money(total) + "</b> booked across " + dbPlural(list.length, "event") + ", and <b class=\"db-gold\">" + money(dbProfit()) + "</b> profit so far.</p>";
 }
 
-/* ---------- How it's going: the line graph ----------
-   Booked value by the month of the event, from the first event's month (at most dbBack() months back) to six months ahead.
-   Months that have happened (this one too) are a solid line with a soft fill; months still to come, a dashed line and hollow
-   dots. A month with no event is tinted amber; the key says what amber is, and a stretch wide enough says "Nothing booked" in
-   it too. Values only on the highest point and the highest one still to come, each put where nothing else is. */
-function dbMonths() {
-  const now = dbMonthKey(todayIso()), by = {}, n = {};
-  dbBooked().forEach(x => { if (!x.f.date) return; const k = dbMonthKey(x.f.date); by[k] = (by[k] || 0) + x.f.total; n[k] = (n[k] || 0) + 1; });
-  const first = Object.keys(by).sort()[0], back = dbMonthAdd(now, -dbBack());
-  let from = first && first < now ? first : now;
-  if (from < back) from = back;
+/* ---------- How it's going: one number and one bare line (Aadil's layout 1, 11 Dec 2026) ----------
+   Booked value by the month of the event. Nothing is written on the line: the number above it says what the picked month is
+   worth, and a tap, or a sideways slide along the line, picks another month. Solid up to this month, dotted after it. */
+const DB_RANGE = "wmhb2.dash.range";                 /* the chip last picked on this phone */
+const DB_CHIPS = [["6", "6 months"], ["12", "1 year"], ["all", "All"]];
+const dbRangeNow = () => { if (!S.dbRange) { try { S.dbRange = localStorage.getItem(DB_RANGE); } catch (e) { /* this visit only */ } }
+  if (!DB_CHIPS.some(c => c[0] === S.dbRange)) S.dbRange = "all"; return S.dbRange; };
+/** Every month with an event: { "2026-12": { value, events } }, the value counted as the headline counts it. A booking with no
+    event date is in the headline and in no month. */
+function dbByMonth() {
+  const by = {};
+  dbBooked().forEach(x => { if (!x.f.date) return; const k = dbMonthKey(x.f.date), m = by[k] = by[k] || { value: 0, events: 0 }; m.value += x.f.total; m.events++; });
+  return by;
+}
+/** The months a chip shows, oldest first. 6 months: two before this one to three after. 1 year: five before to six after.
+    All: the first event's month to the last's, and at least three months past this one. */
+function dbMonths(range, by) {
+  const now = dbMonthKey(todayIso()), keys = Object.keys(by).sort(), last = keys[keys.length - 1];
+  let from = dbMonthAdd(now, range === "6" ? -2 : -5), to = dbMonthAdd(now, range === "6" ? 3 : 6);
+  if (range === "all") { from = keys[0] && keys[0] < now ? keys[0] : now; to = last && last > dbMonthAdd(now, 3) ? last : dbMonthAdd(now, 3); }
   const out = [];
-  for (let k = from; k <= dbMonthAdd(now, DB_AHEAD); k = dbMonthAdd(k, 1)) out.push({ key: k, value: by[k] || 0, events: n[k] || 0, future: k > now, now: k === now });
+  for (let k = from; k <= to; k = dbMonthAdd(k, 1)) out.push(Object.assign({ key: k, now: k === now, future: k > now, value: 0, events: 0 }, by[k]));
   return out;
 }
-const dbAxis = v => v >= 1000 ? "$" + (v / 1000) + "k" : "$" + v;
-/** A word's box at a font size, near enough for keeping labels apart (Inter Tight's figures and capitals at that weight). */
-const dbTextW = (s, px) => s.length * px * .6 + 2;
-const dbBox = (x, y, w, anchor, up, down) => { const a = anchor === "end" ? x - w : anchor === "middle" ? x - w / 2 : x; return { x1: a, x2: a + w, y1: y - up, y2: y + down }; };
-const dbMeets = (a, b, pad) => a.x1 < b.x2 + pad && b.x1 < a.x2 + pad && a.y1 < b.y2 + pad && b.y1 < a.y2 + pad;
-/** Whether a line from p to q passes through a box (checked every pixel and a half, which is plenty at these sizes). */
-function dbCrosses(p, q, box) {
-  const n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 1.5));
-  for (let k = 0; k <= n; k++) { const x = p[0] + (q[0] - p[0]) * k / n, y = p[1] + (q[1] - p[1]) * k / n; if (x > box.x1 - 2 && x < box.x2 + 2 && y > box.y1 - 2 && y < box.y2 + 2) return true; }
-  return false;
+const dbWhen = p => p.now ? "this month" : p.future ? "still to come" : "has happened";
+const dbMonthName = p => dbMonthLong(p.key) + " " + p.key.slice(0, 4);
+/** The words under the number: against the real month before (even one outside the range), or why it is $0. */
+function dbSays(p, by) {
+  if (!p.value) return p.events ? { tone: "", w: dbPlural(p.events, "free event") } : { tone: "amber", w: "Nothing booked" + (p.future ? " yet" : "") };
+  const before = dbMonthAdd(p.key, -1), d = p.value - ((by[before] || {}).value || 0), name = dbMonthLong(before);
+  return d < 0 ? { tone: "down", w: money(-d) + " less than " + name } : { tone: "up", w: d ? money(d) + " more than " + name : "Same as " + name };
 }
-function dbGraph(width) {
-  const pts = dbMonths(), W = Math.max(240, Math.round(width)), H = phone() ? 200 : 230;
-  const L = 40, R = 14, T = 26, B = 26, n = pts.length, step = (W - L - R) / Math.max(1, n - 1), base = H - B;
-  const top = Math.max(1, ...pts.map(p => p.value)), gap = [250, 500, 1000, 2000, 2500, 5000, 10000, 20000, 50000].find(s => top / s <= 4) || 100000, max = Math.ceil(top / gap) * gap;
-  const x = i => L + i * step, y = v => T + (base - T) * (1 - v / max), r1 = v => Math.round(v * 10) / 10;
-  const now = pts.findIndex(p => p.now), name = p => dbMonthLong(p.key) + " " + p.key.slice(0, 4), XY = pts.map((p, i) => [x(i), y(p.value)]);
-  const taken = [];                                                         /* boxes already holding words: nothing else goes there */
-  let s = "<defs><linearGradient id=\"db-fill\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#F1C22D\" stop-opacity=\".28\"/><stop offset=\"1\" stop-color=\"#F1C22D\" stop-opacity=\"0\"/></linearGradient></defs>";
-  for (let v = 0; v <= max; v += gap) s += "<line x1=\"" + L + "\" x2=\"" + (W - R) + "\" y1=\"" + r1(y(v)) + "\" y2=\"" + r1(y(v)) + "\" stroke=\"rgba(250,250,247," + (v ? ".09" : ".22") + ")\"/><text x=\"" + (L - 8) + "\" y=\"" + r1(y(v) + 4) + "\" text-anchor=\"end\" class=\"db-ax\">" + dbAxis(v) + "</text>";
-  /* months with no event: amber, one band for each stretch of them, with the words when the stretch has room for them */
-  for (let i = 0; i < n; i++) {
-    if (pts[i].events) continue;
-    let j = i; while (j + 1 < n && !pts[j + 1].events) j++;
-    const a = Math.max(L - 6, x(i) - step / 2), b = Math.min(W - R + 6, x(j) + step / 2), mid = (a + b) / 2, w = dbTextW("Nothing booked", 11);
-    s += "<rect x=\"" + r1(a) + "\" y=\"" + T + "\" width=\"" + r1(b - a) + "\" height=\"" + (base - T) + "\" fill=\"rgba(241,169,30,.08)\"/>";
-    if (b - a >= w + 8) { s += "<text x=\"" + r1(mid) + "\" y=\"" + (base - 13) + "\" text-anchor=\"middle\" class=\"db-none\" aria-hidden=\"true\">Nothing booked</text>"; taken.push(dbBox(mid, base - 13, w, "middle", 9, 3)); }
-    i = j;
-  }
-  const line = list => list.map(i => r1(XY[i][0]) + "," + r1(XY[i][1])).join(" "), idx = pts.map((p, i) => i);
-  const past = idx.filter(i => i <= now), ahead = idx.filter(i => i >= now);
-  if (past.length > 1) s += "<path d=\"M" + r1(x(0)) + "," + r1(base) + " L" + line(past).replace(/ /g, " L") + " L" + r1(x(now)) + "," + r1(base) + " Z\" fill=\"url(#db-fill)\"/>";
-  s += "<line x1=\"" + r1(x(now)) + "\" x2=\"" + r1(x(now)) + "\" y1=\"" + (T - 6) + "\" y2=\"" + r1(base) + "\" stroke=\"rgba(250,250,247,.35)\" stroke-dasharray=\"2 3\"/>";
-  const nowAt = x(now) + 4 + dbTextW("Now", 10.5) > W ? { x: x(now) - 4, a: "end" } : { x: x(now) + 4, a: "start" };
-  s += "<text x=\"" + r1(nowAt.x) + "\" y=\"" + (T - 9) + "\" text-anchor=\"" + nowAt.a + "\" class=\"db-now\">Now</text>"; taken.push(dbBox(nowAt.x, T - 9, dbTextW("Now", 10.5), nowAt.a, 9, 3));
-  if (past.length > 1) s += "<polyline points=\"" + line(past) + "\" fill=\"none\" stroke=\"#F1C22D\" stroke-width=\"2.5\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/>";
-  if (ahead.length > 1) s += "<polyline points=\"" + line(ahead) + "\" fill=\"none\" stroke=\"#F1C22D\" stroke-width=\"2.5\" stroke-dasharray=\"6 5\" stroke-linejoin=\"round\" stroke-linecap=\"round\" opacity=\".8\"/>";
-  pts.forEach((p, i) => {
-    const said = dbMonthShort(p.key) + " " + p.key.slice(0, 4) + ": " + (p.events ? money(p.value) + " booked" + (p.value ? "" : " (" + (p.events === 1 ? "a free event" : "free events") + ")") : "nothing booked") + (p.future ? ", still to come" : "");
-    s += "<circle cx=\"" + r1(XY[i][0]) + "\" cy=\"" + r1(XY[i][1]) + "\" r=\"4.5\" fill=\"" + (p.future ? "#0E0E0F" : "#F1C22D") + "\" stroke=\"" + (p.future ? "#F1C22D" : "#1E1F22") + "\" stroke-width=\"2\"><title>" + esc(said) + "</title></circle>";
-  });
-  /* the months under the line: this month always (in white), and others every so many from it, so no two meet */
-  const every = Math.max(1, Math.ceil(30 / step));
-  pts.forEach((p, i) => { if ((i - now) % every === 0) s += "<text x=\"" + r1(x(i)) + "\" y=\"" + (H - 6) + "\" text-anchor=\"middle\" class=\"db-mo" + (p.now ? " on" : "") + "\">" + dbMonthShort(p.key) + "</text>"; });
-  /* the two values: the highest point, and the highest still to come. Each goes in the first place round its point that no line,
-     point, word or edge is in: above, above to either side, to either side, then below */
-  const best = list => list.reduce((b, i) => pts[i].value > (b < 0 ? 0 : pts[b].value) ? i : b, -1);
-  const hi = best(idx), hiAhead = best(idx.filter(i => pts[i].future)), labels = [hi, hiAhead].filter((i, k, a) => i >= 0 && a.indexOf(i) === k);
-  const segs = []; for (let i = 0; i + 1 < n; i++) segs.push([XY[i], XY[i + 1]]);
-  const around = [[0, -12, "middle"], [7, -10, "start"], [-7, -10, "end"], [10, 4, "start"], [-10, 4, "end"], [0, 20, "middle"], [7, 18, "start"], [-7, 18, "end"]];
-  labels.forEach(i => {
-    const words = money(pts[i].value), w = dbTextW(words, 12.5), [cx, cy] = XY[i];
-    const fits = c => { const bx = dbBox(cx + c[0], cy + c[1], w, c[2], 10, 3);
-      return bx.x1 >= L - 4 && bx.x2 <= W - 1 && bx.y1 >= 0 && bx.y2 <= base - 2 && !taken.some(t => dbMeets(t, bx, 2)) &&
-        !XY.some(q => q[0] > bx.x1 - 7 && q[0] < bx.x2 + 7 && q[1] > bx.y1 - 7 && q[1] < bx.y2 + 7) && !segs.some(g => dbCrosses(g[0], g[1], bx)); };
-    const c = around.find(fits) || around[0], bx = dbBox(cx + c[0], cy + c[1], w, c[2], 10, 3); taken.push(bx);
-    s += "<text x=\"" + r1(cx + c[0]) + "\" y=\"" + r1(cy + c[1]) + "\" text-anchor=\"" + c[2] + "\" class=\"db-val\">" + words + "</text>";
-  });
-  const words = "Line graph of booked value by the month of the event. " + pts.map(p => name(p) + ": " + (p.events ? money(p.value) + (p.value ? "" : ", a free event") : "nothing booked")).join(". ") + ". " +
-    (now > 0 ? "Up to " + dbMonthLong(pts[now].key) + " has happened" : dbMonthLong(pts[now].key) + " is this month") + "; the months after it are booked and still to come.";
-  return "<svg class=\"db-svg\" role=\"img\" aria-label=\"" + esc(words) + "\" viewBox=\"0 0 " + W + " " + H + "\" width=\"" + W + "\" height=\"" + H + "\">" + s + "</svg>";
+let dbG = null;                                       /* what the graph shows: its months, the scale, the month picked */
+/** Draws the line for the picked chip to the width it has, one height scale for every chip (the highest month in All). */
+function dbDrawGraph(fade) {
+  const host = $("#db-plot"); if (!host) return;
+  const by = dbByMonth(), pts = dbMonths(dbRangeNow(), by), n = pts.length, now = pts.findIndex(p => p.now);
+  const W = Math.round(host.clientWidth || 326), H = phone() ? 150 : 220, top = 14, floor = H - 1, max = Math.max(1, ...dbMonths("all", by).map(p => p.value));
+  const r1 = v => Math.round(v * 10) / 10, x = i => r1(8 + i * (W - 16) / Math.max(1, n - 1)), y = v => r1(top + (floor - top) * (1 - v / max));
+  const line = (from, to, cls) => to > from ? "<polyline class=\"" + cls + "\" points=\"" + pts.slice(from, to + 1).map((p, k) => x(from + k) + "," + y(p.value)).join(" ") + "\"/>" : "";
+  host.innerHTML = "<svg class=\"db-svg\" aria-hidden=\"true\" width=\"" + W + "\" height=\"" + (H + 26) + "\" viewBox=\"0 0 " + W + " " + (H + 26) + "\">" +
+    "<line class=\"db-floor\" x1=\"1\" x2=\"" + (W - 1) + "\" y1=\"" + floor + "\" y2=\"" + floor + "\"/>" + line(0, now, "db-past") + line(now, n - 1, "db-ahead") +
+    "<line class=\"db-rule\" y1=\"0\" y2=\"" + floor + "\"/><circle class=\"db-halo\" r=\"13\"/><circle class=\"db-ring\" r=\"8.5\"/><circle class=\"db-dot\" r=\"7\"/>" +
+    "<text class=\"db-now\" x=\"" + Math.min(W - 16, Math.max(16, x(now))) + "\" y=\"" + (H + 21) + "\" text-anchor=\"middle\">Now</text></svg>" +
+    "<div class=\"db-hits\" role=\"radiogroup\" aria-label=\"Booked value by the month of the event\">" + pts.map((p, i) => {
+      const a = i ? (x(i - 1) + x(i)) / 2 : 0, b = i < n - 1 ? (x(i) + x(i + 1)) / 2 : W;          /* a month's column: halfway to each neighbour */
+      return "<button type=\"button\" role=\"radio\" aria-checked=\"false\" tabindex=\"-1\" data-do=\"db-month\" data-i=\"" + i + "\" style=\"left:" + r1(a) + "px;width:" + r1(b - a) + "px\" aria-label=\"" +
+        esc(dbMonthName(p) + ", " + money(p.value) + ", " + dbWhen(p)) + "\"></button>"; }).join("") + "</div>";
+  dbG = { pts, by, x, y, step: (W - 16) / Math.max(1, n - 1), at: 0 };
+  const at = pts.findIndex(p => p.key === S.dbAt);
+  dbPickMonth(at < 0 ? now : at);
+  if (fade) $("svg", host).animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: "ease" });      /* a chip swaps the line: the one thing that moves */
 }
-const DB_KEY = "<div class=\"db-key\" aria-hidden=\"true\"><span><svg width=\"22\" height=\"6\"><line x1=\"1\" y1=\"3\" x2=\"21\" y2=\"3\" stroke=\"#F1C22D\" stroke-width=\"2.5\" stroke-linecap=\"round\"/></svg>Happened</span>" +
-  "<span><svg width=\"22\" height=\"6\"><line x1=\"1\" y1=\"3\" x2=\"21\" y2=\"3\" stroke=\"#F1C22D\" stroke-width=\"2.5\" stroke-dasharray=\"5 4\" stroke-linecap=\"round\"/></svg>Booked, still to come</span>" +
-  "<span class=\"db-keynone\"><i></i>Nothing booked</span></div>";
+/** Picks month i: the rule, the dot, the month, the number and its words, and which radio is checked. No animation. */
+function dbPickMonth(i) {
+  const g = dbG, host = $("#db-plot"); if (!g || !host) return;
+  i = Math.max(0, Math.min(g.pts.length - 1, i)); g.at = i;
+  const p = g.pts[i], s = dbSays(p, g.by), cx = g.x(i), cy = g.y(p.value), keys = document.activeElement && document.activeElement.closest && document.activeElement.closest(".db-hits");
+  S.dbAt = p.key;
+  $(".db-rule", host).setAttribute("x1", cx); $(".db-rule", host).setAttribute("x2", cx);
+  $$("circle", host).forEach(c => { c.setAttribute("cx", cx); c.setAttribute("cy", cy); });
+  $("#db-mo").textContent = dbMonthName(p) + ", " + dbWhen(p);
+  $("#db-big").textContent = money(p.value);
+  $("#db-says").className = "db-says " + s.tone;
+  $("#db-says").innerHTML = (s.tone === "up" ? "<i aria-hidden=\"true\">▲</i>" : s.tone === "down" ? "<i aria-hidden=\"true\">▼</i>" : "") + esc(s.w);
+  $$(".db-hits button", host).forEach((b, k) => { b.setAttribute("aria-checked", k === i ? "true" : "false"); b.tabIndex = k === i ? 0 : -1; if (k === i && keys) b.focus({ preventScroll: true }); });
+}
+/* a sideways slide runs along the line (the page still scrolls up and down: touch-action pan-y); Left and Right move a month */
+let dbSlide = null;
+function dbPlotEvents(host) {
+  host.onpointerdown = e => { dbSlide = e.button ? null : { id: e.pointerId, x: e.clientX, y: e.clientY, on: false }; };
+  host.onpointermove = e => {
+    const s = dbSlide; if (!s || s.id !== e.pointerId || !dbG) return;
+    if (!s.on) { if (Math.abs(e.clientX - s.x) < 5 || Math.abs(e.clientX - s.x) <= Math.abs(e.clientY - s.y)) return; s.on = true; try { host.setPointerCapture(e.pointerId); } catch (err) { /* it still follows */ } }
+    dbPickMonth(Math.round((e.clientX - host.getBoundingClientRect().left - 8) / dbG.step));
+  };
+  host.onpointerup = host.onpointercancel = () => { dbSlide = null; };
+  host.onkeydown = e => { if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && dbG) { e.preventDefault(); dbPickMonth(dbG.at + (e.key === "ArrowLeft" ? -1 : 1)); } };
+}
+const dbChipsHtml = () => DB_CHIPS.map(c => "<button type=\"button\" class=\"chip\" data-do=\"db-range\" data-r=\"" + c[0] + "\" data-fid=\"dbr-" + c[0] + "\" aria-pressed=\"" + (c[0] === dbRangeNow()) + "\">" + c[1] + "</button>").join("");
 
 /* ---------- How to grow: up to three ideas, by these rules in this order ---------- */
 /** Every idea that applies today, in the rules' order (the screen shows the first three). */
@@ -228,21 +226,23 @@ function dbTodayHtml() {
 /* ---------- the screen ---------- */
 SCREENS.dashboard = {
   cls: () => " dbv",
-  html: () => "<div class=\"db\" data-screen=\"dashboard\"><div id=\"db-lead\"></div>" +
-    "<section class=\"db-trend wm-card\" aria-labelledby=\"db-h-trend\"><div class=\"db-sh\"><h2 id=\"db-h-trend\">How it’s going</h2><p>Booked value by the month of the event</p></div><div id=\"db-graph\" class=\"db-graph\"></div>" + DB_KEY + "</section>" +
+  html: () => "<div class=\"db\" data-screen=\"dashboard\"><div id=\"db-lead\"></div><div class=\"db-tw\">" +
+    "<section class=\"db-trend wm-card\" aria-labelledby=\"db-h-trend\"><h2 id=\"db-h-trend\" class=\"sr\">How it’s going</h2>" +
+    "<div class=\"db-read\" aria-live=\"polite\" aria-atomic=\"true\"><p id=\"db-mo\"></p><p id=\"db-big\"></p><p id=\"db-says\"></p></div>" +
+    "<div id=\"db-plot\" class=\"db-plot\"></div><div class=\"chips db-chips\" role=\"group\" aria-label=\"How many months the line shows\">" + dbChipsHtml() + "</div></section>" +
+    "<p class=\"db-note\">Solid has happened. Dotted is booked and still to come. Tap or drag along the line to read any month.</p></div>" +
     "<div class=\"db-cols\"><section class=\"db-grow\" aria-labelledby=\"db-h-grow\" id=\"db-grow\"></section><section class=\"db-day\" aria-labelledby=\"db-h-today\" id=\"db-today\"></section></div></div>",
   fill() {
     S.dbDay = todayIso();
     $("#db-lead").innerHTML = dbHeadline();
-    dbDrawGraph();
+    dbPlotEvents($("#db-plot")); dbDrawGraph();
     $("#db-grow").innerHTML = dbIdeasHtml();
     $("#db-today").innerHTML = dbTodayHtml();
   }
 };
-function dbDrawGraph() { const host = $("#db-graph"); if (host) host.innerHTML = dbGraph(host.clientWidth || 326); }
-/* the graph is drawn to the width it has, so its words stay their size */
+/* the line is drawn to the width it has */
 let dbResize = 0;
-addEventListener("resize", () => { clearTimeout(dbResize); dbResize = setTimeout(() => { if (S.tab === "dashboard" && S.data && $("#db-graph")) dbDrawGraph(); }, 120); });
+addEventListener("resize", () => { clearTimeout(dbResize); dbResize = setTimeout(() => { if (S.tab === "dashboard" && S.data && $("#db-plot")) dbDrawGraph(); }, 120); });
 /* left open overnight: coming back to it on a new day gives that day's list */
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.tab === "dashboard" && S.data && S.dbDay && S.dbDay !== todayIso() && $("#view [data-screen=dashboard]")) keepFocus(() => SCREENS.dashboard.fill()); });
 
@@ -261,6 +261,13 @@ function dbRedrawRows(focusKey) {
   focusQuietly(f || $("#db-h-today"));
 }
 Object.assign(TAPS, {
+  "db-month": el => dbPickMonth(+el.dataset.i),
+  /* a chip: that many months, back on this month, remembered on this phone */
+  "db-range": el => {
+    S.dbRange = el.dataset.r; S.dbAt = null; try { localStorage.setItem(DB_RANGE, S.dbRange); } catch (e) { /* this visit only */ }
+    $$(".db-chips .chip").forEach(c => c.setAttribute("aria-pressed", c === el ? "true" : "false"));
+    dbDrawGraph(true);
+  },
   "db-tick": el => {
     const key = el.dataset.key, li = el.closest("li"); if (!li || li.classList.contains("db-going")) return;
     const sib = li.nextElementSibling || li.previousElementSibling, nextKey = sib && sib.dataset.key;
