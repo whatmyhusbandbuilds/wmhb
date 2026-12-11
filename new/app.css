@@ -2514,7 +2514,7 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 /* ======================================================================
    Version 53 (Aadil, 11 Dec 2026): the Dashboard (dashboard.js). The headline, one line graph, How to grow and Today
    ====================================================================== */
-/* the toolbar has five sections: Dashboard, Calendar, Enquiries, Money, Prices */
+/* the toolbar has five sections: Calendar, Enquiries, Dashboard, Money, Prices (version 56: the Dashboard in the middle) */
 .tbar{left:max(14px,calc(50% - 206px));right:max(14px,calc(50% - 206px))}
 .tbar .lens{width:calc((100% - 12px)/5)}
 
@@ -2528,29 +2528,31 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 .db-sh2{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 .db-sh2 p{margin:0}
 .db-tw{display:flex;flex-direction:column;gap:10px}
-.db-trend{padding:18px 16px 14px;display:flex;flex-direction:column;gap:12px}
-.db-read p{margin:0}
-#db-mo{font-size:13px;font-weight:700;color:#A9ADB3}
-#db-big{margin:4px 0 6px;font-size:46px;line-height:1;font-weight:900;letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:#FAFAF7}
-.db-says{font-size:14px;font-weight:800;color:#A9ADB3}
-.db-says.up{color:#5DBB86}
-.db-says.amber{color:#F1A91E}
-.db-says i{font-style:normal;margin-right:5px}
-.db-plot{position:relative;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-.db-svg{display:block;overflow:visible;font-family:var(--font)}
-.db-past,.db-ahead{fill:none;stroke:#F1C22D;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
-.db-ahead{stroke-dasharray:1 7;opacity:.8}
-.db-floor{stroke:rgba(250,250,247,.22);stroke-width:1.5;stroke-dasharray:1 5;stroke-linecap:round}
-.db-rule{stroke:rgba(250,250,247,.3);stroke-width:1}
-.db-halo{fill:rgba(241,194,45,.22)}
-.db-ring{fill:#151618}
+.db-trend{padding:16px 16px 12px;display:flex;flex-direction:column;gap:14px}
+/* version 56, layout 4: the picked month and its word, three figures, then twelve months (the figures stay in one row at 320) */
+.db-read p,.db-figs,.db-figs dd{margin:0}
+.db-mrow{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+#db-mo{font-size:20px;font-weight:900;color:#FAFAF7}
+#db-st{font-size:13px;font-weight:700;color:#A9ADB3;text-align:right}
+#db-st.amber{color:#F1A91E}
+.db-figs{display:flex;justify-content:space-between;gap:8px;margin-top:12px}
+.db-figs dt{font-size:12px;font-weight:700;color:#A9ADB3}
+.db-figs dd{margin-top:2px;font-size:clamp(22px,7vw,26px);line-height:1.1;font-weight:900;font-variant-numeric:tabular-nums;white-space:nowrap;color:#FAFAF7}
+.db-plot{position:relative}
+.db-svg{display:block;overflow:visible;font-family:var(--font)}      /* the pill on the first and last months reaches a little into the card's padding */
+.db-edge{stroke:rgba(250,250,247,.14);stroke-width:1}
+.db-topv{fill:#A9ADB3;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
+.db-pill{fill:rgba(241,194,45,.16)}
+.db-past,.db-ahead{fill:none;stroke:#F1C22D;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.db-ahead{stroke-dasharray:4 4;stroke-linecap:butt;opacity:.7}
 .db-dot{fill:#F1C22D}
-.db-now{fill:#A9ADB3;font-size:12px;font-weight:800}
+.db-open{fill:#151618;stroke:#F1C22D;stroke-width:2}
+.db-mol{fill:#A9ADB3;font-size:13px;font-weight:700}
+.db-mol.db-this{fill:#FAFAF7}
+.db-mol.on{fill:#F1C22D;font-weight:900}
 .db-hits{position:absolute;inset:0}
 .db-hits button{position:absolute;top:0;bottom:0;margin:0;padding:0;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .db-hits button:focus-visible{outline-offset:-3px;border-radius:10px}
-.db-chips{flex-wrap:nowrap}
-@media (max-width:359px){#db-big{font-size:40px}}
 .db-cols{display:flex;flex-direction:column;gap:24px}
 .db-cols section{display:flex;flex-direction:column;gap:8px}
 .db-cols .db-sh{padding:0 4px}

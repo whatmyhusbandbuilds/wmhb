@@ -50,7 +50,12 @@ const SAMPLE_RECEIPTS = {
   blurry: ["S MP E HA DW R", "T0T L", "2 .2 ", "~~ ,; ::", "Th nk y u"].join("\n"),
   none: ["Leave us a video message", "Ruby & James", "Thank you for coming"].join("\n")
 };
+/* version 56: a refusal comes after the usual wait, as every other answer does. Given in the same instant, it reached Add an
+   enquiry's sheet before the sheet had finished closing, and the close then emptied it (the real script always takes a moment). */
 function demoServer(fn, arg) {
+  try { return demoAnswer(fn, arg); } catch (x) { return new Promise((yes, no) => setTimeout(() => no(x), 350)); }
+}
+function demoAnswer(fn, arg) {
   const t = todayIso(), at = n => addDays(t, n), long = iso => { const p = dParts(iso); return p.d + " " + MONTHS[p.m] + " " + p.y; };
   const ref = (letters, n) => letters + "-" + String(n).padStart(4, "0");
   const told = msg => { const x = new Error(msg); x.told = true; return x; };
