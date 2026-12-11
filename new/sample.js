@@ -220,7 +220,7 @@ function demoServer(fn, arg) {
   const noteLines = v => noFormula("Notes", (Array.isArray(v) ? v.map(String) : String(v == null ? "" : v).split(/\r?\n/)).map(l => typed(l, 1000)).filter(Boolean).join("\n").slice(0, 5000).trim());
   /* version 55: a heading the tracker doesn't have yet (demoDb.missing, for checking) is left out of a save, and the answer says so */
   const skipped = [], hasHeading = h => !(db.missing || []).includes(h);
-  const fromList = (name, v) => { const L = db.lists[name]; if (v && L && L.length && !L.includes(v)) throw told("\"" + v + "\" is not an option for " + name + " on the Settings tab."); return v; };
+  const fromList = (name, v) => { if (v && !(db.lists[name] || []).includes(v)) throw told("\"" + v + "\" is not an option for " + name + " on the Settings tab."); return v; };      /* as the tracker's dropdowns: on the list, or empty */
   /* as closeWrites_ in Code.gs: a cancel keeps why and the day (with an Undo, the day it had); any other status empties both */
   const closeLost = (q, status, a) => {
     const cancelled = status === "Cancelled", back = a.keep && typeof a.closedOn === "string" && (a.closedOn === "" || /^\d{4}-\d{2}-\d{2}$/.test(a.closedOn));

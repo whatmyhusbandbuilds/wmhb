@@ -122,8 +122,9 @@ const REACHED = 'Last reached out';
 const NEWER_ENQUIRY_FIELDS = NEWER_CLIENT_FIELDS.concat([REACHED]);
 /* Version 55 (Plan stage 1), what the app now asks: why an enquiry didn't go ahead and the day it was cancelled (Enquiries "Lost
    reason", from the Settings list of that name, and "Closed on"), which product an expense is for (Expenses "Product", from the
-   Settings list "Product") and whether a review came in (Videos "Review", from the Settings list "Review"). Each cell is written
-   only when its heading is on the tracker: without it, a save leaves that cell out, does the rest, and says so in its answer
+   Settings list "Product") and whether a review came in (Videos "Review", from the Settings list "Review"). The tracker's
+   dropdowns on these columns refuse anything else, so the script only ever writes a value on its Settings list, or empties the
+   cell; with the list missing, nothing but empty is accepted. Each cell is written only when its heading is on the tracker: without it, a save leaves that cell out, does the rest, and says so in its answer
    (skipped: the headings). checkTracker lists the missing ones. A page from before version 55 sends none of them and saves as
    it always did; Closed on is still written when it cancels an enquiry. */
 const LOST = { reason: 'Lost reason', closed: 'Closed on' };
@@ -1295,7 +1296,7 @@ function closeWrites_(tab, row, status, bookingId, more) {
      cancelled before there was a Closed on). Any other status empties both, so an enquiry set back to New isn't counted as lost. */
   const cancelled = status === 'Cancelled', back = given.keep && typeof given.closedOn === 'string' && (given.closedOn === '' || realDay_(given.closedOn));
   return checked_(tab, row, items.concat(newerItems_(tab, [
-    { heading: LOST.reason, type: listType_(lists, 'Lost reason'), text: cancelled ? typed_(given.reason, 120) : '' },
+    { heading: LOST.reason, type: 'list:Lost reason', text: cancelled ? typed_(given.reason, 120) : '' },
     { heading: LOST.closed, type: 'date', text: cancelled ? (back ? given.closedOn : today_()) : '' }], given.skipped)), lists);
 }
 
@@ -1308,9 +1309,6 @@ function newerItems_(tab, items, skipped) {
     return false;
   });
 }
-
-/** Version 55: a Settings list's values are checked against it once Settings has it; until then it is plain text. */
-const listType_ = (lists, name) => lists[name] && lists[name].length ? 'list:' + name : 'text';
 
 /**
  * The enquiry row that a booking is being made from (Keen on the client sheet), checked: still there, the same name,
@@ -1614,7 +1612,7 @@ function paymentLines_(arg) {
  */
 function addExpense_(arg) {
   const lists = lists_(), tab = listTab_(TAB.expenses), got = expenseLine_(arg, tab), line = got.line;
-  const plan = planRows_(tab, expenseRules_(tab, lists), [line], lists);
+  const plan = planRows_(tab, expenseRules_(tab), [line], lists);
   checkRules_(plan.writes);                  // each cell's own rules, before anything goes to Drive
   if (got.photo) plan.writes.find(write => write.heading === RECEIPTS.link).text = saveReceipt_(got.photo, line['Date'], line['What'], line['Amount']).getUrl();
   writeAll_(plan.writes);
@@ -1642,7 +1640,7 @@ function saveExpense_(arg) {
   const before = receiptOf_(links_(tab, RECEIPTS.link, row, 1)[0] || '', cell('Notes'));
   if (before.inNotes && !tab.col[RECEIPTS.link]) line['Notes'] = (line['Notes'] ? line['Notes'] + ' ' : '') + 'Receipt: ' + before.link;      // no Receipt column yet: the link stays in Notes
   else if (before.inNotes && !got.photo) line[RECEIPTS.link] = before.link;                                                                    // the drop saw's link moves to its own column
-  const rules = expenseRules_(tab, lists), items = Object.keys(rules).filter(heading => (heading !== RECEIPTS.link && heading !== PRODUCT) || has_(line, heading))
+  const rules = expenseRules_(tab), items = Object.keys(rules).filter(heading => (heading !== RECEIPTS.link && heading !== PRODUCT) || has_(line, heading))
     .map(heading => ({ heading: heading, type: rules[heading], text: String(line[heading] == null ? '' : line[heading]).trim() }));
   const writes = checked_(tab, row, items, lists);
   checkRules_(writes);
@@ -1661,11 +1659,11 @@ function saveExpense_(arg) {
 }
 
 /** The Expenses columns the app writes: the six it always had, and Receipt, Items and Product (version 55) where the tab has them. */
-function expenseRules_(tab, lists) {
+function expenseRules_(tab) {
   const rules = Object.assign({}, EXPENSE_FIELDS);
   if (tab.col[RECEIPTS.link]) rules[RECEIPTS.link] = 'text';
   if (tab.col[RECEIPTS.items]) rules[RECEIPTS.items] = 'lines';
-  if (tab.col[PRODUCT]) rules[PRODUCT] = listType_(lists, 'Product');
+  if (tab.col[PRODUCT]) rules[PRODUCT] = 'list:Product';
   return rules;
 }
 
@@ -2032,7 +2030,7 @@ function saveClient_(arg) {
   }
   const skipped = [];
   if (has_(arg, 'review')) {                     // version 55: did a review come in, on the Videos tab
-    const videos = sideTab_(TAB.videos), items = newerItems_(videos, [{ heading: REVIEW, type: listType_(lists, 'Review'), text: typed_(arg.review, 120) }], skipped);
+    const videos = sideTab_(TAB.videos), items = newerItems_(videos, [{ heading: REVIEW, type: 'list:Review', text: typed_(arg.review, 120) }], skipped);
     if (items.length) writes = writes.concat(checked_(videos, row, items, lists));
   }
 
