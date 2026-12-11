@@ -30,7 +30,7 @@ function eqAll() {
     const kind = eqKind(q), day = parseLoose(q.date), month = day ? null : eqMonth(q.date);
     const booking = kind === "booked" && txt(q.bookingId) ? (S.data.bookings || []).find(b => txt(b.id) === txt(q.bookingId)) : null;
     return { q, kind, day, month, key: day || month, asked: isoDay(q.received) || parseLoose(q.received), name: txt(q.name), booking,
-      venue: ((/venue:\s*([^\n]+)/i.exec(txt(q.message)) || [])[1] || "").trim(), follow: followOf(q) };
+      venue: venueIn(q.message).trim(), follow: followOf(q) };
   });
 }
 
@@ -290,13 +290,12 @@ function laSay(id, text, undo, kind) {
     laSaid = null; etCxRedraw(id);
   }, LA_UNDO_MS);
 }
-const laSoft = () => !matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** What is on screen just before a change, so the change can move from it: each step's state. */
 function laSnap() { return { steps: $$("#dlg .et-s").map(x => x.dataset.s) }; }
 /** After the sheet is drawn again: a step that opened grows in, a step that was passed fills its piece of the rail and draws its tick. */
 function laMove(id, snap) {
   if (!snap || !laOpen(id)) return;
-  const soft = laSoft();
+  const soft = !lessMotion();
   $$("#dlg .et-s").forEach((x, i) => {
     const was = snap.steps[i], now = x.dataset.s; if (!was || was === now) return;
     if (now === "done") { x.classList.add("et-grow"); void x.offsetWidth; x.classList.remove("et-grow"); }
@@ -406,7 +405,7 @@ Object.assign(TAPS, {
     const q = whoOf(sheetFor); if (!q || sheetFor[0] !== "q") return;
     laAsk = q.row; laWhy = ""; laSaid = null; clearTimeout(laUndoTimer);
     etCxRedraw(sheetFor, "[data-fid=la-keep]");
-    const box = $("#dlg .la-ask"); if (box) box.scrollIntoView({ block: "nearest", behavior: laSoft() ? "smooth" : "auto" });
+    const box = $("#dlg .la-ask"); if (box) box.scrollIntoView({ block: "nearest", behavior: !lessMotion() ? "smooth" : "auto" });
   },
   "la-keep": () => laKeep(),
   /* version 55: a reason picked; it alone is picked, and any "pick one" line goes */

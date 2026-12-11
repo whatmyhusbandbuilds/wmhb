@@ -96,7 +96,7 @@ body{margin:0;background:#0E0E0F;color:var(--text);font:500 16px var(--font)}
 body.lock{overflow:hidden}
 button,input,select,textarea{font-family:var(--font)}
 button{color:var(--text);cursor:pointer;-webkit-tap-highlight-color:transparent}
-h1,h2,h3,p{margin:0}
+h2,h3,p{margin:0}
 :focus-visible{outline:3px solid var(--text);outline-offset:2px}
 .qf:focus-visible{outline:none}            /* focus a script moved after a touch or a click: no ring (app.js focusQuietly, version 22) */
 [hidden]{display:none!important}
@@ -127,7 +127,7 @@ h1,h2,h3,p{margin:0}
   html{scroll-padding-top:calc(88px + env(safe-area-inset-top))}            /* a box brought into view lands below the bar, not under it */
 }
 .mbtn{width:44px;height:44px;margin-left:-10px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent}
-.mbtn svg,.xbtn svg{fill:none;stroke:var(--text);stroke-width:2.2;stroke-linecap:round}
+.xbtn svg{fill:none;stroke:var(--text);stroke-width:2.2;stroke-linecap:round}
 .logo{color:var(--yellow);line-height:1;font-size:28px}
 /* the measuring tape runs the full width of the word's ink, w to b (version 29): sized in em from the word, so it holds if the
    logo's size changes. The ink starts .005em right of the word's box and ends 2.705em from it (the -0.1em letter spacing makes
@@ -148,7 +148,6 @@ h1{margin:16px 0 0;font-size:36px;font-weight:900;letter-spacing:-.05em;line-hei
 .foot .linkbtn{font-size:13px}
 .bang{display:inline-block;flex-shrink:0;border-radius:50%;background:var(--text);color:var(--ink);font-weight:900;font-style:normal;text-align:center}
 .dot{display:inline-block;flex-shrink:0;width:12px;height:12px;border-radius:50%;border:2px solid var(--green);background:var(--green)}
-.dot.waiting{background:var(--yellow);border-color:var(--ink)}
 .dot.enquiry{background:var(--faint);border:2px dashed var(--text)}
 .dot.gone{background:var(--faint);border:2px dashed rgba(250,250,247,.4)}
 .glow{position:fixed;left:0;right:0;top:0;height:100vh;pointer-events:none;background:radial-gradient(120% 420px at 50% 0,rgba(241,194,45,.06),transparent 70%)}
@@ -181,7 +180,6 @@ h1{margin:16px 0 0;font-size:36px;font-weight:900;letter-spacing:-.05em;line-hei
 
 /* ---------- clients: clash boxes, calendar ---------- */
 .cardbtn svg{fill:none;stroke:var(--text);stroke-width:2.2;stroke-linecap:round}
-.ontag{padding:1px 7px;border-radius:3px;background:var(--text);color:var(--ink);font-size:12px;font-weight:800}
 .clash{margin:0 20px 12px;padding:10px 12px;border-radius:6px;border:1.5px solid var(--text);display:flex;align-items:center;gap:10px}
 .clash .bang{width:24px;height:24px;font-size:14px;line-height:24px}
 .clash .t{flex:1;min-width:0;font-size:14px;line-height:1.35}
@@ -197,7 +195,6 @@ h1{margin:16px 0 0;font-size:36px;font-weight:900;letter-spacing:-.05em;line-hei
 .pc.out{background-color:#191815}
 .pcb{display:block;width:100%;height:60px;padding:0;border:0;border-radius:4px;background:transparent;color:var(--text)}
 .num{display:block;width:34px;height:34px;margin:2px auto 0;border-radius:50%;border:2px solid transparent;font-size:16px;font-weight:600;line-height:30px;text-align:center}
-.out .num{color:#9A9584}
 .num.booked{background:var(--green);border-color:var(--green);color:#fff;font-weight:800}
 .num.waiting{background:var(--yellow);border-color:var(--ink);color:var(--ink);font-weight:800}
 .num.enquiry{background:var(--faint);border:2px dashed var(--text);color:var(--text);font-weight:800}
@@ -224,7 +221,6 @@ h1{margin:16px 0 0;font-size:36px;font-weight:900;letter-spacing:-.05em;line-hei
 .who .s{display:block;font-size:13px;color:var(--mute);overflow-wrap:anywhere}
 .who .bs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .badge{padding:2px 9px;border-radius:999px;border:2px solid var(--green);background:var(--green);color:#fff;font-size:12px;font-weight:700;white-space:nowrap}
-.badge.waiting{background:var(--yellow);border-color:var(--ink);color:var(--ink)}
 .badge.enquiry{background:var(--faint);border:2px dashed var(--text);color:var(--text)}
 .badge.clashb{background:var(--text);border-color:var(--text);color:var(--ink);font-weight:800}
 .chg{align-self:center;font-size:14px;font-weight:800;text-decoration:underline;text-underline-offset:3px}
@@ -277,10 +273,7 @@ dialog::backdrop{background:rgba(28,27,21,.5);animation:wmFade 260ms ease backwa
 dialog.filter>.btn.big{margin-top:18px}
 .pk-k{font-size:13px;font-weight:800;color:var(--mute)}
 dialog h2{margin:2px 0 4px;font-size:28px;font-weight:900;letter-spacing:-.04em;line-height:1.05}
-.pk-e{font-size:15px}
-.pk-c{margin-top:2px;font-size:14px;color:var(--mute);overflow-wrap:anywhere}
 .warn{margin:12px 0 0;padding:10px 12px;border-radius:6px;background:var(--tint);border:1.5px solid var(--text);font-size:14px;font-weight:700;line-height:1.35}
-.pk-q{padding:16px 0 8px;font-size:14px;font-weight:800;color:var(--mute)}
 .opt{width:100%;min-height:62px;display:flex;align-items:center;gap:12px;margin-bottom:8px;padding:8px 14px;border:1.5px solid var(--line);border-radius:6px;color:var(--text);text-align:left}
 .opt[aria-pressed=true]{border:2px solid var(--text)}
 .opt .dot{width:22px;height:22px}
@@ -348,14 +341,11 @@ select.inp option{background:#27251F;color:var(--text)}
   .dow{text-align:left}
   .key{padding:12px 0 0}
   .lc{position:relative;min-height:88px;padding:7px;border:1.5px solid var(--line);border-radius:4px;background:#2C2A23}
-  .lc.out{background:#191815}
   .lc.has{border-color:var(--text)}
   .lc .dn{font-size:15px;font-weight:600}
   .lc.has .dn{font-weight:800}
   .pill{display:block;width:100%;margin-top:5px;padding:3px 7px;border-radius:3px;border:2px solid var(--green);background:var(--green);color:#fff;font:700 13px var(--font);text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .pill.waiting{background:var(--yellow);border-color:var(--ink);color:var(--ink)}
   .pill.enquiry{background:var(--faint);border:2px dashed var(--text);color:var(--text)}
-  .ctag{position:absolute;top:6px;right:6px;padding:1px 7px;border-radius:999px;background:var(--text);color:var(--ink);font-size:11px;font-weight:800}
   dialog,dialog.filter{width:min(460px,calc(100% - 32px));max-height:calc(100% - 48px);margin:auto;padding:24px;border-radius:16px;border:1px solid rgba(250,250,247,.22)}
   dialog.wide{width:min(640px,calc(100% - 32px))}
   dialog .grab{display:none}
@@ -407,10 +397,6 @@ select.inp option{background:#27251F;color:var(--text)}
 .nums .nl{font-size:12px;font-weight:800;color:var(--mute);line-height:1.2}
 .nums .nv{font-size:24px;font-weight:900;letter-spacing:-.04em;line-height:1.15}
 .nums .ns{font-size:11px;color:var(--mute);line-height:1.25}
-.expd{margin:14px 20px 0;padding:16px;border:1.5px solid var(--text);border-radius:6px}
-.expd .nl{font-size:14px;font-weight:800;color:var(--mute)}
-.expd .nv{font-size:44px;font-weight:900;letter-spacing:-.05em;line-height:1.05}
-.expd .ns{font-size:13px;color:var(--mute);line-height:1.35}
 .bank{margin:10px 20px 0;padding:12px 16px;border:1.5px solid var(--line);border-radius:6px;display:flex;align-items:center;gap:12px}
 .bank .t{flex:1;min-width:0}
 .bank .t div:first-child{font-size:14px;font-weight:800}
@@ -424,26 +410,12 @@ select.inp option{background:#27251F;color:var(--text)}
 .msec .acch .plus{width:28px;height:28px}
 .msec .acch .plus i{left:7px;right:7px}
 .mcards{padding:4px 0 6px}
-.ccard{display:block;width:100%;margin:0 0 10px;padding:14px;border:1.5px solid var(--line);border-radius:6px;color:var(--text);font-family:var(--font);text-align:left}
-.ccard .top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
-.ccard .top>span:first-child{min-width:0}
-.ccard .n{display:block;font-size:17px;font-weight:800;line-height:1.2}
-.ccard .s{display:block;font-size:13px;color:var(--mute)}
-.ccard .inv,.brow .inv{font-size:12px;font-weight:700;color:var(--mute);flex-shrink:0}
-.ccard .track{display:block;height:12px;margin:12px 0 6px;border-radius:6px;background:var(--tint);overflow:hidden}
-.ccard .bar{display:block;height:100%;background:var(--green)}
-.ccard .line{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-.ccard .line>span:first-child{font-size:14px;font-weight:700}
+.brow .inv{font-size:12px;font-weight:700;color:var(--mute);flex-shrink:0}
 .pill2{padding:2px 9px;border-radius:999px;background:var(--green);color:#fff;border:2px solid var(--green);font-size:12px;font-weight:800;white-space:nowrap}
-.pill2.waiting{background:var(--yellow);color:var(--ink);border-color:var(--ink)}
-.pill2.over{background:var(--faint);color:var(--mute);border:1.5px solid var(--strong)}
-.ccard .ft{display:block;margin-top:8px;padding-top:8px;border-top:1.5px solid var(--line);font-size:13px;font-weight:600;line-height:1.45}
-.ccard .ft span{display:block}
-.ccard .ft .bd{color:var(--mute)}
 
 /* ---------- money: expenses ---------- */
 .xhead{display:flex;justify-content:space-between;align-items:center;padding:22px 20px 4px}
-.xhead h3,.bhead h3{font-size:15px;font-weight:800;color:var(--mute)}
+.xhead h3{font-size:15px;font-weight:800;color:var(--mute)}
 .xhead .cardbtn{font-size:14px}
 .xrows,.brows{padding:0 20px}
 .xrow{display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1.5px solid var(--line)}
@@ -459,8 +431,6 @@ select.inp option{background:#27251F;color:var(--text)}
 .xitem .v{font-size:15px;font-weight:800}
 
 /* ---------- money: bonds, held apart ---------- */
-.bhead{padding:22px 20px 4px}
-.bhead p{margin:2px 0 0;font-size:13px;color:var(--mute);line-height:1.35}
 .brow{width:100%;min-height:48px;display:flex;align-items:center;gap:10px;padding:8px 0;border:0;border-bottom:1.5px solid var(--line);background:transparent;color:var(--text);font-family:var(--font);text-align:left}
 .brow i{width:14px;height:14px;flex-shrink:0;border-radius:50%;border:1.5px solid #9A9584}
 .brow i.held{border:0;background:var(--text)}
@@ -475,20 +445,10 @@ dialog h2.tight{margin:2px 0 2px}
 .sh{padding:16px 0 8px;font-size:14px;font-weight:800;color:var(--mute)}
 .sh.first{padding:14px 0 4px}
 .sh.mid{padding:14px 0 8px}
-.prow{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1.5px solid var(--line);font-size:15px}
-.prow span:first-child{font-weight:600}
-.prow span+span{font-weight:800}
 .none{padding:7px 0;font-size:15px;color:var(--mute)}
-.tickf+.paybtn{margin-top:8px}
-.paybtn{width:100%;min-height:56px;display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px;padding:10px 12px;border:2px solid var(--text);border-radius:6px;color:var(--text);font-family:var(--font);text-align:left}
-.paybtn span:first-child{font-size:16px;font-weight:800}
-.paybtn span+span{font-size:18px;font-weight:900}
 .other{display:flex;align-items:flex-end;gap:8px;margin-bottom:8px}
 .other .fld{flex:1}
 .other .cardbtn{min-height:51px}
-.bondbox{display:flex;align-items:center;gap:12px;margin-bottom:8px;padding:10px 12px;border:1.5px solid var(--line);border-radius:6px}
-.bondbox>span{flex:1;min-width:0;font-size:14px;font-weight:600;line-height:1.35}
-.bondbox .cardbtn{padding:0 12px;font-size:14px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{min-height:44px;padding:0 14px;border:1.5px solid var(--strong);border-radius:999px;background:var(--faint);color:var(--text);font:700 14px var(--font)}
 .chip[aria-pressed=true]{border:2px solid var(--text);background:var(--text);color:var(--ink)}
@@ -500,7 +460,6 @@ dialog h2.tight{margin:2px 0 2px}
   .segbox{padding:0;width:360px;max-width:100%}
   .boxes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:20px 0 0}         /* one row of four, down to the narrowest laptop (brief) */
   .boxes>div{padding:14px;border:1.5px solid var(--line);border-radius:6px}
-  .boxes>.strong{border-color:var(--text)}
   .boxes .nl{font-size:13px;font-weight:800;color:var(--mute)}
   .boxes .nv{font-size:28px;font-weight:900;letter-spacing:-.05em;line-height:1.1}
   .boxes .ns{font-size:12px;color:var(--mute);line-height:1.3}
@@ -777,10 +736,9 @@ h1.pcn{margin:16px 0 0;font-size:28px;letter-spacing:-.04em;line-height:1.05}
 /* Softer chrome (Aadil, 27 Nov): the shine stays at the top and the dark mirror band no longer runs through the writing.
    gunmetal: the other dark buttons (the top bar's Menu and Refresh, the menu's close button, filter chips, Money's period
    arrows and payment buttons) */
-.rbtn,.chip,.mbtn,.xbtn,.paybtn,.pbar button{color:#FAFAF7;text-shadow:0 -1px 0 rgba(0,0,0,.6);border-color:transparent;background:linear-gradient(180deg,#848890 0%,#62666D 36%,#51555B 62%,#45494F 100%) !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.6),inset 0 -1px 0 rgba(0,0,0,.7),0 2px 0 #050505,0 10px 20px rgba(0,0,0,.6)}
-.rbtn,.mbtn,.xbtn,.paybtn,.pbar button{border-radius:12px}
-.mbtn{margin-left:0}                                 /* the menu button is a tile now, so it lines up with the page's edge */
-.rbtn:active,.chip:active,.mbtn:active,.xbtn:active,.paybtn:active,.pbar button:active{box-shadow:inset 0 1px 0 rgba(255,255,255,.6),inset 0 -1px 0 rgba(0,0,0,.7),0 1px 0 #050505,0 4px 8px rgba(0,0,0,.6)}
+.rbtn,.chip,.xbtn,.pbar button{color:#FAFAF7;text-shadow:0 -1px 0 rgba(0,0,0,.6);border-color:transparent;background:linear-gradient(180deg,#848890 0%,#62666D 36%,#51555B 62%,#45494F 100%) !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.6),inset 0 -1px 0 rgba(0,0,0,.7),0 2px 0 #050505,0 10px 20px rgba(0,0,0,.6)}
+.rbtn,.xbtn,.pbar button{border-radius:12px}
+.rbtn:active,.chip:active,.xbtn:active,.pbar button:active{box-shadow:inset 0 1px 0 rgba(255,255,255,.6),inset 0 -1px 0 rgba(0,0,0,.7),0 1px 0 #050505,0 4px 8px rgba(0,0,0,.6)}
 /* silver: pressed keys (the Designs slider's pressed key is its sliding thumb, so the slide still shows) */
 .chip[aria-pressed=true]{color:#1C1B15;text-shadow:none;border-color:transparent;background:linear-gradient(180deg,#FFFFFF 0%,#EDF0F2 40%,#DCE0E4 62%,#CBD0D5 100%) !important;box-shadow:inset 0 1px 0 #fff,inset 0 -1px 0 rgba(0,0,0,.3),0 2px 0 #3C3F43,0 8px 16px rgba(0,0,0,.6)}
 /* gold metal: folders and the price numbers */
@@ -792,18 +750,13 @@ h1.pcn{margin:16px 0 0;font-size:28px;letter-spacing:-.04em;line-height:1.05}
    the PR"), so where white writing sits on green metal (badges, pills, a booked day) the green is a little deeper than the
    paid bar's; a folder's client number is drawn at full strength on the gold. */
 .badge{border-color:transparent;background:linear-gradient(180deg,#3E8961,#2B7B4F 55%,#236843);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 1px 2px rgba(0,0,0,.6);text-shadow:0 -1px 0 rgba(0,0,0,.4)}
-.badge.waiting{color:#1C1B15;border-color:transparent;background:linear-gradient(180deg,#FFD978,#F6A623 55%,#E8900F);box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 1px 2px rgba(0,0,0,.6);text-shadow:none}
 .badge.enquiry,.badge.clashb{box-shadow:none;text-shadow:none}
 .badge.enquiry{background:transparent;border:2px dashed #FAFAF7}
 /* the little status dots (filters, status picker, key): the same green as a booked day's circle */
 .dot{border-color:transparent;background:linear-gradient(180deg,#5DB585,#2B7B4F 55%,#226640)}
-.dot.waiting{border-color:transparent;background:linear-gradient(180deg,#FFD978,#F6A623 55%,#E8900F)}
 /* the Money cards' status badges are badges too */
 .pill2{border-color:transparent;background:linear-gradient(180deg,#3E8961,#2B7B4F 55%,#236843);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 1px 2px rgba(0,0,0,.6);text-shadow:0 -1px 0 rgba(0,0,0,.4)}
-.pill2.waiting{border-color:transparent;color:#1C1B15;background:linear-gradient(180deg,#FFD978,#F6A623 55%,#E8900F);box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 1px 2px rgba(0,0,0,.6);text-shadow:none}
-.pill2.over{background:var(--faint);border:1.5px solid var(--strong);box-shadow:none;text-shadow:none}
-.ccard .track{background:#0B0B0C;box-shadow:inset 0 1px 3px rgba(0,0,0,.9),0 1px 0 rgba(255,255,255,.15)}
-.ccard .bar,.wm-bar{background:linear-gradient(180deg,#56AE7D,#2B7B4F 46%,#226640)}      /* green metal, as the sweep */
+.wm-bar{background:linear-gradient(180deg,#56AE7D,#2B7B4F 46%,#226640)}      /* green metal, as the sweep */
 /* Event day, Ready? rows: red metal, and the sweep is green metal (both softer from 27 Nov: no dark band through the words) */
 .rrows .rrow.rbox{text-shadow:0 -1px 0 rgba(0,0,0,.5);background:linear-gradient(180deg,#DD6356 0%,#BE3227 44%,#A3251A 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 2px 0 #050505}
 .rbox .rsweep{background:linear-gradient(180deg,#56AE7D 0%,#2B7B4F 46%,#226640 100%)}
@@ -825,13 +778,6 @@ h1.pcn{margin:16px 0 0;font-size:28px;letter-spacing:-.04em;line-height:1.05}
 .dzpeek{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:16px;align-items:start}
 .pkname{margin:4px 0 8px;font-size:15px;font-weight:800}
 .pkboard{display:block;width:120px;height:200px;border-radius:8px;box-shadow:0 6px 14px rgba(0,0,0,.5)}
-/* the sheet listing everything on one calendar day */
-.dayrow{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1.5px solid var(--line)}
-.dayrow .dot{width:16px;height:16px}
-.dayrow .tl{flex:1;min-width:0}
-.dayrow .tl span:first-child{display:block;font-size:16px;font-weight:800}
-.dayrow .tl span+span{display:block;font-size:13px;font-weight:600;color:var(--mute)}
-.dayrow+.btn{margin-top:18px}
 /* a picked option in a sheet keeps its white border, so it still stands out among the chrome tiles */
 .opt.wm-card[aria-pressed=true]{border:2px solid var(--text) !important}
 
@@ -886,8 +832,6 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 .srcchip .sico{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
 
 /* the client sheet */
-.cskeys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px;border-radius:10px}
-.cskeys .wm-seg{min-height:52px;padding:4px 4px;font-size:13px;line-height:1.15}
 .hrows{margin-top:2px}
 .hrow{display:flex;align-items:center;gap:10px;min-height:48px;padding:4px 0;border-bottom:1.5px solid var(--line);font-size:15px}
 .hrow .hd{width:52px;flex-shrink:0;font-size:13px;font-weight:700;color:var(--mute)}
@@ -910,10 +854,6 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 .cslinks{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
 .cslinks .cardbtn{flex:1 1 auto;justify-content:center}
 .dnote.center{text-align:center}
-
-/* the day's list: each row opens that client */
-.dayrow{width:100%;min-height:56px;border:0;border-bottom:1.5px solid var(--line);background:transparent;color:var(--text);font-family:var(--font);text-align:left}
-.dayrow .dgo{flex-shrink:0;font-size:14px;font-weight:800;text-decoration:underline;text-underline-offset:3px}
 
 /* the Clients list on a phone: swiping a booking's row left brings five round buttons in from the right, Board, Screen,
    Money, Details and Cancel (look B; version 22), over the end of the row. The row moves only --shift (its date column and
@@ -995,20 +935,17 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 .dot.waiting,.dot.deposit,.dot.done{border-color:transparent}
 .dot.waiting{background:var(--st-red)}
 .dot.deposit{background:var(--st-amber)}
-.dot.done{background:var(--st-grey)}
 .badge.waiting,.pill2.waiting{color:#fff;border-color:transparent;background:linear-gradient(180deg,#C94A3D,#B32E23 55%,#9C2318);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 1px 2px rgba(0,0,0,.6);text-shadow:0 -1px 0 rgba(0,0,0,.35)}
 .badge.deposit,.pill2.deposit{color:#1C1B15;border-color:transparent;background:var(--st-amber);box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 1px 2px rgba(0,0,0,.6);text-shadow:none}
 .badge.done,.pill2.over{color:#fff;border:2px solid transparent;background:linear-gradient(180deg,#76797F,#5D6066 55%,#4E5156);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 1px 2px rgba(0,0,0,.6);text-shadow:0 -1px 0 rgba(0,0,0,.35)}
 .badge.refund{color:#1C1B15;border-color:transparent;background:linear-gradient(180deg,#F6C3BB,#E8867A);box-shadow:inset 0 1px 0 rgba(255,255,255,.7);text-shadow:none}
 
 /* the calendar: the whole tile in its status colour, with the chrome rim and the glint; an enquiry's day keeps the dashed circle */
-.pc.st-waiting,.pc.st-deposit,.pc.st-booked,.pc.st-done,.lc.st-waiting,.lc.st-deposit,.lc.st-booked,.lc.st-done{border:1px solid transparent;box-shadow:0 1px 2px rgba(0,0,0,.8)}
+.pc.st-waiting,.pc.st-booked,.pc.st-done,.lc.st-waiting,.lc.st-booked,.lc.st-done{border:1px solid transparent;box-shadow:0 1px 2px rgba(0,0,0,.8)}
 .pc.st-waiting,.lc.st-waiting{background:var(--st-glint) padding-box,var(--st-red-w) padding-box,var(--st-rim) border-box}
-.pc.st-deposit,.lc.st-deposit{background:var(--st-glint) padding-box,var(--st-amber) padding-box,var(--st-rim) border-box}
 .pc.st-booked,.lc.st-booked{background:var(--st-glint) padding-box,var(--st-green-w) padding-box,var(--st-rim) border-box}
 .pc.st-done,.lc.st-done{background:var(--st-glint) padding-box,var(--st-grey) padding-box,var(--st-rim) border-box}
 .pc.st-waiting .pcb,.pc.st-booked .pcb,.pc.st-done .pcb,.lc.st-waiting,.lc.st-booked,.lc.st-done{color:#fff;text-shadow:0 -1px 0 rgba(0,0,0,.45)}
-.pc.st-deposit .pcb,.lc.st-deposit{color:#1C1B15;text-shadow:none}
 .pc[class*=st-] .pcb{height:58px}
 .pc[class*=st-] .num{font-weight:800}
 .pc.st-enquiry .num{border:2px dashed #FAFAF7;font-weight:800}
@@ -1038,17 +975,13 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 @media (min-width:1000px){.sfoot{bottom:-24px;margin:20px -24px -24px;padding:12px 24px 20px;border-radius:0 0 16px 16px}}
 
 /* the status keys on the client sheet: the one it is at lit in its colour, the others muted */
-.cskeys.three{grid-template-columns:repeat(3,minmax(0,1fr))}
 .skey{min-height:52px;padding:4px;border:0;border-radius:8px;background:transparent;color:var(--mute);font:800 13px/1.15 var(--font)}
 .skey.on,.csdone .skey{color:#fff;box-shadow:var(--st-lit);text-shadow:0 -1px 0 rgba(0,0,0,.4)}
 .skey.st-waiting{background:var(--st-red-w)}
 .skey.st-deposit{background:var(--st-amber);color:#1C1B15;text-shadow:none}
 .skey.st-booked{background:var(--st-green-w)}
-.skey.st-done{background:var(--st-grey)}
 .csdone{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;font-size:15px;line-height:1.35;color:var(--mute)}
 .csdone .skey{display:inline-flex;align-items:center;min-height:40px;padding:0 16px}
-.cskeynote{margin:8px 0 0;font-size:14px;font-weight:700;line-height:1.35}
-.cskeynote:empty{display:none}
 
 /* money bar B: what is paid, a sunk 4 px line filled in the status colour, a stop at the deposit and one at the total */
 .mbar2{margin:20px 0 4px}
@@ -1136,20 +1069,6 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 
 /* the month's counts under its name: small dots, muted numbers, no words; tap for the key in words */
 .caltile{position:relative}
-.mmid{display:flex;flex-direction:column;align-items:center;min-width:0}
-.mbar .mmid{font-size:inherit}
-.mbar .mcounts{width:auto;height:auto;min-height:24px;display:inline-flex;align-items:center;gap:10px;margin-top:2px;padding:2px 8px;border:0;border-radius:999px;background:none;box-shadow:none;color:#DEE1E4;font:700 12px var(--font);letter-spacing:0}      /* quiet, but 4.5:1 on the tile's lightest metal */
-.mbar .mcounts:active{box-shadow:none}
-.mcounts .mc{display:inline-flex;align-items:center;gap:4px}
-.mcounts .mc b{font-weight:700}
-.mcounts .mc.none{opacity:.5}
-.mcounts .dot{width:8px;height:8px;border:0}
-.mcounts .keyq,.mkey .keyq{display:inline-block;flex-shrink:0;width:9px;height:9px;border-radius:50%;border:1.5px dashed var(--text)}
-.mkey{position:absolute;top:58px;left:50%;z-index:6;display:flex;flex-direction:column;gap:7px;width:max-content;max-width:calc(100% - 24px);padding:10px 14px;border-radius:12px;transform:translateX(-50%);background:#17181A;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 12px 24px rgba(0,0,0,.7);font-size:13px;font-weight:600;color:var(--text)}
-.mkey[hidden]{display:none}
-.mkey span{display:inline-flex;align-items:center;gap:8px}
-.mkey .dot{width:11px;height:11px}
-.mkey .bang{width:13px;height:13px;font-size:9px;line-height:13px}
 
 /* holding a day: no text selection or iOS callout on the calendar's days */
 #grid .pc,#grid .pcb,#grid .lc,#grid .pill{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -1157,7 +1076,6 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 .holdscrim{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:rgba(0,0,0,.28);animation:wmFade 160ms ease backwards}
 .holdm{position:absolute;padding:10px 12px 10px;border-radius:20px;background:rgba(17,18,20,.96);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 16px 32px rgba(0,0,0,.7);animation:holdIn 160ms cubic-bezier(.23,1,.32,1) backwards}
 .holdn{margin:0 4px 8px;max-width:236px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:800;color:var(--text)}
-.holdacts{display:flex;gap:12px}
 .holdpick{display:flex;flex-direction:column;gap:6px;min-width:200px}
 .holdc{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border:0;border-radius:12px;color:#FAFAF7;font:800 15px var(--font);text-align:left;text-shadow:0 -1px 0 rgba(0,0,0,.6);background:linear-gradient(180deg,#848890 0%,#62666D 36%,#51555B 62%,#45494F 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),inset 0 -1px 0 rgba(0,0,0,.7),0 2px 0 #050505}
 @keyframes holdIn{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
@@ -1166,12 +1084,6 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 /* ======================================================================
    Version 22 (Aadil, 29 Nov 2026): the client sheet's rows, a day's menu by a tap, the year view, a month swiped across
    ====================================================================== */
-/* the client sheet: a label and what it says, one row each; a dash when the tracker has nothing there yet */
-.kvs{display:flex;flex-direction:column}
-.kv{display:flex;align-items:baseline;gap:12px;padding:9px 0;border-bottom:1.5px solid var(--line)}
-.kv .k{flex:0 0 40%;max-width:160px;font-size:14px;font-weight:700;color:var(--mute)}
-.kv .v{flex:1;min-width:0;font-size:15px;line-height:1.35;color:var(--text);white-space:pre-line;overflow-wrap:anywhere}
-.kv .v.nil{color:var(--mute)}
 /* "Which client?" on a day with a booking and an enquiry: the enquiry with the dashed ring of the month's counts */
 .holdc .keyq{display:inline-block;flex-shrink:0;width:12px;height:12px;border-radius:50%;border:1.5px dashed var(--text)}
 /* the month's name is a button: a tap switches to the year view and back (its chevron turns over) */
@@ -1179,16 +1091,6 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 .mbar .mlabel:active{box-shadow:none;background:rgba(255,255,255,.07)}
 .mchev{flex-shrink:0;fill:none;stroke:#DEE1E4;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;transition:transform 200ms ease}
 .caltile.yv .mchev{transform:rotate(180deg)}
-/* the year view: twelve month tiles in the calendar's chrome (look L); this month has the silver ring; a month with nothing is dim */
-.grid.yv{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.ymt{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0;min-height:92px;padding:9px 10px;border:0;border-radius:10px;color:#FAFAF7;font-family:var(--font);text-align:left;text-shadow:0 -1px 0 rgba(0,0,0,.55);
-  background:linear-gradient(180deg,#4B4E54,#2E3034);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -1px 0 rgba(0,0,0,.6),0 1px 2px rgba(0,0,0,.8)}
-.ymt.now{box-shadow:inset 0 0 0 2px #E9ECEF,inset 0 1px 0 rgba(255,255,255,.35),0 1px 2px rgba(0,0,0,.8)}
-.ymt.dim{background:#18191B;box-shadow:inset 0 1px 2px rgba(0,0,0,.8)}
-.ymt.dim .ymn{color:#80838A}
-.ymt.dim.now{box-shadow:inset 0 0 0 2px #E9ECEF,inset 0 1px 2px rgba(0,0,0,.8)}
-.ymn{font-size:16px;font-weight:900;letter-spacing:-.02em}
-@media (min-width:1000px){.grid.yv{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.ymt{min-height:112px;padding:12px 14px}.ymn{font-size:18px}}
 /* a month swiped across: the page still scrolls up and down; sideways is the calendar's (the grid is clipped while it slides) */
 .caltile .calwrap{touch-action:pan-y}
 @media (prefers-reduced-motion:reduce){.mchev{transition:none}}
@@ -1202,7 +1104,7 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 .dnotch.r{right:0;border-radius:2px 0 0 2px}
 .pc.st-deposit .pcb,.lc.st-deposit{color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.75)}
 .pc.st-deposit .pcb{position:relative;z-index:2}
-.pc.st-deposit .bang,.lc.st-deposit .ctag{z-index:3}
+.pc.st-deposit .bang{z-index:3}
 .lc.st-deposit .dn,.lc.st-deposit .pill{position:relative;z-index:2}
 .lc.st-deposit .pill.enquiry{color:#fff}
 .pc.today.st-deposit::after,.lc.today.st-deposit::after{content:"";position:absolute;inset:0;z-index:3;border-radius:inherit;box-shadow:inset 0 0 0 2px #E9ECEF;pointer-events:none}
@@ -1278,12 +1180,9 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 /* the calendar's title (Aadil's layout A): the month large and on the left, its year lighter and grey beside it, a small
    chevron, the counts under it on the left; one metal button on the right split into ‹ and ›, in both views */
 .caltile .mbar{gap:10px}
-.mbar .mmid{flex:1;align-items:flex-start}
 .mbar .mlabel{min-height:40px;margin-left:-6px;padding:0 6px;font:900 30px/1 var(--font);letter-spacing:-.05em;text-align:left}
 .mlt{min-width:0}
 .mly{font-style:normal;font-weight:500;color:#BEC2C7;margin-left:6px}
-.mchev{stroke:currentColor;opacity:.7}
-.mbar .mcounts{margin:2px 0 0 -8px}
 .mpair{display:flex;flex:none;align-self:flex-start;border-radius:14px;overflow:hidden;
   background:repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 1px,rgba(0,0,0,.035) 1px 2px,transparent 2px 4px),linear-gradient(180deg,#848890 0%,#62666D 36%,#51555B 62%,#45494F 100%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -1px 0 rgba(0,0,0,.7),0 2px 0 #050505,0 10px 20px rgba(0,0,0,.6)}
@@ -1292,20 +1191,9 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 .mbar .mpair button:active{background:rgba(0,0,0,.14)}
 .mbar .mpair button:focus-visible{outline-offset:-4px}
 .mtch{fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 -1px 0 rgba(0,0,0,.5))}
-/* the year view's months (Aadil's layout 2): the counts in small squares of their status colours, under the month's short
-   name, and the income large at the bottom; enquiries are an outlined square, echoing the dashed ring */
-.ysq{display:flex;flex-wrap:wrap;gap:3px}
-.ysq b{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 3px;border-radius:5px;font:900 11px/1 var(--font);color:#fff;text-shadow:0 -1px 0 rgba(0,0,0,.35)}
-.ysq .ys-enquiry{background:transparent;box-shadow:inset 0 0 0 1.4px #fff}
-.ysq .ys-waiting{background:#BE3227}
-.ysq .ys-deposit{background:#F6A623;color:#1C1B15;text-shadow:none}
-.ysq .ys-booked{background:#2B7B4F}
-.ysq .ys-done{background:#63666C}
-.yinc{margin-top:auto;font:800 21px/1 var(--font);letter-spacing:-.03em}
 /* the months turn like a cube (Aadil's "Step back"): the weekdays stay put; while it turns, the grid is the front face of a
    box and the month coming in its side face, each with a shade that darkens it as it turns away */
 .dows{margin-bottom:5px}
-.caltile.yv .dows{display:none}
 .czoom,.ccube,.cface{position:relative}
 .c1,.cshade{display:none}
 .calwrap.turning .czoom,.calwrap.turning .ccube{transform-style:preserve-3d;-webkit-transform-style:preserve-3d}
@@ -1359,7 +1247,6 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 .caltile .mbar{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;row-gap:6px;align-items:center}
 .caltile .mbar .mlabel{grid-column:1;grid-row:1;justify-self:start}
 .caltile .mbar .mpair{grid-column:2;grid-row:1}
-.caltile .mbar .mcounts{grid-column:1;grid-row:2;justify-self:start}
 .mbar .mfilt{grid-column:2;grid-row:2;justify-self:end;position:relative;display:inline-flex;align-items:center;gap:5px;width:auto;height:24px;margin:0;padding:0 2px;border:0;border-radius:999px;background:none;box-shadow:none;color:#DEE1E4;font:700 12px/1 var(--font);letter-spacing:0;text-shadow:inherit}
 .mbar .mfilt svg{fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
 /* its 44 px: down from just under the arrows, never over them */
@@ -1475,7 +1362,6 @@ dialog.findd::backdrop{background:#0E0E0F}
 /* the calendar on a phone: no ‹ › (swipe, or the year view), and Filter takes their place as a 44 px metal button */
 @media (max-width:999px){
   .caltile .mbar .mpair{display:none}
-  .caltile .mbar .mcounts{grid-column:1/-1}
   .mbar .mfilt{grid-column:2;grid-row:1;align-self:center;justify-self:end;height:44px;gap:7px;padding:0 14px;border-radius:12px;color:#FAFAF7;font:800 14px/1 var(--font);text-shadow:0 -1px 0 rgba(0,0,0,.6);
     background:repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 1px,rgba(0,0,0,.035) 1px 2px,transparent 2px 4px),linear-gradient(180deg,#848890 0%,#62666D 36%,#51555B 62%,#45494F 100%);
     box-shadow:inset 0 1px 0 rgba(255,255,255,.6),inset 0 -1px 0 rgba(0,0,0,.7),0 2px 0 #050505,0 10px 20px rgba(0,0,0,.6)}
@@ -1518,13 +1404,8 @@ dialog.findd::backdrop{background:#0E0E0F}
 .caltile .pc:has(.bshield) .num,.caltile .pc:has(.bshield) .nm{position:relative;top:4px}      /* so the day number clears it, down to 320 wide */
 /* the month turning over: its shade has the days' corners */
 .calwrap.turning .cshade{border-radius:14px}
-/* the year view's months: the same glass */
-.caltile .ymt{border-radius:14px;background:rgba(255,255,255,.09);box-shadow:inset 0 1px 0 rgba(255,255,255,.22);text-shadow:none}
-.caltile .ymt.now{box-shadow:inset 0 0 0 2px #fff}
-.caltile .ymt.dim{background:rgba(0,0,0,.16);box-shadow:none}
-.caltile .ymt.dim.now{box-shadow:inset 0 0 0 2px #fff}
 /* the dimmed numbers (other months' days, a year's empty months) are lighter on the glass, so they still read at 4.5:1 with the glow behind */
-.caltile .out .num,.caltile .lc.out .dn,.caltile .ymt.dim .ymn{color:#A7AAB0}
+.caltile .out .num,.caltile .lc.out .dn{color:#A7AAB0}
 /* Filter on the phone (where the arrows were), and the laptop's ‹ ›: a glass pill. Filter is 40 px high and still a 44 px place to tap;
    the laptop's pair keeps its 44 px. */
 .caltile .mpair{border-radius:22px;background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.05)),rgba(40,42,46,.4);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),inset 0 0 0 1px rgba(255,255,255,.1)}
@@ -1661,17 +1542,12 @@ dialog .mq-rows{margin-top:8px}
 .ci-vfoot .err:empty{display:none}
 /* Edit: labels above the boxes, 44 px boxes in the sunk style, pairs side by side */
 .ci-e .fld{margin-top:9px}
-.ci-e .fld label,.ci-lab{display:block;margin-bottom:3px;font-size:13px;font-weight:700;color:var(--mute)}
+.ci-e .fld label{display:block;margin-bottom:3px;font-size:13px;font-weight:700;color:var(--mute)}
 .ci-e .inp{min-height:44px;padding:0 12px;font-size:16px;border-radius:8px}           /* 16 px, so a phone doesn't zoom in on a box */
 .ci-e .inp.wm-card{border-radius:8px}
-.ci-e select.ci-sel{padding-right:34px;border:1px solid rgba(255,255,255,.12);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23FAFAF7' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 13px center,linear-gradient(180deg,#09090A,#1A1B1D);box-shadow:inset 0 2px 5px rgba(0,0,0,.9),0 1px 0 rgba(255,255,255,.14);text-overflow:ellipsis}
-.ci-g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
-.ci-src .stag{margin-top:2px}
 .ci-dt{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:9px;font-size:16px;font-weight:700}
-.ci-dt span{flex:1;min-width:0}
 .ci-hint{margin:5px 0 0;font-size:13px;font-weight:600;line-height:1.35;color:var(--mute)}
 .ci-hint:empty{display:none}
-.ci-nh{padding-top:16px}
 .ci-nt{display:flex;align-items:center;gap:8px;margin-top:8px}
 .ci-nt textarea.inp{flex:1;min-width:0;min-height:44px;padding:10px 12px;line-height:1.35;resize:none;overflow:hidden}
 .ci-x{position:relative;display:flex;align-items:center;justify-content:center;flex:0 0 30px;height:30px;padding:0;border:1.5px solid var(--strong);border-radius:50%;background:none;color:var(--mute)}
@@ -1725,7 +1601,6 @@ dialog .mq-rows{margin-top:8px}
 .ds-h .ci-pill{white-space:nowrap}
 .ds-lede{margin:12px 0 4px;font-size:15px;line-height:1.4;font-weight:600;color:#DADCDF}
 .ds-slot{display:flex;align-items:center;gap:12px;width:100%;min-height:80px;margin-top:10px;padding:10px 12px;box-sizing:border-box;color:var(--text);font:inherit;text-align:left;cursor:pointer}
-.ds-slot[aria-disabled=true]{cursor:default}
 .ds-th{flex:0 0 92px;height:60px;border-radius:8px;background:#0B0B0C;box-shadow:inset 0 1px 3px rgba(0,0,0,.9),0 1px 0 rgba(255,255,255,.15);display:flex;align-items:center;justify-content:center;overflow:hidden;color:#AEB2B8}
 .ds-th.none{border:1.5px dashed rgba(250,250,247,.4);background:transparent;box-shadow:none}
 .ds-th.light{background:#EFEDE6}
@@ -1753,7 +1628,6 @@ dialog .mq-rows{margin-top:8px}
 .ds-fail{color:var(--text)}
 .ds-retry{margin-top:8px}
 .ds-miss{display:block;width:100%;min-height:44px;margin:2px 0 0;padding:0 8px;border:0;background:none;color:var(--text);font:700 14.5px var(--font);text-align:center;text-decoration:underline;text-underline-offset:3px}
-.ds-file{position:fixed;left:-200px;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
 @media (max-width:359px){
   .ds-slot{gap:10px;padding:10px}
   .ds-th{flex-basis:76px;height:50px}
@@ -1764,10 +1638,6 @@ dialog .mq-rows{margin-top:8px}
   .ds-board{width:100%;height:auto;min-height:0;max-height:calc(100vh - 330px);object-fit:contain;background:none}
   .ds-fig figcaption{margin-top:8px;text-align:center;font-size:14px;font-weight:800;color:var(--mute)}
 }
-
-/* ---------- version 32: the toolbar has three sections (Calendar, Money, Prices), centred, each about 80 px wide ---------- */
-.tbar{left:max(14px,calc(50% - 126px));right:max(14px,calc(50% - 126px))}
-.tbar .lens{width:calc((100% - 12px)/3)}
 
 /* ---------- version 33: one sticker page ---------- */
 /* the Sticker row: the two stickers' sizes, quiet, under its name; anything that won't fit, under its hint */
@@ -1781,42 +1651,18 @@ p.ds-warn{margin:8px 2px 0;font-size:13.5px;font-weight:700;line-height:1.4;text
 /* ---------- the "Client is keen" form (version 34): every new booking, with What they pay worked out as he types ---------- */
 .kf .kf-f{margin-top:12px}
 .kf select.inp{overflow:hidden;text-overflow:ellipsis}          /* WebKit counted a long package name's full width in the sheet's sideways scroll */
-.kf .kf-main>.kf-f:first-child{margin-top:14px}
-.kf-soft{color:#E7D2A0!important;font-weight:700}
-.kf-ticks{margin-top:0}
-.kf-tw{min-width:0}
 .tickf[aria-disabled=true]{cursor:default}
 .tickf[aria-disabled=true]>.box{opacity:.7}
-.kf-host{display:flex;align-items:flex-end;gap:12px}
-.kf-host>.tickf{flex:1;min-width:0}
-.kf-hh{flex:0 0 112px}
-.kf-hh label{font-size:13px}
 .kf-hh .inp{min-height:44px}
 .kf-more{width:100%;min-height:44px;display:flex;align-items:center;gap:8px;margin-top:10px;padding:0;border:0;background:transparent;color:var(--text);font:800 15px var(--font);text-align:left}
-.kf-more .mchev{stroke:var(--text)}
 .kf-more[aria-expanded=true] .mchev{transform:rotate(180deg)}
-.kf-morebox .fields{margin-top:4px}
-.kf-morebox .kf-second{margin-top:8px}
 .kf-morebox.kf-open{animation:wmIn 220ms cubic-bezier(.23,1,.32,1) both}
-.kf-pay{margin-top:2px;padding:4px 14px;border-radius:14px}
-.kf-r{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 10px;padding:9px 0;border-bottom:1px solid rgba(250,250,247,.12);font-size:15.5px;font-weight:700;line-height:1.3}
-.kf-r:last-child{border-bottom:0}
-.kf-r>span{flex:1;min-width:0;overflow-wrap:anywhere}
-.kf-r>b{font-size:17px;font-weight:900;white-space:nowrap}
-.kf-r>small{flex-basis:100%;font-size:13px;font-weight:600;color:var(--mute)}
-.kf-r.kf-tot{font-size:17px}
-.kf-r.kf-tot>b{font-size:20px}
-.kf-quiet{margin:0;padding:12px 0;font-size:14.5px;font-weight:600;color:var(--mute)}
-.kf-note{margin-top:10px}
-.kf-side .warn{margin-top:14px}
-.kf-side .save{margin-top:16px}
 @media (prefers-reduced-motion:reduce){.kf-morebox.kf-open{animation:none}.kf-more .mchev{transition:none}}
 @media (max-width:359px){.kf .inp{padding:0 10px}      /* 16 px still (version 52): under 16 an iPhone zooms in on the box */
   .kf select.inp{padding-right:32px;background-position:right 10px center,0 0}}
 @media (min-width:1000px){
   dialog.wide.kf{width:min(940px,calc(100% - 32px))}
   .kf-form{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:0 32px;align-items:start}
-  .kf-side{position:sticky;top:0}
   .kf .ticks{grid-template-columns:minmax(0,1fr)}
 }
 
@@ -1859,7 +1705,7 @@ p.ds-warn{margin:8px 2px 0;font-size:13.5px;font-weight:700;line-height:1.4;text
 /* the laptop's names on such a day: the letter, outlined, before the name */
 .pill .gbl{display:inline-block;min-width:15px;margin-right:5px;padding:0 3px;border-radius:4px;box-shadow:inset 0 0 0 1.5px currentColor;font-weight:900;text-align:center}
 /* a real clash on a day still to come (three bookings, or an enquiry with both guestbooks out): the tile's mark is red */
-.pc .bang,.lc .bang,.mkey .bang{background:var(--st-red-w);color:#fff}
+.pc .bang,.lc .bang{background:var(--st-red-w);color:#fff}
 /* the card's and Event day's "Guestbook A" */
 .fgb{margin:4px 0 0;font-size:13px;font-weight:800}
 /* from the touch that starts a hold until the finger lifts: nothing but a text box can be selected, and no callout */
@@ -1905,9 +1751,6 @@ body.hq-on input,body.hq-on textarea{-webkit-user-select:text;user-select:text} 
 /* ======================================================================
    Version 44 (Aadil, 7 Dec 2026): the Enquiries tab (the Timeline), look A, the 3-day follow-up, past events
    ====================================================================== */
-/* the toolbar has four sections: Calendar, Enquiries, Money, Prices, each about 80 px wide */
-.tbar{left:max(14px,calc(50% - 166px));right:max(14px,calc(50% - 166px))}
-.tbar .lens{width:calc((100% - 12px)/4)}
 
 /* the Timeline */
 .tlw{padding:0 20px}
@@ -1960,7 +1803,7 @@ body.hq-on input,body.hq-on textarea{-webkit-user-select:text;user-select:text} 
 .tl-card.due .tl-s,.tl-card.due .tl-d.in,.tl-card.due .tl-box span{color:#F4D3CF}
 .tl-card.due .tl-box{border-color:rgba(255,236,233,.6)}
 .tl-due{align-self:flex-start;margin-top:5px;padding:4px 10px;border-radius:9px;background:#E8483A;color:#fff;font-size:13.5px;font-weight:900;line-height:1.3}
-.tl-ok,.la-ok{margin-top:4px;color:#7FD3A2;font-size:13.5px;font-weight:800;line-height:1.35}
+.tl-ok{margin-top:4px;color:#7FD3A2;font-size:13.5px;font-weight:800;line-height:1.35}
 .tl-closed{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:48px;margin-top:22px;border:1.5px solid rgba(250,250,247,.25);border-radius:14px;background:none;box-shadow:none;color:var(--text);font:800 15px var(--font);text-shadow:none}
 /* the plain list of cancelled and booked ones */
 .eqc{display:flex;flex-direction:column}
@@ -1977,17 +1820,12 @@ body.hq-on input,body.hq-on textarea{-webkit-user-select:text;user-select:text} 
 .la-d.in{color:var(--mute);font-weight:700}
 .la-how{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:10px}
 .la-c{font-size:15px;font-weight:700;color:var(--text);overflow-wrap:anywhere}
-.la-due{margin-top:14px;padding:14px 14px 10px;border:1.5px solid #E35346;border-radius:16px;background:linear-gradient(180deg,#7A2620,#5E1D19)}
-.la-due-h{margin:0;font-size:18px;font-weight:900;color:#fff}
-.la-due-p{margin:4px 0 0;font-size:14.5px;font-weight:700;color:#F4D3CF;line-height:1.35}
 .la-follow{display:block;width:100%;min-height:48px;margin-top:12px;border:0;border-radius:12px;background:linear-gradient(180deg,#F0675A,#E0483A);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 2px 0 #8A2219;color:#fff;font:900 16px var(--font);text-shadow:0 -1px 0 rgba(0,0,0,.25)}
-.la-due-n{margin:7px 0 0;text-align:center;font-size:13px;font-weight:700;color:#F4D3CF}
 .la-acts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}
 .la-acts.n1{grid-template-columns:1fr}
 .la-acts.n2{grid-template-columns:repeat(2,1fr)}
 .la-act{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:64px;border-radius:14px;color:var(--text);font-size:14px;font-weight:800;text-decoration:none}
 .la-act svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.la-keys{grid-template-columns:repeat(3,1fr)}
 .la-foot:has(#said:empty):has(#err:empty){display:none}
 .la-foot .said:empty{display:none}
 .la-undo{min-height:32px;margin-left:6px;padding:0 12px;border:1.5px solid rgba(250,250,247,.5);border-radius:999px;background:none;box-shadow:none;color:var(--text);font:800 14px var(--font);text-shadow:none}
@@ -2012,20 +1850,9 @@ body.hq-on input,body.hq-on textarea{-webkit-user-select:text;user-select:text} 
 /* the form's Paid booking | Free event switch: Money's look, two columns */
 .kf-mode{grid-template-columns:repeat(2,minmax(0,1fr));margin:12px 0 4px}
 .kf-mode .wm-seg{min-height:46px;font-size:16px}
-/* What it costs, for a free event */
-.kf-free{padding:14px 18px 6px}
-.kf-fz{margin:0 0 6px;font-size:24px;font-weight:900;letter-spacing:-.01em;color:var(--text)}
-.kf-fl{margin:0;padding:10px 0;border-top:1px solid rgba(250,250,247,.12);font-size:15.5px;font-weight:700;color:var(--mute);line-height:1.3}
 /* look A's status keys: the pressed key's ivory is one thumb that slides under them (the bar's lens slide), none with reduced motion */
-.la-keys{position:relative}
-.la-keys .wm-seg{position:relative;z-index:1}
-.la-keys .wm-seg[aria-pressed=true]{background:transparent!important;box-shadow:none!important;color:#1C1B15}
 .la-thumb{position:absolute;z-index:0;top:4px;bottom:4px;left:4px;width:calc((100% - 16px)/3);border-radius:6px;background:linear-gradient(180deg,#FFFFFF 0%,#EDF0F2 40%,#DCE0E4 62%,#CBD0D5 100%);box-shadow:inset 0 1px 0 #fff,inset 0 -1px 0 rgba(0,0,0,.3),0 2px 0 #3C3F43,0 8px 16px rgba(0,0,0,.6);transform:translateX(calc(var(--i,0) * (100% + 4px)));transition:transform 320ms cubic-bezier(.3,.9,.25,1);pointer-events:none}
 /* followed up today: the red box turns green, growing or shrinking to fit in about 200 ms */
-.la-done{margin-top:14px;padding:14px 14px 13px;border:1.5px solid #2F9460;border-radius:16px;background-color:#1D5537;overflow:hidden}
-.la-done-h{margin:0;font-size:18px;font-weight:900;color:#fff}
-.la-done-p{margin:4px 0 0;font-size:14.5px;font-weight:700;color:#CFEEDC;line-height:1.35}
-.la-done.la-from{background-color:#6E231D;border-color:#E35346}
 .la-done.la-go{transition:height 200ms ease-out,background-color 200ms ease-out,border-color 200ms ease-out}
 /* Cancelled asks first */
 .la-ask{margin-top:14px;padding:14px;border:1.5px solid #E35346;border-radius:16px;background:linear-gradient(180deg,#7A2620,#5E1D19)}

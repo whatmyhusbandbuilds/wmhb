@@ -155,7 +155,6 @@ const DB_KINDS = ["event", "video", "enquiry", "deposit", "bond", "review"];
 const DB_TAGS = { event: "Event", video: "Videos", enquiry: "Enquiry", deposit: "Money", bond: "Bond", review: "Review" };
 const dbDayWords = (iso, today) => iso === today ? "Today, " + fmt(iso) : iso === addDays(today, 1) ? "Tomorrow, " + fmt(iso) : fmt(iso);
 const dbWall = b => (S.items || []).find(i => i.id === "b" + b.row);       /* the wall's own row for a booking, to say things in its words */
-const dbByDate = (a, b) => (a.f.date || "9") < (b.f.date || "9") ? -1 : (a.f.date || "9") > (b.f.date || "9") ? 1 : a.b.row - b.b.row;
 /** What a deposit row says, in the wall's words: late, due, the date held, or the hold ended. */
 function dbDepositWords(x) {
   const late = lateOf(x.b); if (late) return late.what + " " + late.days + " day" + (late.days === 1 ? "" : "s") + " late";
@@ -164,13 +163,13 @@ function dbDepositWords(x) {
   return "Deposit not in yet";
 }
 function dbTasks() {
-  const today = todayIso(), booked = dbBooked().sort(dbByDate), out = [];
+  const today = todayIso(), booked = dbBooked().sort(byDate), out = [];
   const id = x => txt(x.b.id) || "r" + x.b.row, add = (kind, key, title, detail, open) => out.push({ kind, key: kind + ":" + key, title, detail, open });
   booked.filter(x => x.f.date && x.f.date >= today && x.f.date <= addDays(today, 2)).forEach(x => {
     const hours = firstNumber(x.b.eventDay && x.b.eventDay.hours), where = [txt(x.b.venue), txt(x.b.suburb)].filter(Boolean).join(", "), w = dbWall(x.b), left = w && todoLeft(w);
     add("event", id(x), "Pack and test the board for " + x.b.client, [dbDayWords(x.f.date, today), where, hours ? dbPlural(hours, "hour") : "", x.f.free ? "free event" : "", left ? left + "\u00a0to\u00a0do" : ""      /* the wall's chip, kept on one line */].filter(Boolean).join(", "), "b" + x.b.row);
   });
-  booked.filter(x => /send\s+videos?/i.test(txt(x.b.nextStep))).sort(dbByDate).forEach(x => add("video", id(x), "Send videos to " + x.b.client, x.f.date ? "Their event was " + fmt(x.f.date) : "Next step on the tracker", "b" + x.b.row));
+  booked.filter(x => /send\s+videos?/i.test(txt(x.b.nextStep))).sort(byDate).forEach(x => add("video", id(x), "Send videos to " + x.b.client, x.f.date ? "Their event was " + fmt(x.f.date) : "Next step on the tracker", "b" + x.b.row));
   dbOpenEnquiries().filter(e => e.kind === "new" || (e.follow && e.follow.due)).sort((a, b) => (a.key || "9") < (b.key || "9") ? -1 : (a.key || "9") > (b.key || "9") ? 1 : a.q.row - b.q.row).forEach(e => {
     const type = txt(e.q.type), when = e.day ? "on " + fmt(e.day) : e.month ? "in " + dbMonthLong(dbMonthKey(e.month)) : "";
     const what = type ? type + (when ? " " + when : ", no date yet") : when ? when.charAt(0).toUpperCase() + when.slice(1) : "No date yet";

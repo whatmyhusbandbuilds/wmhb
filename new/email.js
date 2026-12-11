@@ -73,17 +73,14 @@ function bookingEmail(b) {
   const out = emailRender(blocks, pay);
   return { to: txt(b.email), subject: EMAIL_WORDS.subject, html: out.html, plain: out.plain, first };
 }
-/** "18:30" as "6:30 pm". */
-const emClock = c => { const t = c.split(":").map(Number); return (t[0] % 12 || 12) + ":" + String(t[1]).padStart(2, "0") + " " + (t[0] < 12 ? "am" : "pm"); };
 /** The hours line: "6:30 pm to 9:30 pm, starting when your guests arrive", or "Up to 6 hours, …" with no start time. The hours are
     the booking's own (Event day Hours, extra hours counted), or the package's when the tracker has none yet. */
 function emHoursLine(b) {
   const e = b.eventDay || {}, pkg = kfTerms().packages[txt(b.pkg)] || null, start = clockOf(e.startTime);
   const hours = num(e.hours) > 0 ? num(e.hours) : pkg && pkg.hours ? pkg.hours + Math.abs(num(b.extraHours)) : 0;
-  if (start && hours > 0) { const t = start.split(":").map(Number), at = t[0] * 60 + t[1] + Math.round(hours * 60), two = n => String(n).padStart(2, "0");
-    return emClock(start) + " to " + emClock(two(Math.floor(at / 60) % 24) + ":" + two(at % 60)) + ", starting when your guests arrive"; }
+  if (start && hours > 0) return dkClockWords(start) + " to " + dkClockWords(clockAfter(start, hours)) + ", starting when your guests arrive";      /* "6:30 pm to 9:30 pm" */
   if (hours > 0) return "Up to " + kfPlural(hours, "hour") + ", starting when your guests arrive";
-  return start ? "From " + emClock(start) + ", when your guests arrive" : "";
+  return start ? "From " + dkClockWords(start) + ", when your guests arrive" : "";
 }
 /** What the booking includes beyond the guestbook itself: the package's Prices ticks and the extras paid for, in the app's words. A
     Custom package ticks every heading on Prices, so only what is on the booking counts. Never battery power, never table cards. */
