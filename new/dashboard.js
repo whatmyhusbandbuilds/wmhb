@@ -34,8 +34,9 @@ function dbHeadline() {
    worth, and a tap, or a sideways slide along the line, picks another month. Solid up to this month, dotted after it. */
 const DB_RANGE = "wmhb2.dash.range";                 /* the chip last picked on this phone */
 const DB_CHIPS = [["6", "6 months"], ["12", "1 year"], ["all", "All"]];
+/* 1 year until a chip is picked: one booking far ahead stretches All, which squeezes the rest into its left third */
 const dbRangeNow = () => { if (!S.dbRange) { try { S.dbRange = localStorage.getItem(DB_RANGE); } catch (e) { /* this visit only */ } }
-  if (!DB_CHIPS.some(c => c[0] === S.dbRange)) S.dbRange = "all"; return S.dbRange; };
+  if (!DB_CHIPS.some(c => c[0] === S.dbRange)) S.dbRange = "12"; return S.dbRange; };
 /** Every month with an event: { "2026-12": { value, events } }, the value counted as the headline counts it. A booking with no
     event date is in the headline and in no month. */
 function dbByMonth() {
@@ -78,7 +79,7 @@ function dbDrawGraph(fade) {
          6 px for All at 320); the slide along the line, and Left and Right, reach every month there */
       const a = i ? (x(i - 1) + x(i)) / 2 : 0, b = i < n - 1 ? (x(i) + x(i + 1)) / 2 : W;
       return "<button type=\"button\" role=\"radio\" aria-checked=\"false\" tabindex=\"-1\" data-do=\"db-month\" data-i=\"" + i + "\" style=\"left:" + r1(a) + "px;width:" + r1(b - a) + "px\" aria-label=\"" +
-        esc(dbMonthName(p) + ", " + money(p.value) + ", " + dbWhen(p)) + "\"></button>"; }).join("") + "</div>";
+        esc(dbMonthName(p) + ", " + (!p.value && p.events ? dbPlural(p.events, "free event") : money(p.value)) + ", " + dbWhen(p)) + "\"></button>"; }).join("") + "</div>";
   dbG = { pts, by, x, y, step: (W - 16) / Math.max(1, n - 1), at: 0 };
   const at = pts.findIndex(p => p.key === S.dbAt);
   dbPickMonth(at < 0 ? now : at);
