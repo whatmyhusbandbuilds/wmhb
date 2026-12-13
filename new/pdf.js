@@ -132,7 +132,7 @@ const pdfDay = (iso, long) => { const p = dParts(iso); return FULL_DAYS[new Date
 const pdfLong = iso => { const p = dParts(iso); return p.d + " " + MONTHS[p.m] + " " + p.y; };
 const pdfShort = (iso, year) => { const p = dParts(iso); return p.d + " " + p.mo + (year ? " " + p.y : ""); };
 /** A file name that every phone and laptop accepts. */
-const pdfFile = s => String(s).replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim() + ".pdf";
+const pdfFile = s => fileSafe(s) + ".pdf";
 
 /* ---------- what the documents say, from the booking ---------- */
 const pdfYes = v => addOnOn(v) ? "Yes" : "";
@@ -185,7 +185,6 @@ function dateTaken(b) {
 /* a hold day as the client reads it, with the year only when it isn't this year: "Thursday 17 December", "Thu 17 Dec", "17 Dec" */
 const otherYear = iso => dParts(iso).y !== +todayIso().slice(0, 4);
 const holdLong = iso => { const p = dParts(iso); return FULL_DAYS[new Date(ms(iso)).getUTCDay()] + " " + p.d + " " + MONTHS[p.m] + (otherYear(iso) ? " " + p.y : ""); };
-const holdShort = iso => { const p = dParts(iso); return p.wd + " " + p.d + " " + p.mo + (otherYear(iso) ? " " + p.y : ""); };
 
 /**
  * The invoice, from the booking as the tracker holds it. Issued is today until version 40 stores the day it is sent (so there
@@ -200,14 +199,14 @@ function invoiceOf(b) {
   const words = iso => pdfDay(iso).replace(/^(\w{3})\w*/, "$1"), by = due ? words(due) : PDF_WORDS.beforeEvent, rows = [];      /* due: 48 hours after the email goes when close in, as a day */
   if (received > 0) rows.push({ what: "Paid so far", note: ", " + (received >= total ? "in full" : deposit != null && received > deposit ? "your deposit and part of the balance" : deposit != null && received < deposit ? "part of your deposit" : "your deposit"), due: "Paid, thank you", amount: received, paid: true });
   const depositLeft = deposit == null ? 0 : Math.max(0, Math.min(deposit, total) - received), balance = Math.max(0, total - Math.max(received, deposit == null ? 0 : Math.min(deposit, total)));
-  if (depositLeft > 0) rows.push({ what: received > 0 ? "Rest of the deposit" : "Deposit", note: "", due: told.kind === "soon" ? words(told.day) : told.day ? holdShort(told.day) : PDF_WORDS.lockIn, amount: depositLeft });      /* version 49: the day the date is held until (close in, the day everything is due, as the rows under it say it) */
+  if (depositLeft > 0) rows.push({ what: received > 0 ? "Rest of the deposit" : "Deposit", note: "", due: told.kind === "soon" ? words(told.day) : told.day ? heldDay(told.day) : PDF_WORDS.lockIn, amount: depositLeft });      /* version 49: the day the date is held until (close in, the day everything is due, as the rows under it say it) */
   if (balance > 0) rows.push({ what: "Balance remaining", note: "", due: by, amount: balance });
   if (p.bond != null) rows.push({ what: "Refundable bond", note: ", returned within 7 days of your event", due: bondPaid ? "Paid, thank you" : by, amount: p.bond, paid: bondPaid });
   const dueTotal = rows.filter(r => !r.paid).reduce((s, r) => s + r.amount, 0), later = balance > 0 || (p.bond != null && !bondPaid);
   const soon = told.day, dueLabel = !dueTotal ? "Nothing to pay" : later && due ? "Due by " + pdfShort(due) : soon ? "Due by " + pdfShort(soon, otherYear(soon)) : depositLeft > 0 ? PDF_WORDS.lockIn : "Due " + PDF_WORDS.beforeEvent.toLowerCase();
   const owed = balance > 0 && p.bond != null && !bondPaid ? "the balance and bond" : balance > 0 ? "the balance" : p.bond != null && !bondPaid ? "the bond" : "";
-  const first = told.kind === "held" ? "Pay your deposit by " + holdShort(told.day) + " to lock in your date. We’re holding it for you until then."
-    : told.kind === "soon" ? "Pay your deposit by " + holdShort(told.day) + " to lock in your date." : told.kind === "free" ? "Your date is still free. Pay your deposit to lock it in."
+  const first = told.kind === "held" ? "Pay your deposit by " + heldDay(told.day) + " to lock in your date. We’re holding it for you until then."
+    : told.kind === "soon" ? "Pay your deposit by " + heldDay(told.day) + " to lock in your date." : told.kind === "free" ? "Your date is still free. Pay your deposit to lock it in."
     : told.kind === "taken" ? "Your deposit locks in your date." : "Pay your deposit to lock in your date.";
   const steps = [depositLeft > 0 || (deposit == null && !received) ? first : "Deposit received: your date is locked in.",
     "Tell us the venue and if there’s power nearby.",

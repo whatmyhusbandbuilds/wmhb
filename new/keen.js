@@ -216,15 +216,23 @@ function dkCalendar() {
     "<p class=\"dk-calk\"><i aria-hidden=\"true\"></i>Already a booking that day</p>" + (w ? "<div class=\"dk-calw" + (w.hard ? " hard" : "") + "\" role=\"status\">" + w.words + "</div>" : "") + "</div>";
 }
 function dkTimePanel() {
-  const t = form.values["Start time"], c = isClock(t) ? dkClock(t) : null, other = form.dk.otherTime || (c && (c.h < 8 || [0, 15, 30, 45].indexOf(c.m) < 0));
+  const t = form.values["Start time"];
+  return timePicker(t, form.dk.otherTime, x => " data-do=\"dk-" + x + "\"", x => "dk-" + x, "", "kf-start-time", " data-key=\"Start time\"");
+}
+/** The time picker, the docket's Start time here and Edit details' Starts and Set up (ciTime, info.js): the hour (8 am to 11 pm),
+    then :00 :15 :30 :45; "Another time" for any other; "Not sure of the time yet" clears it. Empty, it asks for the hour:
+    nothing is filled in for him. t: the time ("16:30" or ''); other: the time box is asked for; tap(x): a button's data-do (and
+    data-k); fid(x): its data-fid; off: " disabled" while saving; id and data: the time box's id and its data attribute. */
+function timePicker(t, other, tap, fid, off, id, data) {
+  const c = isClock(t) ? dkClock(t) : null; other = other || (c && (c.h < 8 || [0, 15, 30, 45].indexOf(c.m) < 0));
   let hours = "";
-  for (let h = 8; h <= 23; h++) hours += "<button type=\"button\" class=\"dk-hr\" data-do=\"dk-hour\" data-v=\"" + h + "\" data-fid=\"dk-hr-" + h + "\" aria-pressed=\"" + (!!c && c.h === h) + "\" aria-label=\"" + (h % 12 || 12) + " " + (h < 12 ? "am" : "pm") + "\"><span>" + (h % 12 || 12) + "<small>" + (h < 12 ? "am" : "pm") + "</small></span></button>";
+  for (let h = 8; h <= 23; h++) hours += "<button type=\"button\" class=\"dk-hr\"" + tap("hour") + " data-v=\"" + h + "\" data-fid=\"" + fid("hr-" + h) + "\" aria-pressed=\"" + (!!c && c.h === h) + "\" aria-label=\"" + (h % 12 || 12) + " " + (h < 12 ? "am" : "pm") + "\"" + off + "><span>" + (h % 12 || 12) + "<small>" + (h < 12 ? "am" : "pm") + "</small></span></button>";
   return "<div class=\"dk-tg\"><div class=\"dk-now\">" + (c ? "<b class=\"dk-big\">" + c.n + "<small>" + c.ap + "</small></b><span>Tap the minutes to change them</span>" : "<b class=\"dk-ask\">Tap the hour</b><span>Then the minutes</span>") + "</div>" +
     "<div class=\"dk-hrs\" role=\"group\" aria-label=\"Hour\">" + hours + "</div>" +
-    "<div class=\"dk-mins\" role=\"group\" aria-label=\"Minutes\">" + [0, 15, 30, 45].map(x => "<button type=\"button\" data-do=\"dk-min\" data-v=\"" + x + "\" data-fid=\"dk-min-" + x + "\" aria-pressed=\"" + (!!c && c.m === x) + "\" aria-label=\"" + dkPad(x) + " minutes\"" + (c ? "" : " disabled") + ">:" + dkPad(x) + "</button>").join("") + "</div>" +
-    "<div class=\"dk-tlinks\">" + (c ? "<button type=\"button\" class=\"linkbtn dk-link\" data-do=\"dk-notime\" data-fid=\"dk-notime\">Not sure of the time yet</button>" : "") +
-      (other ? "" : "<button type=\"button\" class=\"linkbtn dk-link\" data-do=\"dk-other\" data-fid=\"dk-other\">Another time</button>") + "</div>" +
-    (other ? "<div class=\"fld dk-otime\"><label for=\"kf-start-time\">Another time</label><input class=\"inp wm-card\" id=\"kf-start-time\" data-key=\"Start time\" data-fid=\"kf-start-time\" type=\"time\" value=\"" + esc(isClock(t) ? t : "") + "\"></div>" : "") + "</div>";
+    "<div class=\"dk-mins\" role=\"group\" aria-label=\"Minutes\">" + [0, 15, 30, 45].map(x => "<button type=\"button\"" + tap("min") + " data-v=\"" + x + "\" data-fid=\"" + fid("min-" + x) + "\" aria-pressed=\"" + (!!c && c.m === x) + "\" aria-label=\"" + dkPad(x) + " minutes\"" + (c && !off ? "" : " disabled") + ">:" + dkPad(x) + "</button>").join("") + "</div>" +
+    "<div class=\"dk-tlinks\">" + (c ? "<button type=\"button\" class=\"linkbtn dk-link\"" + tap("notime") + " data-fid=\"" + fid("notime") + "\"" + off + ">Not sure of the time yet</button>" : "") +
+      (other ? "" : "<button type=\"button\" class=\"linkbtn dk-link\"" + tap("other") + " data-fid=\"" + fid("other") + "\"" + off + ">Another time</button>") + "</div>" +
+    (other ? "<div class=\"fld dk-otime\"><label for=\"" + id + "\">Another time</label><input class=\"inp wm-card\" id=\"" + id + "\"" + data + " data-fid=\"" + id + "\" type=\"time\" value=\"" + esc(isClock(t) ? t : "") + "\"" + off + "></div>" : "") + "</div>";
 }
 function dkPkgPanel() {
   const T = kfTerms(), v = form.values, now = txt(v["Package"]), kind = kindOfType(v["Event type"]), names = (S.data.packages || []).map(p => p.name);
@@ -341,9 +349,8 @@ function kfHead(line) {
     "<div class=\"segs wm-track kf-mode\" role=\"group\" aria-label=\"Paid booking or free event\">" + [["paid", "Paid booking", !on], ["free", "Free event", on]].map(m =>
       "<button type=\"button\" class=\"wm-seg\" data-do=\"kf-mode\" data-mode=\"" + m[0] + "\" data-fid=\"kf-" + m[0] + "\" aria-pressed=\"" + m[2] + "\">" + m[1] + "</button>").join("") + "</div>";
 }
-const dkSoft = () => !matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** A value that changes on the docket comes in with a short blur, so it never just swaps. */
-function dkSwap(el, html) { if (!el || el.innerHTML === html) return; el.innerHTML = html; if (dkSoft()) { el.classList.remove("dk-chg"); void el.offsetWidth; el.classList.add("dk-chg"); } }
+function dkSwap(el, html) { if (!el || el.innerHTML === html) return; el.innerHTML = html; if (!lessMotion()) { el.classList.remove("dk-chg"); void el.offsetWidth; el.classList.add("dk-chg"); } }
 /** After any change: the rows' values, every panel but the one being typed in, the money, the stamp and the key. */
 function kfFollow(key) {
   if (!form || sheetKind !== "new") return;
@@ -379,7 +386,7 @@ function dkOpen(k, focus) {
   });
   if (!form.dk.open) return;
   const row = form.free ? $("#dk-fp", dlg) : $(".dk-r[data-k=\"" + form.dk.open + "\"]", dlg);
-  if (row && !form.free) { const top = row.getBoundingClientRect().top - dlg.getBoundingClientRect().top; if (top < 60 || top > dlg.clientHeight * .45) setTimeout(() => { const r2 = row.getBoundingClientRect().top - dlg.getBoundingClientRect().top; dlg.scrollTo({ top: dlg.scrollTop + r2 - 70, behavior: dkSoft() ? "smooth" : "auto" }); }, 30); }
+  if (row && !form.free) { const top = row.getBoundingClientRect().top - dlg.getBoundingClientRect().top; if (top < 60 || top > dlg.clientHeight * .45) setTimeout(() => { const r2 = row.getBoundingClientRect().top - dlg.getBoundingClientRect().top; dlg.scrollTo({ top: dlg.scrollTop + r2 - 70, behavior: !lessMotion() ? "smooth" : "auto" }); }, 30); }
   const box = row && $(".dk-in", row), input = box && $("input", box);
   if (input && (focus || ["who", "venue"].includes(form.dk.open))) focusQuietly(input);
   else if (box && focus) { const el = $("[aria-pressed=true], [aria-checked=true], button:not([disabled])", box); if (el) focusQuietly(el); }
@@ -389,14 +396,14 @@ function dkAfter(k) {
   const v = form.values;
   if (k === "date") return dkOpen(isClock(v["Start time"]) ? "" : "time", keyed);
   if (k === "time") return dkOpen(form.free || txt(v["Package"]) ? "" : "pkg", keyed);
-  if (k === "pkg") { dkOpen("", false); const m = $("#dk-money", dlg); if (m) setTimeout(() => m.scrollIntoView({ block: "center", behavior: dkSoft() ? "smooth" : "auto" }), 40); }
+  if (k === "pkg") { dkOpen("", false); const m = $("#dk-money", dlg); if (m) setTimeout(() => m.scrollIntoView({ block: "center", behavior: !lessMotion() ? "smooth" : "auto" }), 40); }
 }
 const dkSet = (key, value) => { if (value == null || value === "") delete form.values[key]; else form.values[key] = value; kfFollow(key); };
 
 /** Opens the row that still needs filling in (Book tapped too soon), with focus in it. */
 function dkOpenTo(k) {
   if (form.free && k === "who") { focusQuietly($("#kf-client-name", dlg)); return; }
-  if (form.free && k === "found") { const c = $("[data-p=found] .dk-chip", dlg); if (c) { c.scrollIntoView({ block: "center", behavior: dkSoft() ? "smooth" : "auto" }); focusQuietly(c); } return; }
+  if (form.free && k === "found") { const c = $("[data-p=found] .dk-chip", dlg); if (c) { c.scrollIntoView({ block: "center", behavior: !lessMotion() ? "smooth" : "auto" }); focusQuietly(c); } return; }
   if (form.dk.open !== k) dkOpen(k, true); else { const box = $(".dk-r[data-k=\"" + k + "\"] .dk-in", dlg); const el = box && $("input, button:not([disabled])", box); if (el) focusQuietly(el); }
 }
 /** The key's fill and words while it works ("Saving the booking", "Making the invoice and agreement", ...). */
@@ -495,7 +502,7 @@ Object.assign(TAPS, {
   "dk-month": el => {
     if (!form) return;
     const by = +el.dataset.by, d = new Date(Date.UTC(+form.dk.calM.slice(0, 4), +form.dk.calM.slice(5, 7) - 1 + by, 1));
-    form.dk.calM = d.toISOString().slice(0, 10); form.dk.calDir = dkSoft() ? (by < 0 ? "mo-l" : "mo-r") : "";
+    form.dk.calM = d.toISOString().slice(0, 10); form.dk.calDir = !lessMotion() ? (by < 0 ? "mo-l" : "mo-r") : "";
     kfFollow("month"); form.dk.calDir = "";
   },
   "dk-hour": el => { if (!form) return; dkSet("Start time", dkPad(+el.dataset.v) + ":00"); },

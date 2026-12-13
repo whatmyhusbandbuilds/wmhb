@@ -33,6 +33,8 @@ Object.assign(S, { ym: null, f: {}, acc: "status", items: [], refunds: [], gb: n
 STATUS_KEYS.forEach(k => S.f[k[0]] = true); TYPE_KEYS.forEach(k => S.f[k] = true);
 { const t = todayIso(); S.ym = [+t.slice(0, 4), +t.slice(5, 7) - 1]; }
 
+/** The venue an enquiry's message names ("Venue: The Boathouse"), as typed; '' when it names none. */
+const venueIn = message => (/venue:\s*([^\n]+)/i.exec(txt(message)) || [])[1] || "";
 /** Turns what the tracker sent into the items the calendar and the list show, and counts the menu badges. */
 function build(data) {
   const items = [], refunds = [], today = todayIso(); let toChase = 0, toAnswer = 0, toFollow = 0;
@@ -52,7 +54,7 @@ function build(data) {
     if (st !== "New" && st !== "Waiting on response") continue;
     if (st === "New") toAnswer++;
     const fu = followOf(q), due = !!(fu && fu.due); if (due) toFollow++;          /* version 44: waiting 3 days or more since they were last reached out to */
-    const venue = (/venue:\s*([^\n]+)/i.exec(txt(q.message)) || [])[1] || "";
+    const venue = venueIn(q.message);
     items.push({ id: "q" + q.row, booking: false, kind: "enquiry", fkey: "enquiry", live: true, status: st, name, short: calendarName(name), date: parseLoose(q.date), dateText: txt(q.date),
       type: txt(q.type), group: groupOf(q.type), venue: venue.trim(), contact: txt(q.contact), owing: 0, due, ref: q });
   }
@@ -98,6 +100,12 @@ const countWord = n => COUNT_WORDS[n] || String(n);
 const gbNote = (iso, d) => d.kind === "two" ? "Both guestbooks out on " + fmt(iso) + ": " + d.books.map(i => "<b>" + i.gb + "</b> " + esc(plain(i))).join(", ") + "."
   : d.kind === "over" ? "<b>" + countWord(d.books.length) + " on " + fmt(iso) + ",</b> and you have " + countWord(GUESTBOOKS).toLowerCase() + " guestbooks."
   : "<b>Both guestbooks are out on " + fmt(iso) + ".</b> Check before booking " + esc(listAnd(d.enq.map(plain))) + ".";
+/** The notes above a month ("YYYY-MM"), one per day still to come with more than one booking (version 37): calm for two,
+    with a plain "2"; a warning for a real clash. The laptop's month here and the phone's month layer (wall.js) both show them. */
+const gbNotesHtml = key => [...S.gb].filter(e => e[1].live && e[0].slice(0, 7) === key).sort().map(([iso, d]) => {
+  const q = d.enq[0], calm = d.kind === "two";
+  return "<div class=\"clash wm-card" + (calm ? " gbcalm" : "") + "\"><span class=\"bang\" aria-hidden=\"true\">" + (calm ? GUESTBOOKS : "!") + "</span><span class=\"t\">" + gbNote(iso, d) + "</span>" + (q ? "<button class=\"cardbtn wm-card\" type=\"button\" data-do=\"item\" data-item=\"" + q.id + "\" data-fid=\"x-" + iso + "\" aria-haspopup=\"dialog\">Open</button>" : "") + "</div>";
+}).join("");
 const match = i => S.f[i.fkey] && S.f[i.group];
 const ymKey = () => isoOf(S.ym[0], S.ym[1], 1).slice(0, 7);
 /* on a day whose guestbooks are short, the booking without one and the enquiry are the ones to sort out */
@@ -269,8 +277,6 @@ function tileDeco(its, bk, clash) {      /* clash: "over" or "full" (version 37:
    the grid does their job, wall.js) */
 const turnIcon = d => "<svg class=\"mtch\" aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\"><path d=\"" + d + "\"/></svg>";
 const TURN_L = turnIcon("M15 5l-7 7 7 7"), TURN_R = turnIcon("M9 5l7 7-7 7");
-/** A long month on a narrow phone ("September 2026" at 340 or 375 px) would run under the ‹ › button: the title gets just
-    small enough to fit, 30 px otherwise. */
 /**
  * The month's name fits beside what is right of it: the ‹ › on a laptop, Filter on a phone (version 27, where the arrows
  * were). It shrinks down to 24 px with its year in full; past that the year takes its short form ("’26") and it shrinks a
@@ -304,11 +310,7 @@ function drawCal() {
   $("#grid").innerHTML = monthGrid(S.ym[0], S.ym[1]);
   drawWall();                                    /* the keys and the twelve months above the grid, the picked one ringed */
   if (typeof fc !== "undefined" && fc) cardRedrawn();          /* a card is out: its day stays empty */
-  /* a day still to come with more than one booking (version 37): calm for two, with a plain "2"; a warning for a real clash */
-  $("#clashes").innerHTML = [...S.gb].filter(e => e[1].live && e[0].slice(0, 7) === ymKey()).sort().map(([iso, d]) => {
-    const q = d.enq[0], calm = d.kind === "two";
-    return "<div class=\"clash wm-card" + (calm ? " gbcalm" : "") + "\"><span class=\"bang\" aria-hidden=\"true\">" + (calm ? GUESTBOOKS : "!") + "</span><span class=\"t\">" + gbNote(iso, d) + "</span>" + (q ? "<button class=\"cardbtn wm-card\" type=\"button\" data-do=\"item\" data-item=\"" + q.id + "\" data-fid=\"x-" + iso + "\" aria-haspopup=\"dialog\">Open</button>" : "") + "</div>";
-  }).join("");
+  $("#clashes").innerHTML = gbNotesHtml(ymKey());
 }
 const ADD_PLUS = "<svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 5v14M5 12h14\"/></svg>";
 /** A guestbook day's label (version 37): "Sat 13 Mar: Stacey, guestbook A, booked; Mia, guestbook B, waiting on deposit." */
@@ -334,11 +336,10 @@ function monthGrid(y, m) {
       const first = bk || its[0];
       const inner = "<span class=\"num\">" + p.d + "</span>" + (gbDay ? "<span class=\"gbs\" aria-hidden=\"true\">" + gbs.map(i => "<i class=\"gbc " + i.kind + "\">" + i.gb + "</i>").join("") + "</span>"
         : "<span class=\"nm\">" + (its.length ? esc(first.short) + (its.length > 1 ? " +" + (its.length - 1) : "") : "") + "</span>");
-      const bang = "";                                     /* the clash mark is one of the tile's marks now (tileDeco) */
       /* more than one thing on a day: a tap asks which client first (version 22) */
-      if (its.length > 1) h += "<div class=\"pc wm-cell" + cls + "\" data-iso=\"" + iso + "\">" + deco + "<button type=\"button\" class=\"pcb\" data-do=\"day\" data-day=\"" + iso + "\" data-fid=\"c-" + iso + "\" aria-haspopup=\"true\" aria-label=\"" + (gbDay ? esc(gbLabel(iso, its)) : its.length + " things on " + fmt(iso) + ": " + esc(its.map(i => i.name + ", " + word(i)).join("; "))) + "\">" + inner + "</button>" + bang + "</div>";
+      if (its.length > 1) h += "<div class=\"pc wm-cell" + cls + "\" data-iso=\"" + iso + "\">" + deco + "<button type=\"button\" class=\"pcb\" data-do=\"day\" data-day=\"" + iso + "\" data-fid=\"c-" + iso + "\" aria-haspopup=\"true\" aria-label=\"" + (gbDay ? esc(gbLabel(iso, its)) : its.length + " things on " + fmt(iso) + ": " + esc(its.map(i => i.name + ", " + word(i)).join("; "))) + "\">" + inner + "</button></div>";
       else h += "<div class=\"pc wm-cell" + cls + "\"" + (out ? "" : " data-iso=\"" + iso + "\"") + ">" + deco + (its.length ? "<button type=\"button\" class=\"pcb\" data-do=\"item\" data-item=\"" + its[0].id + "\" data-fid=\"c-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"Open " + esc(its[0].name) + ", " + word(its[0]) + ", " + fmt(iso) + "\">" + inner + "</button>"
-        : freeDay(iso, out) ? "<button type=\"button\" class=\"pcb\" data-do=\"empty\" data-fid=\"c-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"" + fmt(iso) + ", nothing booked. Add a booking\">" + inner + "</button>" : inner) + bang + "</div>";      /* anyone on the day opens their sheet: booked, waiting or an enquiry */
+        : freeDay(iso, out) ? "<button type=\"button\" class=\"pcb\" data-do=\"empty\" data-fid=\"c-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"" + fmt(iso) + ", nothing booked. Add a booking\">" + inner + "</button>" : inner) + "</div>";      /* anyone on the day opens their sheet: booked, waiting or an enquiry */
     } else {
       /* a day with someone on it takes another (version 28): a small + in its corner, on hover and on keyboard focus */
       const plus = its.length && !out && iso >= today ? "<button type=\"button\" class=\"lcadd\" data-do=\"add-day\" data-fid=\"add-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"Add another booking or enquiry on " + fmt(iso) + "\">" + ADD_PLUS + "</button>" : "";
@@ -388,7 +389,7 @@ function cubeStart(d) {
   const W = b.w.clientWidth, h0 = $("#grid").offsetHeight, h1 = b.next.offsetHeight, H = Math.max(h0, h1);
   b.zoom.style.height = H + "px"; b.s0.style.height = h0 + "px"; b.s1.style.height = h1 + "px";
   b.w.style.perspective = Math.round(W * 3) + "px"; b.w.style.perspectiveOrigin = "50% " + Math.round(b.zoom.offsetTop + H / 2) + "px";
-  cube = { d, from, to, W, ang: 0, past: false, raf: 0, goal: null, b, fade: reduced() };
+  cube = { d, from, to, W, ang: 0, past: false, raf: 0, goal: null, b, fade: lessMotion() };
   cubePlace();
   return true;
 }
@@ -458,7 +459,7 @@ document.addEventListener("touchmove", e => {
   if ($("#holdm")) closeHold(true);
   d.hist.push([t.clientX, e.timeStamp]); while (d.hist.length > 2 && e.timeStamp - d.hist[0][1] > 100) d.hist.shift();
   d.dx = dx;
-  if (!reduced()) cubeDrag(d);                                /* with Reduce Motion nothing follows the finger */
+  if (!lessMotion()) cubeDrag(d);                                /* with Reduce Motion nothing follows the finger */
 }, { passive: false });
 /** The box follows the finger: the grid's width is 110°. Nothing is drawn again while it's down (the day under the finger
     stays on the page, or its touchend would never arrive). */
@@ -473,7 +474,7 @@ const cubeLetGo = e => {
   if (!d || !d.on) return;
   calDragged = performance.now();
   const a = d.hist[0], z = d.hist[d.hist.length - 1], v = e.timeStamp - z[1] > 100 ? 0 : (z[0] - a[0]) / Math.max(1, z[1] - a[1]);
-  if (reduced()) {                                             /* let go far enough, or a flick: it crossfades to the next */
+  if (lessMotion()) {                                             /* let go far enough, or a flick: it crossfades to the next */
     const signed = -d.dx / $(".caltile .calwrap").clientWidth * 110, by = Math.abs(v) > .45 ? -Math.sign(v) : Math.abs(signed) > 45 ? Math.sign(signed) : 0;
     if (by) calTurn(by);
     return;
@@ -624,8 +625,7 @@ Object.assign(TAPS, {
   "day": (el, e) => calTap(el, keyed),
   "empty": el => { const cell = el.closest("[data-iso]"); if (cell) openDayCard(cell, { empty: true, iso: cell.dataset.iso }, keyed); },
   "make": el => { if (!held || held.id !== picked) return; held.eventDate = el.dataset.skip != null ? "" : $("#edate").value; sheetFor = picked; confirmClient(); },
-  "date-back": () => openSheet(picked, true),
-  "new": () => openNew()                       /* the "Client is keen" form, as New booking (keen.js, version 34) */
+  "date-back": () => openSheet(picked, true)
 });
 
 /* ---------- a row swiped left: quick buttons (phone) ----------
@@ -645,7 +645,6 @@ function slide(row, p) {
   const shift = parseFloat(getComputedStyle(row).getPropertyValue("--shift")) || 0;
   r.style.transform = "translateX(" + (p * shift).toFixed(1) + "px)"; acts.style.transform = "translateX(" + ((1 + p) * 100).toFixed(2) + "%)";
 }
-const reduced = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
 function setOpen(row, open) {
   if (open && swOpen && swOpen !== row) setOpen(swOpen, false);
   row.classList.toggle("open", open); row.scrollLeft = 0;
@@ -717,7 +716,6 @@ function swipeHint() {
    card to add a booking on it. A day with more than one client (two bookings, or a booking and an enquiry) asks which
    client first, and the card flips out of that day. On a laptop a click on a name opens that client's card. */
 let holdFrom = null;
-const HOLD_ACTS = [["board", "Board"], ["screen", "Screen"], ["money", "Money"], ["details", "Details"]];
 /** Who a tapped day (or a clicked name on a laptop) stands for: bookings first, the most urgent first, then enquiries. */
 function dayClients(cell, pill) {
   const iso = cell && cell.dataset.iso; if (!iso) return [];

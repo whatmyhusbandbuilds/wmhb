@@ -282,7 +282,8 @@ function fontCss() {
 const fontFor = async html => { const f = await fontCss(); return f.latin + (f["latin-ext"] && /[\u0100-\u024F\u1E00-\u1EFF]/.test(html) ? f["latin-ext"] : ""); };
 const loadImage = src => new Promise((yes, no) => { const img = new Image(); img.onload = () => yes(img); img.onerror = () => no(new Error("")); img.src = src; });
 const canvasOf = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
-const pngOf = canvas => new Promise((yes, no) => canvas.toBlob(blob => blob ? yes(blob) : no(new Error("")), "image/png"));
+/** A canvas as a picture file of that type (q: a JPG's quality). Also the Design sheet's and the brief photos'. */
+const canvasBlob = (canvas, type, q) => new Promise((yes, no) => canvas.toBlob(blob => blob ? yes(blob) : no(new Error("")), type, q));
 /**
  * Draws a piece of HTML, w × h px as laid out, onto a canvas outW × outH px.
  * swaps = pictures inside it: each on-page address is swapped for the picture itself.
@@ -336,15 +337,15 @@ function warp(ctx, picture, sw, sh, place) {
 /** One screen as a PNG. swaps: see shot(). */
 async function screenPng(piece, swaps) {
   const W = SCREEN_PX[0], H = SCREEN_PX[1];
-  if (piece.image) { const c = canvasOf(W, H); c.getContext("2d").drawImage(await loadImage(piece.image), 0, 0, W, H); return pngOf(c); }
-  return pngOf(await shot("<div style=\"position:absolute;inset:0;overflow:hidden;line-height:1.1;background:" + piece.bg + ";font-size:" + (W / 100) + "px\">" + piece.html + "</div>", W, H, W, H, swaps));
+  if (piece.image) { const c = canvasOf(W, H); c.getContext("2d").drawImage(await loadImage(piece.image), 0, 0, W, H); return canvasBlob(c, "image/png"); }
+  return canvasBlob(await shot("<div style=\"position:absolute;inset:0;overflow:hidden;line-height:1.1;background:" + piece.bg + ";font-size:" + (W / 100) + "px\">" + piece.html + "</div>", W, H, W, H, swaps), "image/png");
 }
 /** One sticker as a PNG at its print size, on a see-through background. */
 async function stickerPng(art, which, swaps) {
   const z = zoneBox(which), st = art[which], px = mm => Math.round(mm / 25.4 * PRINT_DPI), canvas = canvasOf(px(STICKERS[which].w), px(STICKERS[which].h)), q = canvas.width / z.w;
   const flat = await stickerShot(st, q, swaps);
   canvas.getContext("2d").drawImage(flat, st.x * q, st.y * q, Math.ceil(st.w) * st.s * q, Math.ceil(st.h) * st.s * q); freeCanvas(flat);
-  try { return await pngOf(canvas); } finally { freeCanvas(canvas); }
+  try { return await canvasBlob(canvas, "image/png"); } finally { freeCanvas(canvas); }
 }
 const freeCanvas = c => { if (c) { c.width = 0; c.height = 0; } };          /* gives a canvas's memory back straight away (phones keep it otherwise) */
 const boardPhotos = {};
@@ -382,7 +383,7 @@ async function limitsCanvas(view, outW, outH) {
 }
 /** A picture for the page, as an address it can show. Boards are JPG (nothing see-through), limits PNG. */
 async function pictureUrl(canvas, type) {
-  try { return URL.createObjectURL(await new Promise((yes, no) => canvas.toBlob(blob => blob ? yes(blob) : no(new Error("")), type, 0.9))); }
+  try { return URL.createObjectURL(await canvasBlob(canvas, type, 0.9)); }
   finally { freeCanvas(canvas); }
 }
 const boardPicture = (art, view, screen, w, h, swaps, print) => boardCanvas(art, view, screen, w, h, swaps, print).then(c => pictureUrl(c, "image/jpeg"));
@@ -390,7 +391,7 @@ const limitsPicture = (view, w, h) => limitsCanvas(view, w, h).then(c => picture
 /** The board as a PNG, the size of the board photo: the photo, the screen on it, and the stickers printed onto it. */
 async function boardPng(art, view, screen, swaps) {
   const canvas = await boardCanvas(art, view, screen, BOARD_PX[0], BOARD_PX[1], swaps, true);
-  try { return await pngOf(canvas); } finally { freeCanvas(canvas); }
+  try { return await canvasBlob(canvas, "image/png"); } finally { freeCanvas(canvas); }
 }
 /**
  * Hands finished files to the person. On a phone the share sheet opens, with "Save image" in it. On a laptop they download.

@@ -208,7 +208,6 @@ const cardTile = () => { if (!fc) return null; const t = fc.tile, fid = t.matche
   return $$("#grid [data-iso]").find(c => c.dataset.iso === fc.iso) || t; };
 /** Version 51: while a card is out the opened month under it (wall.js) is held too; once it goes, the page stays held under the month. */
 function cardUnder(on) { const m = $("#ymon"); $("#main").inert = on || !!m; if (m) m.inert = on; }
-const fcReduced = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
 
 /** The card's top row (the date, the chip, the bond) stays on one line: on a narrow phone the date drops its weekday first
     ("30 Sep"), and only if it still doesn't fit does the row wrap (version 25). */
@@ -242,7 +241,7 @@ function openDayCard(cell, item, byKey) {
   cardUnder(true);
   fc = { ov, card, faces: [$(".ffront", ov), back], scrim: $(".fcscrim", ov), tile: cell, iso: cell.dataset.iso, item, row: item.ref ? item.ref.row : 0, g, phase: "opening", byKey };
   const done = () => { if (!fc || fc.phase !== "opening") return; fc.phase = "open"; if (fc.byKey) focusForKeys($(".fact", ov)); else focusQuietly($("#fc-name", ov)); };
-  if (fcReduced()) { fp = { x: 0, y: 0, sx: 1, sy: 1, ry: 180, scrim: 0, op: 0 }; fcApply(); fcTween([{ to: { scrim: 1, op: 1 }, d: MOVE.fade, e: FC_FADE }], done); }      /* version 52: Reduce Motion, a 200 ms fade both ways */
+  if (lessMotion()) { fp = { x: 0, y: 0, sx: 1, sy: 1, ry: 180, scrim: 0, op: 0 }; fcApply(); fcTween([{ to: { scrim: 1, op: 1 }, d: MOVE.fade, e: FC_FADE }], done); }      /* version 52: Reduce Motion, a 200 ms fade both ways */
   else { fp = { x: g.dx, y: g.dy, sx: g.sx, sy: g.sy, ry: 0, scrim: 0, op: 1 }; fcApply(); fcTween([{ to: { x: 0, y: 0, sx: 1, sy: 1, ry: 180, scrim: 1 }, d: 480, e: FC_OUT }], done); }
   card.addEventListener("pointerdown", fcDown); card.addEventListener("pointermove", fcMove); card.addEventListener("pointerup", fcUp); card.addEventListener("pointercancel", fcUp);
   /* a button acts on its click (a tap or a key), not on the finger's lift: the click that follows a lift would land on the
@@ -257,7 +256,7 @@ function openDayCard(cell, item, byKey) {
 function closeDayCard() {
   if (!fc || fc.phase === "closing") return;
   fc.phase = "closing"; fdrag = null;
-  if (fcReduced()) { fcTween([{ to: { scrim: 0, op: 0 }, d: MOVE.fade, e: FC_FADE }], () => fcEnd()); return; }
+  if (lessMotion()) { fcTween([{ to: { scrim: 0, op: 0 }, d: MOVE.fade, e: FC_FADE }], () => fcEnd()); return; }
   const g = cardGeo(cardTile(), fc.g.H);
   fcTween([{ to: { x: g.dx, y: g.dy, sx: g.sx, sy: g.sy, ry: 0, scrim: 0 }, d: 430, e: FC_BACK }], () => fcEnd());
 }
@@ -286,7 +285,6 @@ function fcAct(act) {
   else if (act === "client") openSheet("b" + row);                              /* the client's details, as a tap on them in the list (version 24) */
   else if (act === "bond") openBond(row);
   else if (act === "cancel") openCancel(row);                                    /* the same sheet as the swipe's Cancel (version 26) */
-  else if (act === "docs") openBookingEmail(row);                                /* the booking email and its two PDFs (version 40, email.js) */
   else if (act === "booked") openBookedEmail(row);                               /* the You're booked email (version 41) */
   else openDetails(row);
 }
@@ -376,7 +374,7 @@ function fcMove(e) {
   }
   d.hist.push([e.clientX, e.clientY, e.timeStamp]);
   while (d.hist.length > 2 && e.timeStamp - d.hist[0][2] > 100) d.hist.shift();
-  if (fcReduced()) { d.ry = Math.max(0, dy); return; }       /* version 52: with Reduce Motion nothing follows the finger; far enough down, it fades away */
+  if (lessMotion()) { d.ry = Math.max(0, dy); return; }       /* version 52: with Reduce Motion nothing follows the finger; far enough down, it fades away */
   fcDragTo(d.bx, d.by, dx, dy);
 }
 function fcUp(e) {
@@ -386,7 +384,7 @@ function fcUp(e) {
   setTimeout(() => { if (fc) fc.dragged = false; }, 350);       /* the drag's own click is past: keys work again */
   const a = d.hist[0], z = d.hist[d.hist.length - 1], still = e && e.timeStamp - z[2] > 100;      /* held still before letting go: no flick (version 24) */
   const vy = still ? 0 : (z[1] - a[1]) / Math.max(1, z[2] - a[2]);
-  if ((fcReduced() ? d.ry || 0 : fp.y) > 100 || vy > .5) closeDayCard();
+  if ((lessMotion() ? d.ry || 0 : fp.y) > 100 || vy > .5) closeDayCard();
   else { fc.phase = "open"; fcTween([{ to: { x: 0, y: 0, scrim: 1 }, d: 420, e: FC_SPRING }], null); }
 }
 document.addEventListener("keydown", e => { if (e.key === "Escape" && fc && !dlg.open) { e.preventDefault(); closeDayCard(); } });      /* with the Design sheet over it, Escape closes the sheet only */
