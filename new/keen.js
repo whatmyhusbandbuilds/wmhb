@@ -335,8 +335,9 @@ function openNew(values, problem, enquiry, opts) {
   form.dk = Object.assign({ open: form.free ? (first === "date" || first === "time" ? first : "") : first, calM: start.slice(0, 7) + "-01", calDir: "", allPk: false, otherTime: false,
     more: kfNum(v["Travel fee"]) > 0 || kfNum(v["Discount"]) > 0 || kfNum(v["Extra days"]) > 0 || v["Second event"] === "Yes" }, (opts && opts.dk) || {});
   form.total = form.free ? null : (p => p.ready ? p.total : null)(keenPay(v));
-  const q = form.enquiry;
+  const q = form.enquiry, eq = q && enquiryAt(q.row), notes = eq && txt(eq.name) === txt(q.name) ? cnText(eq) : "";
   show("new", kfHead(q ? "From their enquiry. Check what goes on the invoice." : form.free ? KEEN_WORDS.freeSub : "Fill in what goes on the invoice.") +
+    (notes ? "<details class=\"cn-dk\"><summary>" + CN_ICON + "<span>Call notes</span></summary><p class=\"cn-dkt\">" + esc(notes) + "</p></details>" : "") +      /* version 59: to read, nothing copied into the form */
     "<form id=\"frm\" class=\"kf-form dk-form" + (form.free ? " kf-isfree" : "") + "\" novalidate>" + (form.free ? dkFreeHtml() : dkHtml()) +
     "<div class=\"sfoot dk-foot\" id=\"sfoot\">" + dkFoot() + "</div></form>", "kf dkw");
   dlg.setAttribute("aria-label", (q ? "Book " + bookWho(q) + " in" : "New booking") + (form.free ? ", free event" : ""));

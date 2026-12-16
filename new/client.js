@@ -50,7 +50,8 @@ function openPayment(row, amount) {
  */
 function openSheet(id, keep, said, part) {
   const x = whoOf(id); if (!x) { hide(); return; }
-  if (!keep || !held || held.id !== id) { held = freshHeld(id); histOpen = false; sheetPart = part || ""; laSaid = null; laAsk = 0; holdEd = null; }
+  if (keep && id === sheetFor && cnTyping()) { laStale = true; return; }      /* version 59: never redrawn under her while she types call notes */
+  if (!keep || !held || held.id !== id) { held = freshHeld(id); histOpen = false; sheetPart = part || ""; laSaid = null; laAsk = 0; holdEd = null; laSide = ""; laStale = false; }
   const again = sheetKind === "client" && sheetFor === id;
   const slotSaid = again && $("#said", dlg) ? $("#said", dlg).textContent : "", slotErr = again && $("#err", dlg) ? $("#err", dlg).textContent : "";
   sheetFor = id;
@@ -366,7 +367,8 @@ function keen(q) {
   if (src.handle) values["Handle or number"] = src.handle;
   if (src.source === "Website form" && settingsList("How they found us").includes("Website")) values["How they found us"] = "Website";      /* version 55: it came from the website's form */
   const got = /^\d{4}-\d{2}-\d{2}/.test(txt(q.received)) ? dParts(txt(q.received).slice(0, 10)) : null;      /* one note per line (version 30): "From the enquiry of 21 Nov 2026", what they want, the message */
-  values["Notes"] = ["From the enquiry" + (got ? " of " + got.d + " " + got.mo + " " + got.y : ""), !date && txt(q.date) ? "Wants: " + txt(q.date) : "", message].filter(Boolean).join("\n");
+  values["Notes"] = ["From the enquiry" + (got ? " of " + got.d + " " + got.mo + " " + got.y : ""), !date && txt(q.date) ? "Wants: " + txt(q.date) : "", message]
+    .concat(cnNoteLines(cnText(q))).filter(l => txt(l)).join("\n");      /* version 59: then the call notes, a note a line */
   openNew(values, "", { row: q.row, name: q.name });
 }
 
