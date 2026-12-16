@@ -83,12 +83,28 @@ function eqCard(e) {
   return "<li class=\"tl-it\"><button type=\"button\" class=\"tl-card" + (due ? " due" : "") + "\" data-do=\"tl-open\" data-row=\"" + e.q.row + "\" data-fid=\"tl-" + e.q.row + "\" aria-haspopup=\"dialog\">" +
     "<span class=\"tl-box\"><small>Event</small> " + box + "</span> " +
     "<span class=\"tl-mid\"><span class=\"tl-n\">" + esc(e.name) + "</span> " + (what ? "<span class=\"tl-s\">" + esc(what) + "</span> " : "") +
-    eqDateLines(e, "tl-d") +
+    eqDateLines(e, "tl-d") + (txt(e.q.notes) ? " <span class=\"tl-d tl-cn\">" + CN_ICON + "<span>Call notes</span></span>" : "") +      /* version 59 */
     (due ? " <span class=\"tl-due\">⚠ Follow up: no reply for " + f.days + " " + eqPlural(f.days, "day") + "</span>" : ok ? " <span class=\"tl-ok\">✓ " + esc(ok) + "</span>" : "") + "</span> " +
     "<span class=\"tl-st tl-" + e.kind + "\">" + EQ_PILL[e.kind] + "</span></button></li>";
 }
 function timelineHtml() {
-  const all = eqAll(), open = all.filter(e => e.kind === "new" || e.kind === "waiting"), today = todayIso(), thisMonth = monthNo(today);
+  const open = eqAll().filter(e => e.kind === "new" || e.kind === "waiting").length;
+  return "<div class=\"tl-head ph\"><h2 class=\"tl-title\">Enquiries</h2><span class=\"tl-open\">" + open + " open</span></div>" +
+    "<div class=\"wm-track seg2 tl-sort\" role=\"group\" aria-label=\"Sort the enquiries by\"><span aria-hidden=\"true\" class=\"thumb\" id=\"tl-thumb\"" + (eqSort ? " data-at=\"right\"" : "") + "></span>" +
+      [["", "Event date"], ["new", "Newest in"]].map(([k, w]) => "<button type=\"button\" data-do=\"tl-sort\" data-sort=\"" + k + "\" data-fid=\"tl-sort-" + (k || "event") + "\" aria-pressed=\"" + (eqSort === k) + "\">" + w + "</button>").join("") + "</div>" +
+    "<div id=\"tl-body\">" + tlBody() + "</div>";
+}
+/** Under the switch (version 59): the key, the open enquiries by event date or newest in, and the row for the closed ones. */
+function tlBody() {
+  const all = eqAll(), open = all.filter(e => e.kind === "new" || e.kind === "waiting");
+  const n = k => all.filter(e => e.kind === k).length, closed = [["cancelled", "Cancelled"], ["booked", "Booked"]].filter(([k]) => n(k)).map(([k, w]) => w + " " + n(k));
+  return (eqSort ? "" : "<p class=\"tl-key\"><span class=\"ev\">" + EQ_CAL + "Event</span> <span class=\"in\">" + EQ_INBOX + "Enquiry came in</span></p>") +      /* Newest in has no key (the picture) */
+    "<ol class=\"tl\" aria-label=\"Open enquiries, " + (eqSort ? "newest first\">" + newestHtml(open) : "soonest event first\">" + eventHtml(open)) + "</ol>" +
+    (closed.length ? "<button type=\"button\" class=\"tl-closed\" data-do=\"tl-closed\" data-fid=\"tl-closed\" aria-haspopup=\"dialog\">" + closed.join(" · ") + " <span aria-hidden=\"true\">›</span></button>" : "");
+}
+/** Event date: soonest first, from today down, by the event's month. */
+function eventHtml(open) {
+  const today = todayIso(), thisMonth = monthNo(today);
   const byKey = (a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : a.name.localeCompare(b.name, "en-NZ", { sensitivity: "base" });
   const passed = open.filter(e => e.key && (e.day ? e.day < today : monthNo(e.month) < thisMonth)).sort(byKey);
   const coming = open.filter(e => e.key && !passed.includes(e)).sort(byKey), none = open.filter(e => !e.key).sort(byKey);
@@ -104,11 +120,21 @@ function timelineHtml() {
   });
   if (none.length) h += "<li class=\"tl-month\">" + mark("dot") + "<h3>No date yet</h3></li>" + none.map(eqCard).join("");
   if (!open.length) h += "<li class=\"tl-gap\">No open enquiries.</li>";
-  const n = k => all.filter(e => e.kind === k).length, closed = [["cancelled", "Cancelled"], ["booked", "Booked"]].filter(([k]) => n(k)).map(([k, w]) => w + " " + n(k));
-  return "<div class=\"tl-head ph\"><h2 class=\"tl-title\">Enquiries</h2><span class=\"tl-open\">" + open.length + " open</span></div>" +
-    "<p class=\"tl-key\"><span class=\"ev\">" + EQ_CAL + "Event</span> <span class=\"in\">" + EQ_INBOX + "Enquiry came in</span></p>" +
-    "<ol class=\"tl\" aria-label=\"Open enquiries, soonest event first\">" + h + "</ol>" +
-    (closed.length ? "<button type=\"button\" class=\"tl-closed\" data-do=\"tl-closed\" data-fid=\"tl-closed\" aria-haspopup=\"dialog\">" + closed.join(" · ") + " <span aria-hidden=\"true\">›</span></button>" : "");
+  return h;
+}
+/* ---------- version 59: Newest in ----------
+   The same cards by the day they came in, newest first (on one day the later tracker row first: the read gives the day only),
+   under a heading for each day with how many came in. Which way is picked is kept on this device. */
+let eqSort = (() => { try { return localStorage.getItem("wmhb2.eqSort") === "new" ? "new" : ""; } catch (e) { return ""; } })();
+function newestHtml(open) {
+  const today = todayIso(), groups = [];
+  open.slice().sort((a, b) => (a.asked || "") < (b.asked || "") ? 1 : (a.asked || "") > (b.asked || "") ? -1 : b.q.row - a.q.row).forEach(e => {
+    const g = groups[groups.length - 1]; if (g && g.day === (e.asked || "")) g.items.push(e); else groups.push({ day: e.asked || "", items: [e] });
+  });
+  return groups.map(g => {
+    const d = g.day, now = d === today, words = !d ? "No date it came in" : (now ? "Today, " : d === addDays(today, -1) ? "Yesterday, " : "") + fmt(d) + (d.slice(0, 4) === today.slice(0, 4) ? "" : " " + d.slice(0, 4));
+    return "<li class=\"tl-month tl-day" + (now ? " now" : "") + "\"><i class=\"tl-mk " + (now ? "ring" : "dot") + "\" aria-hidden=\"true\"></i><h3>" + words + "</h3><span class=\"tl-cnt\">" + g.items.length + " came in</span></li>" + g.items.map(eqCard).join("");
+  }).join("") || "<li class=\"tl-gap\">No open enquiries.</li>";
 }
 SCREENS.enquiries = {
   narrow: true,
@@ -235,7 +261,7 @@ function lookAHtml(q) {
   const gd = e.day && S.gb.get(e.day), full = !!gd && gd.live, src = sourceOf(q, true), k = e.kind, off = k === "cancelled";
   const pillKey = k === "waiting" && due ? "due" : k, lines = etLines(q, e, f);
   const at = k === "booked" ? 3 : k === "waiting" ? 1 : k === "new" ? 0 : -1, st = i => off ? "off" : i < at ? "done" : i === at ? "now" : "next";
-  const again = etAgain(q);
+  const again = etAgain(q), notes = (k === "new" || k === "waiting") && "notes" in q;      /* version 59: no Notes heading, no switch */
   const newBody = reachButtons(q) + "<button type=\"button\" class=\"linkbtn et-replied\" data-do=\"et-replied\" data-row=\"" + q.row + "\" data-fid=\"et-replied\">I’ve already replied</button>";
   const waitBody = etPips(f) + "<div class=\"et-two" + (again ? "" : " one") + "\"><button type=\"button\" class=\"k k-ivory\" data-do=\"la-follow\" data-row=\"" + q.row + "\" data-fid=\"la-follow\">Followed up</button>" + again + "</div>";
   const bookBody = "<button class=\"k " + (k === "new" ? "k-dark" : "k-gold") + " wide et-book\" type=\"button\" data-do=\"cs-keen\" data-who=\"q" + q.row + "\" data-fid=\"cs-keen\"><span>Book " + esc(bookWho(q)) + " in</span>" + etSvg("arrow", "et-ar") + "</button>";
@@ -244,12 +270,13 @@ function lookAHtml(q) {
     "<h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">" + esc(q.name) + "</h2>" + (what ? "<p class=\"sub\">" + esc(what) + "</p>" : "") +
     laDates(e) +
     "<div class=\"la-how\">" + sourceTag(src, "q" + q.row) + (r.shown && r.shown !== src.source ? " <span class=\"la-c\">" + esc(r.shown) + "</span>" : "") + "</div>" +
+    (notes ? cnSwitch(q) + "<div id=\"la-steps\"" + (laSide ? " hidden" : "") + ">" : "") +
     (full ? "<div class=\"warn\">Both guestbooks are out on " + fmt(e.day) + ". Check before booking " + esc(withoutBrackets(q.name)) + ".</div>" : "") +
     "<div class=\"et" + (off ? " off" : "") + "\" id=\"et\" role=\"group\" aria-label=\"Where this enquiry is up to\">" +
       etStep("new", "New", "inbox", st(0), lines.new, newBody, backTo(0, "New")) +
       etStep("waiting", "Waiting on response", "clock", st(1), lines.waiting, waitBody, backTo(1, "Waiting on response"), { late: k === "waiting" && due }) +
       etStep("book", "Book client", "book", st(2), lines.book, off || k === "booked" ? "" : bookBody, "", { keep: !off && k !== "booked" }) +
-    "</div><div class=\"et-cx\" id=\"et-cx\">" + etCxHtml(q) + "</div>";
+    "</div><div class=\"et-cx\" id=\"et-cx\">" + etCxHtml(q) + "</div>" + (notes ? "</div>" + cnSide(q) : "");
 }
 /** The row under everything: what was just done (with Undo), the cancel question, or the red Cancel enquiry link. */
 function etCxHtml(q) {
@@ -348,9 +375,161 @@ function laKeep() {
 /* Escape (or the back gesture) closes the question first, not the sheet */
 dlg.addEventListener("keydown", e => { if (e.key === "Escape" && laAsk && sheetKind === "client") { e.preventDefault(); e.stopPropagation(); laKeep(); } }, true);
 dlg.addEventListener("cancel", e => { if (laAsk && sheetKind === "client") { e.preventDefault(); laKeep(); } });
+/* ---------- version 59: call notes ----------
+   An open enquiry's sheet gets Steps | Notes under its contact row (only when the tracker has the Enquiries "Notes" heading).
+   Notes is one free box. It opens with the tracker's "Call notes" lines (or the six built in), Date and Venue filled from the
+   enquiry, and nothing is saved until she types. Then it saves by itself: 1.5 seconds after the typing stops, and at once when
+   the box is left, Steps is picked, the sheet closes or the page is put away. What hasn't saved yet stays on this device (by
+   the enquiry's row and name) until it has. Nothing redraws the box while it has focus. Two phones: each save sends the notes
+   this page last read or saved (was); when the tracker holds something else, both go in the box and that is saved.
+   The notes are only ever a text box's value or text, never markup, and never logged. */
+const CN_LINES = ["Date", "Time", "Venue", "Package", "Setup/Power", "Other notes"];
+const NOTE_MOST = 5000;
+const CN_ICON = "<svg class=\"tl-i cn-i\" aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\"><path d=\"M6.5 3.5h7l4 4v12a1 1 0 0 1-1 1h-10a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1zM13.5 3.5v4h4M8.5 12.5h7M8.5 16h5\"/></svg>";
+/** As callNotes_ in Code.gs: "\n" line endings, no control characters but new lines and tabs, nothing blank at the end. */
+const noteText = v => String(v == null ? "" : v).replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").replace(/\s+$/, "");
+let laSide = "", laStale = false;           /* "notes" while Notes is picked (a fresh sheet opens on Steps); a redraw that waited for the box */
+const cn = {};                              /* each enquiry's notes on this page, by "row name" */
+const cnKey = q => q.row + " " + txt(q.name);
+const cnStore = key => "wmhb2.notes" + (DEMO ? ".demo " : " ") + key;
+const cnLabels = () => settingsList("Call notes").length ? settingsList("Call notes") : CN_LINES;
+const cnTyping = () => { const a = document.activeElement; return !!a && a.id === "cn-box" && dlg.contains(a); };
+/** The lines it opens with: "Label: " each, Date and Venue filled as the sheet's top shows them. */
+function cnTemplate(q) {
+  const day = parseLoose(q.date), month = day ? null : eqMonth(q.date), venue = venueIn(q.message).trim();
+  const date = day ? fmt(day) + " " + dParts(day).y : month ? "Month only, " + MONTHS[dParts(month).m] + " " + dParts(month).y : "";
+  return cnLabels().map(l => l + ": " + (l.toLowerCase() === "date" ? date : l.toLowerCase() === "venue" && !venueUnknown(venue) ? venue : "")).join("\n");
+}
+/**
+ * This enquiry's notes on this page: text = what the box holds once typed in (null until then), was = the notes as this page
+ * last read or saved them. Unsaved words from before (kept on this device) come back, and save. Once all is saved, the notes
+ * follow the tracker again.
+ */
+function cnOf(q) {
+  const key = cnKey(q), saved = q.notes == null ? "" : String(q.notes);
+  let s = cn[key];
+  if (!s) {
+    s = cn[key] = { key, row: q.row, name: txt(q.name), text: null, was: saved, lost: [], line: null, at: 0, timer: 0, out: false, again: false, both: false };
+    let kept = null; try { kept = JSON.parse(localStorage.getItem(cnStore(key)) || "null"); } catch (e) {}
+    if (kept && typeof kept.text === "string") { s.text = kept.text; s.was = String(kept.was || ""); s.lost = Array.isArray(kept.lost) ? kept.lost.map(String) : []; cnSoon(s, 0); }
+  } else if (s.text == null || (!s.out && !s.timer && !cnDirty(s))) { s.text = null; s.was = saved; }
+  s.tpl = cnTemplate(q);
+  return s;
+}
+/** Typed and not saved yet. The lines it opened with, typed back to as they were, don't count. */
+const cnDirty = s => s.text != null && noteText(s.text) !== noteText(s.was) && !(!noteText(s.was) && noteText(s.text) === noteText(s.tpl));
+const cnShown = s => dlg.open && sheetKind === "client" && sheetFor === "q" + s.row && !!$("#cn-box", dlg);
+function cnKeep(s) { try { if (cnDirty(s)) localStorage.setItem(cnStore(s.key), JSON.stringify({ text: s.text, was: s.was, lost: s.lost })); else localStorage.removeItem(cnStore(s.key)); } catch (e) {} }
+function cnSoon(s, ms) { clearTimeout(s.timer); s.timer = setTimeout(() => cnSave(s), ms); }
+/** The line under the box: what happened last (Saving, Saved 12:41 pm, or why not), then the quiet words. */
+function cnLine(s) {
+  const l = s.line || {}, warn = l.kind === "warn";
+  return (warn ? "" : etSvg("check", "cn-ck" + (l.kind === "ok" ? " ok" : ""), 18)) + (l.words ? "<b class=\"" + (l.kind || "") + "\">" + esc(l.words) + "</b> " : "") +
+    (warn ? "" : "<span>" + (s.both ? "Someone else changed these notes. Both are here now." : "It saves as you type.") + "</span>");
+}
+function cnSay(s, kind, words) { s.line = { kind, words }; const el = cnShown(s) && $("#cn-st", dlg); if (el) el.innerHTML = cnLine(s); }
+async function cnSave(s) {
+  clearTimeout(s.timer); s.timer = 0;
+  if (s.out) { s.again = true; return; }
+  if (!cnDirty(s)) { cnKeep(s); if (s.line && s.line.kind === "warn") cnSay(s, "", ""); return; }      /* typed back to what is saved: nothing to save, and no warning left up */
+  const notes = noteText(s.text);
+  if (notes.length > NOTE_MOST) { cnSay(s, "warn", "Notes can hold " + NOTE_MOST.toLocaleString("en-NZ") + " characters at most, and these have " + notes.length.toLocaleString("en-NZ") + ". Take some out and they will save."); return; }
+  if (notes.charAt(0) === "=") { cnSay(s, "warn", "Notes can’t start with an equals sign (=). Take it out and they will save."); return; }
+  s.out = true; s.again = false; saving++; cnSay(s, "", "Saving");
+  let res = null, x = null;
+  try { res = await server("saveEnquiryNotes", { row: s.row, name: s.name, notes, was: s.was }); } catch (e) { x = e; }
+  s.out = false; saving--;
+  if (x) {
+    if (!x.told) { s.lost = s.lost.filter(l => l !== notes).concat(notes).slice(-5); cnKeep(s); cnSoon(s, 10000); }      /* no answer: it may have landed all the same */
+    cnSay(s, "warn", "Not saved yet. " + (x.told ? why(x) : "Trying again."));
+  } else if (res.conflict && s.lost.includes(noteText(res.notes))) { s.was = String(res.notes); s.lost = []; cnKeep(s); cnSoon(s, 0); }      /* it was hers, from a save whose answer was lost: save on from there */
+  else if (res.conflict && noteText(res.notes) !== notes) {
+    /* another phone saved since: theirs first, then hers, and that is saved */
+    const box = cnShown(s) && $("#cn-box", dlg), end = box ? box.value.length - box.selectionEnd : 0;
+    s.was = String(res.notes); s.text = noteText(res.notes) + "\n\nTyped on this phone:\n" + s.text; s.both = true;
+    if (box) { box.value = s.text; if (document.activeElement === box) box.setSelectionRange(s.text.length - end, s.text.length - end); cnGrow(box); }
+    cnKeep(s); cnSoon(s, 0);
+  } else {
+    s.was = String(res.notes); s.lost = []; s.at = Date.now(); cnKeep(s); cnSay(s, "ok", "Saved " + clock(s.at));
+    if (newest || answers) mixed = true;      /* as saveLatest: an answer read before this landed would undo it, so the tracker is read again */
+    const q = enquiryAt(s.row), tagged = !!q && !!txt(q.notes);
+    if (q && txt(q.name) === s.name) { q.notes = s.was; keepCopy(); }
+    const sw = cnShown(s) && $("#la-sw", dlg); if (sw) sw.classList.toggle("has", !!s.was);
+    if (S.tab === "enquiries" && $("#tlw") && tagged !== !!s.was) keepFocus(() => SCREENS.enquiries.fill());      /* the card's Call notes tag, when it comes or goes */
+  }
+  if (s.again) cnSave(s);
+  settle();
+}
+/** Every save that is waiting goes now (the sheet closed, or the page is put away). */
+const cnNow = () => Object.values(cn).forEach(s => { if (s.timer) cnSave(s); });
+dlg.addEventListener("close", cnNow);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") cnNow(); });
+addEventListener("pagehide", cnNow);
+/** The box grows with what is typed, from about 8 lines, then scrolls inside; the line being typed at the end stays in view. */
+function cnGrow(box) {
+  if (!box) return;
+  box.style.height = "auto"; box.style.height = box.scrollHeight + 2 + "px";
+  const v = visualViewport, r = box.getBoundingClientRect(), bottom = v ? v.offsetTop + v.height : innerHeight;
+  if (document.activeElement === box && box.selectionEnd === box.value.length && r.bottom > bottom) dlg.scrollTop += r.bottom - bottom + 12;
+}
+function cnSwitch(q) {
+  const on = laSide === "notes", has = !!txt(q.notes);
+  return "<div class=\"wm-track seg2 la-sw" + (has ? " has" : "") + "\" id=\"la-sw\" role=\"group\" aria-label=\"Steps or call notes\"><span aria-hidden=\"true\" class=\"thumb\"" + (on ? " data-at=\"right\"" : "") + "></span>" +
+    "<button type=\"button\" data-do=\"la-side\" data-side=\"\" data-fid=\"la-side-steps\" aria-pressed=\"" + !on + "\">Steps</button>" +
+    "<button type=\"button\" data-do=\"la-side\" data-side=\"notes\" data-fid=\"la-side-notes\" aria-pressed=\"" + on + "\"><i class=\"cn-dot\" aria-hidden=\"true\"></i>Notes</button></div>";
+}
+function cnSide(q) {
+  const s = cnOf(q), fresh = s.text == null && !txt(s.was);
+  /* the box's words go in as text: a text box shows what is between its tags as plain words. The new line after the tag is
+     dropped by the browser, so one the notes start with is kept */
+  return "<div class=\"cn\" id=\"cn\"" + (laSide ? "" : " hidden") + ">" + (fresh ? "<p class=\"cn-help\" id=\"cn-help\">Date and venue are filled in for you.</p>" : "") +
+    "<label class=\"cn-l\" for=\"cn-box\">Notes</label><textarea class=\"cn-box\" id=\"cn-box\" data-fid=\"cn-box\" rows=\"8\" autocapitalize=\"sentences\">\n" + esc(s.text != null ? s.text : s.was || s.tpl) + "</textarea>" +
+    "<p class=\"cn-st\" id=\"cn-st\" role=\"status\">" + cnLine(s) + "</p></div>";
+}
+/** The call notes as they stand (typed here or saved), for the docket and the booking: "" with none, or no Notes heading. */
+function cnText(q) {
+  if (!q || !("notes" in q)) return "";
+  const s = cnOf(q); return noteText(s.text != null ? s.text : s.was);
+}
+/** Their lines for the client's Notes: a line of the lines it opened with that has nothing after its colon is left out. */
+function cnNoteLines(text) {
+  const labels = cnLabels().map(l => l.toLowerCase());
+  return text.split("\n").filter(l => { const m = /^([^:]*):\s*$/.exec(l); return !(m && labels.includes(m[1].trim().toLowerCase())); });
+}
+dlg.addEventListener("input", e => {
+  if (e.target.id !== "cn-box" || sheetKind !== "client") return;
+  const q = whoOf(sheetFor); if (!q) return;
+  const s = cn[cnKey(q)] || cnOf(q), help = $("#cn-help", dlg);      /* the state the box was drawn from: a read since then must not move its was */
+  s.text = e.target.value; s.both = false; cnKeep(s); cnGrow(e.target);
+  if (help) help.remove();
+  if (s.line && s.line.kind === "warn") cnSave(s); else cnSoon(s, 1500);      /* after a save that didn't go: the next key tries again */
+});
+dlg.addEventListener("focusout", e => { if (e.target.id === "cn-box") { const q = whoOf(sheetFor), s = q && cn[cnKey(q)]; if (s && s.timer) cnSave(s); } });
+
 Object.assign(TAPS, {
   "tl-open": el => openSheet("q" + el.dataset.row),
   "tl-closed": () => openClosed(),
+  /* version 59: Steps | Notes. The key slides, the side comes in; leaving Notes saves what is waiting, and makes any redraw that waited for the box */
+  "la-side": el => {
+    const side = el.dataset.side === "notes" ? "notes" : "", q = whoOf(sheetFor); if (!q || side === laSide || !$("#la-sw", dlg)) return;
+    const box = $("#cn-box", dlg); if (box && document.activeElement === box) box.blur();
+    if (!side && laStale) { laStale = false; keepFocus(() => openSheet(sheetFor, true)); if (!$("#la-sw", dlg)) { laSide = ""; return; } }      /* caught up: booked, cancelled or gone has no switch */
+    laSide = side;
+    $$("[data-do=la-side]", dlg).forEach(b => b.setAttribute("aria-pressed", b.dataset.side === side));
+    const thumb = $("#la-sw .thumb", dlg); if (side) thumb.dataset.at = "right"; else delete thumb.dataset.at;
+    const on = $(side ? "#cn" : "#la-steps", dlg); $(side ? "#la-steps" : "#cn", dlg).hidden = true; on.hidden = false;
+    slideIn(on, side ? "r" : "l");
+    if (side) cnGrow($("#cn-box", dlg)); else { const s = cn[cnKey(q)]; if (s && s.timer) cnSave(s); }
+  },
+  /* version 59: Event date | Newest in; the key slides and the list comes in from its side */
+  "tl-sort": el => {
+    const k = el.dataset.sort === "new" ? "new" : ""; if (k === eqSort) return;
+    eqSort = k; try { localStorage.setItem("wmhb2.eqSort", k); } catch (e) {}
+    $$("[data-do=tl-sort]").forEach(b => b.setAttribute("aria-pressed", b.dataset.sort === k));
+    const thumb = $("#tl-thumb"); if (k) thumb.dataset.at = "right"; else delete thumb.dataset.at;
+    const body = $("#tl-body"); if (!body) return;
+    body.innerHTML = tlBody(); slideIn(body, k ? "r" : "l");
+  },
   "eqc-open": el => {
     const e = eqAll().find(x => x.q.row === +el.dataset.row); if (!e) return;
     if (e.kind === "booked" && e.booking) { openSheet("b" + e.booking.row); return; }        /* a booked one: its booking */

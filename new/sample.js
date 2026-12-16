@@ -123,10 +123,13 @@ function demoAnswer(fn, arg) {
       ],
       enquiries: [
         eq(2, "Rangi", "Instagram @sample.rangi", "Wedding", "", "", "Cancelled", "Cancelled"),
-        eq(3, "Tane", "Phone 021 555 0142", "Birthday", MONTHS[far.m] + " " + far.y, "Venue: Henderson", "New"),
+        /* version 59: call notes on two open enquiries (Tane and Lani), the rest without, so both show */
+        Object.assign(eq(3, "Tane", "Phone 021 555 0142", "Birthday", MONTHS[far.m] + " " + far.y, "Venue: Henderson", "New"),
+          { notes: "Date: Month only, " + MONTHS[far.m] + " " + far.y + "\nTime: afternoon, about 2 to 5\nVenue: Henderson\nPackage: \nSetup/Power: in the garage, power point by the door\nOther notes: a surprise 40th. Text, don’t call." }),
         eq(4, "Daniel Marsh", "Phone 022 555 0177", "Birthday", long(at(4)), "Venue: Rooftop Bar", "New", "", "", "Website form"),
         /* version 44: Lani was last reached out to 5 days ago, so her follow-up is due (red); Sione yesterday, so his isn't */
-        eq(5, "Lani Tuala", "Phone 021 555 0190", "Wedding", long(at(10)), "Venue: Garden Venue", "Waiting on response", "", "", "", "", at(-5)),
+        Object.assign(eq(5, "Lani Tuala", "Phone 021 555 0190", "Wedding", long(at(10)), "Venue: Garden Venue", "Waiting on response", "", "", "", "", at(-5)),
+          { notes: "Date: " + fmt(at(10)) + " " + dParts(at(10)).y + "\nTime: ceremony 10 to 11:30, then reception 1 to 4. Same day.\nVenue: Garden Venue. Reception in the marquee next door.\nPackage: leaning Keepsake, wants the highlight reel\nSetup/Power: \nOther notes: Mum is paying. Send prices tonight." }),
         eq(6, "Jess", "Instagram, example only", "Birthday", long(at(17)), "", "New"),
         /* version 42: two far out, so the Enquiries list shows months apart: one waiting on response, one with a month and no day */
         eq(8, "Sione Fifita", "Phone 021 555 0133", "Wedding", long(at(125)), "Venue: Sample Lodge", "Waiting on response", "", "", "", "", at(-1)),
@@ -172,7 +175,9 @@ function demoAnswer(fn, arg) {
         /* version 55: the lists the four new questions offer (version 56: the Review list as the real tracker's) */
         "Lost reason": ["Too short notice", "Went quiet", "Price", "Date already taken", "Chose someone else", "Other"],
         "Product": ["Guestbook 1", "Guestbook 2", "Photo booth", "General"],
-        "Review": ["Google review", "Instagram", "Written testimonial", "Video testimonial", "None yet"]
+        "Review": ["Google review", "Instagram", "Written testimonial", "Video testimonial", "None yet"],
+        /* version 59: the lines the call notes open with */
+        "Call notes": ["Date", "Time", "Venue", "Package", "Setup/Power", "Other notes"]
       },
       /* name, who it is for, price, hours, takes a bond, days before the event the balance is due, deposit */
       /* the Prices tab in tracker v3's shape (version 34, from the real tab's layout and wording), as it is after 9 Dec 2026
@@ -275,6 +280,18 @@ function demoAnswer(fn, arg) {
   if (db.lose && db.lose[fn]) { delete db.lose[fn]; return demoServer(fn, arg).then(() => { throw new Error(""); }); }
   const wait = (db.slow && db.slow[fn]) || 0;
   if (wait) { const was = db.slow[fn]; delete db.slow[fn]; return new Promise(done => setTimeout(done, wait)).then(() => { const res = demoServer(fn, arg); db.slow = db.slow || {}; db.slow[fn] = was; return res; }); }
+  /* version 59: an enquiry's call notes, as saveEnquiryNotes_ in Code.gs: only the Notes cell; when it no longer holds what the
+     page last read (was), nothing is written and the answer is the cell's text. The answer has no data */
+  if (fn === "saveEnquiryNotes") {
+    const q = db.enquiries.find(x => x.row === arg.row); if (!q) throw told("That enquiry is no longer there. Press Refresh.");
+    if (q.name !== arg.name) throw told("The enquiries have moved. Press Refresh and try again.");
+    if (!hasHeading("Notes")) throw told("The Enquiries tab is missing its \"Notes\" heading. Nothing was changed. Tell Aadil.");
+    const text = noteText(arg.notes), now = q.notes || "";
+    if (text.length > NOTE_MOST) throw told("Notes can hold 5,000 characters at most, and these have " + text.length.toLocaleString("en-NZ") + ". Nothing was saved.");
+    noFormula("Notes", text);
+    const res = now === text ? { notes: text } : now !== String(arg.was == null ? "" : arg.was) ? { conflict: true, notes: now } : (q.notes = text, { notes: text });
+    return new Promise(done => setTimeout(() => done(res), 350));
+  }
   let id = "", invoice = "", row = 0, more = {};
   const SOURCES = db.lists["Got in touch by"];
   const enquirySource = q => { if (q.gotInTouch) return { source: q.gotInTouch, handle: q.handle };
@@ -574,7 +591,8 @@ function demoAnswer(fn, arg) {
   db.terms.forEach((line, i) => { prices[termsAt + i][1] = line[0]; prices[termsAt + i][2] = line[1]; });      /* from row 28 with eleven packages: the smallest deposit in C30, the bond in C31, the old terms in C32 */
 
   const data = {
-    readAt: Date.now(), today: t, bookings, enquiries: db.enquiries,
+    readAt: Date.now(), today: t, bookings,
+    enquiries: db.enquiries.map(q => { const { notes, ...rest } = q; return hasHeading("Notes") ? Object.assign(rest, { notes: notes || "" }) : rest; }),      /* version 59: notes only with the heading */
     payments: db.payments.map((p, i) => Object.assign({ row: 5 + i, client: who(p.invoice) }, p)),
     expenses: db.expenses.map((x, i) => { const m = !x.receipt && /(?:^|\s)Receipt:\s*(https?:\/\/\S+)/i.exec(x.notes || "");      /* version 47: a receipt link in the Notes counts, as Code.gs reads it */
       return Object.assign({ row: 5 + i, client: who(x.invoice) }, x, m ? { receipt: m[1], notes: x.notes.replace(m[0], " ").replace(/\s+/g, " ").trim() } : {}); }),

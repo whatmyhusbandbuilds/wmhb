@@ -11,7 +11,8 @@
  *   - Enquiries tab: a new row from the public form or from the app's add-an-enquiry sheet (addEnquiry,
  *     version 28), and the Status, What happened, Booking ID, Got in touch by, Handle or number and
  *     Last reached out cells (version 44: the day a reply, call, text or email went out), and Lost reason and
- *     Closed on (version 55: why a cancelled enquiry didn't go ahead, and the day it was cancelled).
+ *     Closed on (version 55: why a cancelled enquiry didn't go ahead, and the day it was cancelled), and Notes
+ *     (version 59: the call notes typed in the app, as plain text).
  *   - Google Drive: a brief photo, into the client's own folder inside the designs folder
  *     ("07 Client Designs", script property DESIGNS_FOLDER). The client's folder is named like the
  *     invoice folders, "005, Ruby", and is made the first time a photo is added.
@@ -128,6 +129,9 @@ const NEWER_ENQUIRY_FIELDS = NEWER_CLIENT_FIELDS.concat([REACHED]);
    (skipped: the headings). checkTracker lists the missing ones. A page from before version 55 sends none of them and saves as
    it always did; Closed on is still written when it cancels an enquiry. */
 const LOST = { reason: 'Lost reason', closed: 'Closed on' };
+/* Version 59: an enquiry's call notes (Enquiries "Notes"), typed in the app during a call. Read and saved only when the heading
+   is on the tracker; without it the read sends no notes and the app shows no notes. The text is never logged. */
+const CALL_NOTES = 'Notes';
 const PRODUCT = 'Product';
 const REVIEW = 'Review';
 /* Version 46: a free event. On the calendar like any booking, with its Booking ID and its rows on every booking tab, but no
@@ -274,6 +278,7 @@ const READS = {
 const CHANGES = {
   setEnquiryStatus: arg => setEnquiryStatus_(arg),
   reachedOut: arg => reachedOut_(arg),                      // version 44
+  saveEnquiryNotes: arg => saveEnquiryNotes_(arg),          // version 59
   addBooking: arg => addBooking_(arg),
   addEnquiry: arg => addEnquiry_(arg),
   addPayment: arg => addPayment_(arg),
@@ -1011,7 +1016,7 @@ function readEnquiries_(day, problems) {
     const name = String(cell('Name')).trim();
     if (!name) return;
     const eventDate = cell('Event date');
-    enquiries.push({
+    enquiries.push(Object.assign({
       row: i + 2,
       received: day(cell('Received')),
       name: name,
@@ -1027,7 +1032,7 @@ function readEnquiries_(day, problems) {
       lastReached: day(cell(REACHED)),                      // version 44: '' when empty, or not a date
       lostReason: String(cell(LOST.reason)).trim(),         // version 55: '' when empty, or the heading isn't there yet
       closedOn: day(cell(LOST.closed))
-    });
+    }, tab.col[CALL_NOTES] ? { notes: String(cell(CALL_NOTES)) } : {}));      // version 59: only with the heading, line breaks kept
   });
   return enquiries;
 }
@@ -1242,6 +1247,33 @@ function reachedOut_(arg) {
   writeValue_({ cell: sheet.getRange(row, column), type: 'date', text: text, heading: REACHED });
   SpreadsheetApp.flush();
   return { lastReached: text, was: was, data: read_() };
+}
+
+/**
+ * Version 59: an enquiry's call notes: arg = {row, name, notes, was}, was = the notes as the page last read or saved them. When
+ * the cell no longer holds that (another phone saved since), nothing is written and the answer is {conflict: true, notes: the
+ * cell's text}, so the page can keep both. Otherwise only the Notes cell is written, as plain text: {notes}. A save sent again
+ * after its answer was lost finds its own text there and is not a conflict. The notes are never logged. Call with the lock held.
+ */
+function saveEnquiryNotes_(arg) {
+  const tab = enquiryTab_(), sheet = tab.sheet, row = Number(arg.row), column = need_(tab, CALL_NOTES);
+  if (!(row > 1 && row <= sheet.getLastRow())) throw new Error('That enquiry is no longer there. Press Refresh.');
+  const line = sheet.getRange(row, 1, 1, tab.width), values = line.getValues()[0];
+  if (String(values[tab.col['Name'] - 1]).trim() !== String(arg.name).trim()) throw new Error('The enquiries have moved. Press Refresh and try again.');
+  if (line.getFormulas()[0][column - 1]) throw new Error(CALL_NOTES + ' on the Enquiries tab holds a formula, so nothing was changed.');
+  const text = callNotes_(arg.notes), now = String(values[column - 1]);
+  if (text.length > NOTES_MAX) throw new Error('Notes can hold 5,000 characters at most, and these have ' + text.length.toLocaleString('en-NZ') + '. Nothing was saved.');
+  if (text !== '') checkValue_(CALL_NOTES, 'lines', text, {});
+  if (now === text) return { notes: text };
+  if (now !== String(arg.was == null ? '' : arg.was)) return { conflict: true, notes: now };
+  writeValue_({ cell: sheet.getRange(row, column), type: 'lines', text: text, heading: CALL_NOTES });
+  SpreadsheetApp.flush();
+  return { notes: text };
+}
+/** Version 59: call notes as the cell keeps them: line endings made "\n", no control characters but new lines and tabs, nothing
+    blank at the end. Everything else stays as typed (a leading "+", "@" or "-" too). */
+function callNotes_(value) {
+  return String(value == null ? '' : value).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').replace(/\s+$/, '');
 }
 
 /**
