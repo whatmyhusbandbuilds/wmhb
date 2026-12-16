@@ -138,7 +138,9 @@ function demoAnswer(fn, arg) {
            Version 55: Mereana and Fetu were cancelled with a reason and keep the day (Closed on); Josh and Rangi are older rows with neither */
         Object.assign(eq(11, "Mereana", "Instagram @sample.mereana", "Birthday", long(at(-20)), "", "Cancelled", "Cancelled"), { received: at(-40), lostReason: "Too short notice", closedOn: at(-38) }),
         Object.assign(eq(12, "Josh", "Phone 021 555 0155", "Engagement party", long(at(-45)), "", "Cancelled", "Cancelled"), { received: at(-60) }),
-        Object.assign(eq(13, "Fetu", "Instagram @sample.fetu", "Wedding", long(at(80)), "", "Cancelled", "Cancelled"), { received: at(-20), lostReason: "Price", closedOn: at(-15) })
+        Object.assign(eq(13, "Fetu", "Instagram @sample.fetu", "Wedding", long(at(80)), "", "Cancelled", "Cancelled"), { received: at(-20), lostReason: "Price", closedOn: at(-15) }),
+        /* version 58: today's website form, a phone number and no venue yet, so booking it must keep the number and say "To be confirmed" */
+        Object.assign(eq(14, "Maia and Leo", "Phone 021 555 0172", "Wedding", long(mon(11, 6)), "Venue: Not sure yet", "New", "", "", "Website form"), { received: at(0) })
       ],
       payments: [
         pay(-45, 5, 240, "Hire"), pay(-40, 2, 240, "Hire"), pay(-36, 1, 250, "Hire"), pay(-30, 4, 240, "Hire"),

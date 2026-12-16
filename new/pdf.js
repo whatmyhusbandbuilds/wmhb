@@ -142,7 +142,7 @@ const pdfValues = b => ({ "Package": txt(b.pkg), "Custom price": b.customPrice, 
   "Host": num(b.hostHours) > 0 ? "Yes" : "", "Host hours": num(b.hostHours), "Extra hours": num(b.extraHours), "Extra days": num(b.extraDays), "Travel fee": num(b.travelFee), "Discount": num(b.discount) });
 /** Bookings up to INV-0008 were taken on older terms (FIRST_DEPOSIT_UP_TO, app.js). */
 const pdfOlder = b => { const m = /^INV-(\d+)$/.exec(txt(b.invoice)); return !!m && +m[1] <= FIRST_DEPOSIT_UP_TO; };
-const pdfVenue = b => [txt(b.venue), txt(b.suburb)].filter(Boolean).join(", ");
+const pdfVenue = b => [venueUnknown(b.venue) ? "" : txt(b.venue), txt(b.suburb)].filter(Boolean).join(", ");      /* version 58: "Not sure yet" never reaches a client */
 const pdfInvoiceName = b => pdfFile(txt(b.invoice) + ", " + txt(b.client) + ", " + [(typeShown(b) || "event").toLowerCase(), b.date ? pdfShort(b.date, true) : ""].filter(Boolean).join(" "));
 const pdfAgreementName = who => pdfFile("Hire agreement, " + who);
 /**
@@ -195,7 +195,7 @@ function invoiceOf(b) {
   const p = keenPay(pdfValues(b), true), f = moneyOf(b), pay = S.data.pay || {}, { due, closeIn, told } = pdfDue(b, p);
   const total = num(b.total), received = f.received, deposit = f.deposit != null ? f.deposit : p.deposit, bondPaid = f.bond === "held" || f.bond === "back";
   const lines = p.rows.map(r => ({ title: r.key === "package" ? r.label + (b.date ? " (" + pdfLong(b.date) + ")" : "") : r.key === "Custom board and screen" ? "Custom board design" : r.label,
-    note: PDF_NOTES[r.key] || "", amount: r.amount }));
+    note: r.key === "package" ? PDF_NOTES.package.replace(" and every", emIncluded(b, p, true).map(x => ", " + x.w).join("") + " and every") : PDF_NOTES[r.key] || "", amount: r.amount }));      /* version 58: what the package includes. shortcut: needs " and every" in PDF_NOTES.package, build the line from parts if those words change */
   const words = iso => pdfDay(iso).replace(/^(\w{3})\w*/, "$1"), by = due ? words(due) : PDF_WORDS.beforeEvent, rows = [];      /* due: 48 hours after the email goes when close in, as a day */
   if (received > 0) rows.push({ what: "Paid so far", note: ", " + (received >= total ? "in full" : deposit != null && received > deposit ? "your deposit and part of the balance" : deposit != null && received < deposit ? "part of your deposit" : "your deposit"), due: "Paid, thank you", amount: received, paid: true });
   const depositLeft = deposit == null ? 0 : Math.max(0, Math.min(deposit, total) - received), balance = Math.max(0, total - Math.max(received, deposit == null ? 0 : Math.min(deposit, total)));
@@ -211,7 +211,7 @@ function invoiceOf(b) {
   const steps = [depositLeft > 0 || (deposit == null && !received) ? first : "Deposit received: your date is locked in.",
     "Tell us the venue and if there’s power nearby.",
     !owed ? "Everything is paid, thank you." : "Pay " + owed + (due ? " by " + pdfShort(due) + "." : " before your event.")];
-  return { number: txt(b.invoice), client: txt(b.client), email: txt(b.email), type: typeShown(b) || "", day: b.date ? pdfDay(b.date) : "Date to be confirmed", venue: pdfVenue(b) || "Venue to be confirmed",
+  return { number: txt(b.invoice), client: txt(b.client), email: txt(b.email), type: typeShown(b) || "", day: b.date ? pdfDay(b.date) : "Date to be confirmed", venue: pdfVenue(b),
     issued: pdfShort(todayIso(), true), lines, total, rows, dueLabel, dueTotal, steps, closeIn,
     pay: { bank: txt(pay.bank), name: txt(pay.accountName), number: txt(pay.accountNumber) }, file: pdfInvoiceName(b) };
 }
@@ -241,7 +241,7 @@ function agreementOf(b) {
   const p = keenPay(pdfValues(b), true), { due, closeIn } = pdfDue(b, p), date = /^\d{4}-\d{2}-\d{2}$/.test(txt(b.date)) ? b.date : null, pay = S.data.pay || {};
   const extras = p.rows.slice(1).filter(r => r.amount > 0 && PDF_WITH[r.key]).map(r => PDF_WITH[r.key](r));
   return { closeIn, bond: p.bond, wedding: p.kind === EVENT_KINDS[0], days: date && due ? Math.round((ms(date) - ms(due)) / DAY) : p.dueDays,
-    fields: { client: txt(b.client), date: date ? pdfDay(date, true) : "", venue: pdfVenue(b), pkg: p.rows[0].label + (extras.length ? ", with " + listAnd(extras) : ""), total: pdfMoney(num(b.total)) + (p.bond != null ? " plus " + money(p.bond) + " bond" : "") },      /* the tracker's total, as the invoice */
+    fields: { client: txt(b.client), date: date ? pdfDay(date, true) : "", venue: pdfVenue(b) || "To be confirmed", pkg: p.rows[0].label + (extras.length ? ", with " + listAnd(extras) : ""), total: pdfMoney(num(b.total)) + (p.bond != null ? " plus " + money(p.bond) + " bond" : "") },      /* the tracker's total, as the invoice */
     signed: txt(pay.signedBy) ? txt(pay.signedBy) + ", " + pdfShort(todayIso(), true) : "", file: pdfAgreementName(txt(b.client)) };
 }
 /** A blank agreement for one kind of event (Prices, Hire agreements): its weeks and bond from that kind's packages. */
@@ -297,7 +297,8 @@ function drawInvoice(P, v, t) {
   pdfEmailLines(P, v.email, 14, 500, W[1]).forEach(l => { P.text(l.t, X[1], b, { size: l.size, lh }); b += lh; });
   b += 14; b += label("Event", X[1], b);
   if (v.type) b += P.para(v.type, X[1], b, W[1], { lh });
-  b += P.para(v.day + ", " + v.venue, X[1], b, W[1], { lh });
+  b += P.para(v.venue ? v.day + ", " + v.venue : v.day, X[1], b, W[1], { lh });
+  if (!v.venue) b += P.para("Venue to be confirmed", X[1], b, W[1], { lh });      /* version 58: its own line, no comma after the day */
   let c = 189 + label("Invoice details", X[2], 189);
   [["Number", v.number, 700], ["Issued", v.issued, 500]].forEach(([k, val, w]) => { P.text(k, X[2], c, { lh, color: PDF_C.grey }); P.text(val, X[2] + W[2], c, { lh, weight: w, align: "right" }); c += lh + 2; });
   let y = Math.max(a, b, c) + 16;
