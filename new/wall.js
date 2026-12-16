@@ -320,50 +320,56 @@ document.addEventListener("keydown", e => {
    months, After that, then on by twelve only while there is something there (moreHtml). Where there is nowhere to go they
    resist and spring back. Let go past 70 px, or a flick faster than .45 px a ms (the opened month's numbers), and they go, at
    the finger's speed; otherwise they spring back. It locks to whichever way the finger first goes 10 px, so up and down stays
-   the page's scroll and the pull to refresh's (nav.js). A touch while they settle takes them from where they are. With Reduce
-   Motion nothing follows the finger and the twelve fade. */
+   the page's scroll and the pull to refresh's (nav.js). A touch while they settle takes them from where they are; anywhere across
+   their band, as the twelve coming in are inert and a touch on them isn't theirs (version 61). If they were on their way on, the
+   twelve coming in are the twelve now, held where they are, and the touch is a new swipe on them, so quick swipes chain. With
+   Reduce Motion nothing follows the finger and the twelve fade. */
 let wsd = null, wallDragged = 0;
 /** There are twelve that way: 1 on (later), −1 back (earlier). */
 const wallCan = way => way > 0 ? wallKey(S.wst) < 2 || beyond(S.wst, 1) > 0 : wallKey(S.wst) > 0 || beyond(S.wst, -1) > 0;
 /** fcRub (card.js) the other way round: how far the finger went for the twelve to be resisted to r px. */
 const unRub = r => { const a = Math.min(Math.abs(r), 290); return Math.sign(r) * 300 * a / (165 - .55 * a); };
-/** The twelve to x px from their place, the twelve that way drawn beside them (seen only, never reached); resisted with none. */
+/** The twelve that way (1 later, −1 earlier) drawn beside these, if there are any: seen only, never reached. */
+function wallBeside(d, way) {
+  if (!way || d.nx[way] || !wallCan(way)) return d.nx[way];
+  const el = document.createElement("div"), today = todayIso();
+  el.className = "wtiles wnext"; el.setAttribute("aria-hidden", "true"); el.inert = true;
+  el.innerHTML = wallMonths(S.wst + 12 * way).map((mo, n) => tileHtml(mo, n === 0, today)).join("");
+  $$("[data-fid]", el).forEach(b => b.removeAttribute("data-fid"));
+  el.style.transform = "translateX(" + way * d.w + "px)";
+  d.tiles.appendChild(el); return (d.nx[way] = el);
+}
+/** The twelve to x px from their place, the twelve that way beside them; resisted with none. */
 function wallAt(d, x) {
-  const way = x < 0 ? 1 : x > 0 ? -1 : d.side;
-  if (way !== d.side) {
-    d.side = way; if (d.next) d.next.remove(); d.next = null;
-    if (wallCan(way)) {
-      const el = document.createElement("div"), today = todayIso();
-      el.className = "wtiles wnext"; el.setAttribute("aria-hidden", "true"); el.inert = true;
-      el.innerHTML = wallMonths(S.wst + 12 * way).map((mo, n) => tileHtml(mo, n === 0, today)).join("");
-      $$("[data-fid]", el).forEach(b => b.removeAttribute("data-fid"));
-      el.style.transform = "translateX(" + way * d.w + "px)";
-      d.tiles.appendChild(el); d.next = el;
-    }
-  }
-  d.shown = d.next || !x ? x : fcRub(x);
+  d.shown = wallBeside(d, x < 0 ? 1 : x > 0 ? -1 : 0) || !x ? x : fcRub(x);
   d.tiles.style.transform = "translateX(" + d.shown + "px)";
 }
 /** Stops a swipe where it is, the twelve back in their place and nothing beside them (drawWall runs it before it draws). */
 function wallStill() {
   const d = wsd; wsd = null; if (!d) return;
   if (d.a) { d.a.onfinish = null; d.a.cancel(); }
-  d.tiles.style.transform = ""; d.tiles.classList.remove("wdrag"); if (d.next) d.next.remove();
+  d.tiles.style.transform = ""; d.tiles.classList.remove("wdrag"); Object.values(d.nx).forEach(el => el.remove());
 }
 document.addEventListener("touchstart", e => {
-  const tiles = e.target.closest && e.target.closest("#wtiles"), t = e.touches[0], d = wsd;
-  if (d && d.a && d.tiles === tiles && e.touches.length === 1) {          /* settling: the finger takes them from where they are */
-    let x = 0; try { x = new DOMMatrixReadOnly(getComputedStyle(tiles).transform).m41; } catch (er) { x = 0; }
-    d.a.onfinish = null; d.a.cancel(); d.a = null;
-    Object.assign(d, { x0: t.clientX, y0: t.clientY, dx: 0, way: "", off: false, caught: true, base: d.next || !x ? x : unRub(x), hist: [[t.clientX, e.timeStamp]] });
+  const tiles = e.target.closest && e.target.closest("#wtiles"), t = e.touches[0], d = wsd, band = d && d.a && d.tiles.getBoundingClientRect();
+  if (band && e.touches.length === 1 && t.clientY >= band.top && t.clientY <= band.bottom) {      /* settling: the finger takes them where they are */
+    let x = 0; try { x = new DOMMatrixReadOnly(getComputedStyle(d.tiles).transform).m41; } catch (er) { x = 0; }
+    const go = d.go, at = go ? x + go * d.w : wallBeside(d, x < 0 ? 1 : -1) || !x ? x : unRub(x);
+    if (go) { wallStill(); wallMore(12 * go, true); wsd = d; d.nx = {}; }     /* on their way on: the twelve coming in are the twelve now */
+    else { d.a.onfinish = null; d.a.cancel(); }
+    if (!e.target.isConnected) {          /* the tile under the finger went with the twelve: the rest of this touch comes to it, not the page */
+      e.target.addEventListener("touchmove", wallMove, { passive: false }); ["touchend", "touchcancel"].forEach(k => e.target.addEventListener(k, wallLetGo));
+    }
+    /* from: where this swipe's own way and distance are measured from (a chained one: from where it caught them) */
+    Object.assign(d, { a: null, go: 0, x0: t.clientX, y0: t.clientY, dx: 0, way: "", off: false, caught: true, base: at, from: go ? at : 0, hist: [[t.clientX, e.timeStamp]] });
     wallAt(d, d.base);
     return;
   }
   if (d && !d.a) wsd = null;
   if (!tiles || e.touches.length !== 1 || !phone() || (d && d.a)) return;
-  wsd = { tiles, x0: t.clientX, y0: t.clientY, dx: 0, way: "", base: 0, w: tiles.offsetWidth + tiles.getBoundingClientRect().left, hist: [[t.clientX, e.timeStamp]] };
+  wsd = { tiles, x0: t.clientX, y0: t.clientY, dx: 0, way: "", base: 0, from: 0, nx: {}, w: tiles.offsetWidth + tiles.getBoundingClientRect().left, hist: [[t.clientX, e.timeStamp]] };
 }, { passive: true });
-document.addEventListener("touchmove", e => {
+const wallMove = e => {
   const d = wsd; if (!d || d.a || d.off || e.touches.length !== 1) return;
   const t = e.touches[0], dx = t.clientX - d.x0, dy = t.clientY - d.y0;
   if (!d.way) {
@@ -375,15 +381,18 @@ document.addEventListener("touchmove", e => {
   d.dx = dx;
   d.hist.push([t.clientX, e.timeStamp]); while (d.hist.length > 2 && e.timeStamp - d.hist[0][1] > 100) d.hist.shift();
   if (!lessMotion()) wallAt(d, d.base + dx);
-}, { passive: false });
+};
+document.addEventListener("touchmove", wallMove, { passive: false });
 const wallLetGo = e => {
   const d = wsd; if (!d || d.a) return;
   if (!d.way && !d.caught) { wsd = null; return; }
   wallDragged = performance.now();                                       /* the tap that ends it picks nothing (the click guard) */
   const a = d.hist[0], z = d.hist[d.hist.length - 1], v = e.timeStamp - z[1] > 100 ? 0 : (z[0] - a[0]) / Math.max(1, z[1] - a[1]);
-  const x = d.base + d.dx, way = x < 0 ? 1 : -1, go = wallCan(way) && (Math.abs(x) > 70 || -way * v > .45);
+  const x = d.base + d.dx, m = x - d.from, way = m < 0 ? 1 : -1, go = wallCan(way) && (Math.abs(m) > 70 || -way * v > .45);
   if (lessMotion()) { wallStill(); if (go) wallMore(12 * way, true); return; }
   /* the app's ease starts at 2.25 times its mean speed: matched to the finger's, within the open and the leave's times */
+  if (go) wallBeside(d, way);
+  d.go = go ? way : 0;
   const to = go ? -way * d.w : 0, ms = go ? Math.max(180, Math.min(MOVE.open, 2.25 * Math.abs(to - d.shown) / Math.max(.01, Math.abs(v)))) : MOVE.open;
   d.a = d.tiles.animate([{ transform: "translateX(" + d.shown + "px)" }, { transform: "translateX(" + to + "px)" }], { duration: ms, easing: MOVE.ease, fill: "forwards" });
   d.a.onfinish = () => { wallStill(); if (go) wallMore(12 * way, true); };
