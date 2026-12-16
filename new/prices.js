@@ -4,9 +4,14 @@
 
 const PRICE_CARDS = ["Wedding packages", "Free with every booking", "Birthdays and celebrations", "Corporate packages", "Markets and fairs"];
 /* The cards' own version (version 48: new cards for Milestone, 2-hour Celebration, $200 and $400 deposits, no battery power or
-   table message cards), so a phone fetches a changed card instead of showing the copy it kept. Raise it when the cards change. */
-const PRICE_CARDS_V = 48;
+   table message cards), so a phone fetches a changed card instead of showing the copy it kept. Raise it when the cards change.
+   62 (17 Dec 2026): cards 1 and 3 are the tall phone posters for weddings and celebrations. */
+const PRICE_CARDS_V = 62;
 const cardFile = i => "assets/price-" + (i + 1) + ".jpg?v=" + PRICE_CARDS_V;
+/* Each card's picture size. Cards 1 and 3 are tall phone posters (1080 x 1810 at 2x); the rest are 4:5. A tall card shows whole
+   when opened, and its top (logo, title, board) on the wheel. */
+const PRICE_CARD_SIZE = [[2160, 3620], [1080, 1350], [2160, 3620], [1080, 1350], [1080, 1350]];
+const cardTall = i => PRICE_CARD_SIZE[i][1] / PRICE_CARD_SIZE[i][0] > 1.3;
 Object.assign(S, { pc: { open: -1 } });          /* which card is open, or -1 for the list */
 let pcMove = "", pcWheel = null;
 
@@ -22,12 +27,12 @@ SCREENS.prices = {
   html() {
     if (S.pc.open >= 0) {
       const i = S.pc.open;
-      return "<div class=\"pcbig\" data-screen=\"prices\"><img src=\"" + cardFile(i) + "\" width=\"1080\" height=\"1350\" alt=\"The " + esc(PRICE_CARDS[i].toLowerCase()) + " price card\"></div>" +
+      return "<div class=\"pcbig\" data-screen=\"prices\"><img src=\"" + cardFile(i) + "\" width=\"" + PRICE_CARD_SIZE[i][0] + "\" height=\"" + PRICE_CARD_SIZE[i][1] + "\" style=\"aspect-ratio:" + PRICE_CARD_SIZE[i][0] + "/" + PRICE_CARD_SIZE[i][1] + "\" alt=\"The " + esc(PRICE_CARDS[i].toLowerCase()) + " price card\"></div>" +
         "<div class=\"dzb\"><button type=\"button\" class=\"k k-gold dbig\" data-do=\"pc-save\" data-fid=\"pc-save\">Download picture</button></div>";
     }
     const w = cfWheel("prices", PRICE_CARDS.length, 0);
     return "<p class=\"lede vlede\" data-screen=\"prices\">Your " + PRICE_CARDS.length + " price cards. Swipe either way, or tap one to see it full size.</p>" +
-      "<div class=\"cf\" id=\"pc-wheel\">" + PRICE_CARDS.map((name, i) => "<button type=\"button\" class=\"pcard\" data-cfi=\"" + i + "\" data-do=\"pc-open\" data-i=\"" + i + "\" data-fid=\"pc-card-" + i + "\" aria-label=\"Open " + esc(name) + "\" style=\"" + cfPaint(w, i) + "\"><span aria-hidden=\"true\" class=\"pcpic\" style=\"background-image:url(" + cardFile(i) + ")\"></span></button>").join("") + "</div>" +
+      "<div class=\"cf\" id=\"pc-wheel\">" + PRICE_CARDS.map((name, i) => "<button type=\"button\" class=\"pcard\" data-cfi=\"" + i + "\" data-do=\"pc-open\" data-i=\"" + i + "\" data-fid=\"pc-card-" + i + "\" aria-label=\"Open " + esc(name) + "\" style=\"" + cfPaint(w, i) + "\"><span aria-hidden=\"true\" class=\"pcpic\" style=\"background-image:url(" + cardFile(i) + ")" + (cardTall(i) ? ";background-position:center top" : "") + "\"></span></button>").join("") + "</div>" +
       "<div class=\"plist stg\">" + PRICE_CARDS.map((name, i) => "<button type=\"button\" class=\"k k-dark prow2\" data-do=\"pc-row\" data-i=\"" + i + "\" data-fid=\"pc-row-" + i + "\"><span class=\"pnum\" aria-hidden=\"true\">" + (i + 1) + "</span><span class=\"pname\">" + esc(name) + "</span><span aria-hidden=\"true\" class=\"pchev\">›</span></button>").join("") + "</div>" +
       /* version 39: each kind of event's hire agreement, blank (pdf.js) */
       "<h2 class=\"pd-h\">Hire agreements</h2><div class=\"plist\">" + KEEN_KIND_WORDS.map((k, i) => "<button type=\"button\" class=\"k k-dark prow2\" data-do=\"pd-blank\" data-i=\"" + i + "\" data-fid=\"pd-blank-" + i + "\" aria-haspopup=\"dialog\" aria-label=\"Hire agreement, " + esc(k[1]) + "\"><span class=\"pd-chip\" aria-hidden=\"true\">PDF</span><span class=\"pname\">" + esc(k[1]) + "</span><span aria-hidden=\"true\" class=\"pchev\">›</span></button>").join("") + "</div>";
