@@ -2,9 +2,9 @@
 /* wmhb app, version 51: the calendar as a year wall (Aadil, 10 Dec 2026: "if there are events booked in another month I
    actually have to swipe through all the months to see this").
    Three keys in a sunk track (Past, Next 12 months, After that, each with its count), a key row (or the filter's line, with
-   Filter at its right), twelve month tiles drawn small with one dot per day, and under them a panel for the picked month:
-   its title, Open month (or See all N), a gold + to add, and its first two rows. A row opens the card a tap on its day opens
-   (card.js), out of the row and back into it. Open month raises the month as a sheet of its own (not the one <dialog>, so the
+   Filter at its right), twelve month tiles drawn small with one dot per day, and under them the picked month's full list
+   (version 60). A row opens the card a tap on its day opens (card.js), out of the row and back into it. A second tap on the
+   picked tile raises the month as a sheet of its own (not the one <dialog>, so the
    card and the sheets the card opens can go over it): the guestbook notes, round days that do what days do (clients.js:
    calTap, "Which client?", the add card, press and hold), every row, and Add a booking. On a laptop the keys and the tiles sit
    above the month grid, which stays, with its ‹ ›; picking a tile shows that month there.
@@ -124,8 +124,6 @@ function needsOf(its) {
   });
   return why;
 }
-/** One row needs him: it alone would light its month's "!". */
-const needsHim = i => needsOf([i]).length > 0;
 /**
  * A row's status line, in parts: [{ w, tone, lead }]. What needs him comes first (version 52), then where they are up to, then
  * the rest. tone: "late" (red), "soon" (bold yellow with a clock) or "". full (the opened month) ends with what is left to do.
@@ -167,7 +165,7 @@ function wallHtml(P) {
     (P ? "<div class=\"fline\" id=\"fline\" hidden><span id=\"fsum\"></span><button type=\"button\" class=\"flreset\" data-do=\"fline-reset\" data-fid=\"fline-reset\">Reset</button></div>" +
       "<button type=\"button\" class=\"mfilt\" id=\"mfilt\" data-do=\"filter-open\" data-fid=\"mfilt\" aria-haspopup=\"dialog\" aria-label=\"Filter the calendar\"><svg aria-hidden=\"true\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\"><path d=\"M4 6h16M7 12h10M10 18h4\"/></svg><span>Filter</span></button>" : "") + "</div>" +
     "<div class=\"wtiles\" id=\"wtiles\" role=\"group\" aria-label=\"Months\"></div><div class=\"wmore\" id=\"wmore\"></div>" +
-    (P ? "<section class=\"wpanel wm-card\" id=\"wpanel\" aria-labelledby=\"wp-title\"></section>" : "") + "</div>";
+    (P ? "<section class=\"wpanel\" id=\"wpanel\" aria-labelledby=\"wp-title\"></section>" : "") + "</div>";
 }
 /** The key: Booked, Deposit in, Waiting, Enquiry; on Past, Done; and Done beside the others whenever a Done dot is showing. */
 function keyHtml(months, k) {
@@ -203,7 +201,7 @@ function wrowHtml(i, where) {
   const parts = rowParts(i, where === "ym"), left = todoLeft(i), title = gb + i.name + (kindOf ? ", " + kindOf : "");
   const label = plain(i) + (i.booking && i.gb != null ? ", " + gbSaid(i) : "") + (kindOf ? ", " + kindOf : "") + ", " + fmt(i.date) + (left ? ", " + todoSaid(left) : "") + ": " + rowWords(i, true).join(", ") + ". Open their card";
   const line = parts.map(x => x.tone ? "<b class=\"y" + x.tone + "\">" + (x.tone === "soon" ? CLOCK : "") + esc(x.w) + "</b>" : esc(x.w)).join(" · ");
-  return "<button type=\"button\" class=\"yrow wm-track\" data-do=\"yrow\" data-item=\"" + i.id + "\" data-iso=\"" + i.date + "\" data-fid=\"" + where + "-" + i.id + "\" aria-haspopup=\"dialog\" aria-label=\"" + esc(label) + "\">" +
+  return "<button type=\"button\" class=\"yrow\" data-do=\"yrow\" data-item=\"" + i.id + "\" data-iso=\"" + i.date + "\" data-fid=\"" + where + "-" + i.id + "\" aria-haspopup=\"dialog\" aria-label=\"" + esc(label) + "\">" +
     "<span class=\"yrd\" aria-hidden=\"true\"><span>" + p.wd + "</span><b>" + p.d + "</b></span>" +
     "<span class=\"yrw\" aria-hidden=\"true\"><span class=\"yrnl\"><span class=\"yrn\">" + esc(title) + "</span>" + todoChip(i) + "</span><span class=\"yrs\"><i class=\"yd " + (i.booking ? i.kind : i.due ? "fu" : "enquiry") + "\"></i><span class=\"yrt\">" + line + "</span></span></span>" + CHEV_R + "</button>";
 }
@@ -214,17 +212,11 @@ function emptyWords(n) {
   return n < nowIx() ? "No events in " + name + "." : "Nothing booked. Every date in " + name + " is free.";
 }
 const addWords = n => "Add a booking in " + MONTHS[ixYm(n)[1]];
-/** The panel under the twelve months: the picked month's title, Open month (or See all N), the gold +, two of its rows. */
+/** The picked month's full list under the twelve months (version 60): its name and a quiet count, then every row, in date order. */
 function panelHtml() {
   const n = ymIx(), its = monthItems(n), past = n < nowIx();
-  /* version 52: the two rows lead with what needs him (anything that lights the "!"), then today onwards, then days gone; each
-     group by date. See all and the opened month stay in date order. */
-  const today = todayIso(), rank = i => needsHim(i) ? 0 : i.date >= today ? 1 : 2;
-  const two = its.map((i, k) => [rank(i), k, i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, 2).map(x => x[2]);
-  return "<div class=\"wph\"><h2 id=\"wp-title\">" + ixName(n, true) + "</h2>" +
-    "<button type=\"button\" class=\"wpo\" data-do=\"wopen\" data-fid=\"wopen\" aria-haspopup=\"dialog\" aria-label=\"" + (its.length > 2 ? "See all " + its.length + " in " : "Open ") + MONTHS[S.ym[1]] + "\"><span>" + (its.length > 2 ? "See all " + its.length : "Open month") + "</span></button>" +
-    (!past && its.length ? "<button type=\"button\" class=\"wpa k-gold\" data-do=\"wadd\" data-fid=\"wadd\" aria-haspopup=\"dialog\" aria-label=\"" + addWords(n) + "\">" + ADD_PLUS + "</button>" : "") + "</div>" +
-    (its.length ? "<div class=\"wprows\">" + two.map(i => wrowHtml(i, "wp")).join("") + "</div>"
+  return "<div class=\"wph\"><h2 id=\"wp-title\">" + ixName(n, true) + "</h2>" + (its.length ? "<span class=\"wpc\">" + its.length + (n === nowIx() ? " this month" : " in " + MONTHS[S.ym[1]]) + "</span>" : "") + "</div>" +
+    (its.length ? "<div class=\"wprows\">" + its.map(i => wrowHtml(i, "wp")).join("") + "</div>"
       : "<div class=\"wpempty\"><p>" + esc(emptyWords(n)) + "</p>" + (past ? "" : "<button type=\"button\" class=\"wpwide k-gold\" data-do=\"wadd\" data-fid=\"wadd\" aria-haspopup=\"dialog\">" + addWords(n) + "</button>") + "</div>");
 }
 /** The quiet line under the months: what lies past them, and the way back once it has moved on. */
@@ -244,12 +236,14 @@ function moreHtml(st) {
 function drawWall(how) {
   const wall = $("#wall"); if (!wall) return;
   how = how || {};
+  wallStill();
   wallFix();
   const st = S.wst, k = wallKey(st), months = wallMonths(st), today = todayIso();
   $$(".wk", wall).forEach((b, n) => { const c = keyCount(n); b.setAttribute("aria-pressed", n === k); $(".wkn", b).textContent = c; b.setAttribute("aria-label", WKEYS[n][0] + ", " + c + (n === 0 ? " in the last 12 months" : " still to come")); });
   $("#wkey").innerHTML = keyHtml(months, k);
   const tiles = $("#wtiles");
   tiles.innerHTML = months.map((mo, n) => tileHtml(mo, n === 0, today)).join("") + "<i class=\"wring\" aria-hidden=\"true\"></i>";
+  markPicked();
   if (how.slide) slideIn(tiles, how.slide);
   $("#wmore").innerHTML = moreHtml(st);
   drawPanel(false);
@@ -273,11 +267,22 @@ function placeRing(move) {
   ring.style.transform = "translate(" + t.offsetLeft + "px," + t.offsetTop + "px)";
 }
 addEventListener("resize", () => placeRing(false));
+/** The picked month's tile is pressed; on the phone (version 60) a tap on it opens the month, and it says so. */
+const PICKED = " Picked. Opens the month.";
+function markPicked() {
+  const n = ymIx(), P = phone();
+  $$("#wtiles .wmt").forEach(b => {
+    const on = +b.dataset.ix === n;
+    b.setAttribute("aria-pressed", on);
+    b.setAttribute("aria-label", b.getAttribute("aria-label").replace(PICKED, "") + (on && P ? PICKED : ""));
+    if (on && P) b.setAttribute("aria-haspopup", "dialog"); else b.removeAttribute("aria-haspopup");
+  });
+}
 /** A month picked on the wall: the ring moves, the panel's words change (phone) or the grid shows it (laptop). */
 function wallPick(n) {
   closeHold(true);
   S.ym = ixYm(n);
-  $$("#wtiles .wmt").forEach(b => b.setAttribute("aria-pressed", +b.dataset.ix === n));
+  markPicked();
   placeRing(true);
   if (phone()) { keepFocus(() => drawPanel(true)); return; }
   keepFocus(() => { drawCal(); drawList(); });
@@ -290,12 +295,15 @@ function wallKeyTo(k) {
   closeHold(true);
   keepFocus(() => { if (phone()) drawWall({ slide: k >= was ? "r" : "l" }); else { drawCal(); drawList(); slideIn($("#wtiles"), k >= was ? "r" : "l"); } });
 }
-/** The line past the months: twelve on (or back), picking the first month with something going on (the latest, going back). */
-function wallMore(by) {
+/** The line past the months, or a swipe (version 60): twelve on (or back), picking the first month with something going on (the
+    latest, going back; this month, landing on Next 12 months, as its key does). swiped: the twelve are in place already (with
+    Reduce Motion they fade), and the list fades. */
+function wallMore(by, swiped) {
   const st = S.wst + by, months = wallMonths(st), full = months.filter(mo => mo.its.length);
-  const pick = by > 0 ? (full[0] || months[0]).ix : (full[full.length - 1] || months[11]).ix;
+  const pick = st === nowIx() ? st : by > 0 ? (full[0] || months[0]).ix : (full[full.length - 1] || months[11]).ix;
   S.wst = st; S.ym = ixYm(pick);
-  keepFocus(() => { if (phone()) drawWall({ slide: by > 0 ? "r" : "l" }); else { drawCal(); drawList(); slideIn($("#wtiles"), by > 0 ? "r" : "l"); } });
+  const slide = swiped && !lessMotion() ? "" : by > 0 ? "r" : "l";
+  keepFocus(() => { if (phone()) { drawWall({ slide }); if (swiped) drawPanel(true); } else { drawCal(); drawList(); slideIn($("#wtiles"), slide); } });
   focusQuietly($("#wtiles .wmt[aria-pressed=true]"));
 }
 /* Arrow keys move between the months (three across on a phone, six on a laptop); Enter or Space picks one. */
@@ -307,23 +315,97 @@ document.addEventListener("keydown", e => {
   e.preventDefault(); all[to].focus();
 });
 
+/* ---------- version 60: a finger sideways on the twelve months (the phone) ----------
+   They follow it 1:1, the next (or last) twelve beside them, and go where the keys and the line under them go: Past, Next 12
+   months, After that, then on by twelve only while there is something there (moreHtml). Where there is nowhere to go they
+   resist and spring back. Let go past 70 px, or a flick faster than .45 px a ms (the opened month's numbers), and they go, at
+   the finger's speed; otherwise they spring back. It locks to whichever way the finger first goes 10 px, so up and down stays
+   the page's scroll and the pull to refresh's (nav.js). A touch while they settle takes them from where they are. With Reduce
+   Motion nothing follows the finger and the twelve fade. */
+let wsd = null, wallDragged = 0;
+/** There are twelve that way: 1 on (later), −1 back (earlier). */
+const wallCan = way => way > 0 ? wallKey(S.wst) < 2 || beyond(S.wst, 1) > 0 : wallKey(S.wst) > 0 || beyond(S.wst, -1) > 0;
+/** fcRub (card.js) the other way round: how far the finger went for the twelve to be resisted to r px. */
+const unRub = r => { const a = Math.min(Math.abs(r), 290); return Math.sign(r) * 300 * a / (165 - .55 * a); };
+/** The twelve to x px from their place, the twelve that way drawn beside them (seen only, never reached); resisted with none. */
+function wallAt(d, x) {
+  const way = x < 0 ? 1 : x > 0 ? -1 : d.side;
+  if (way !== d.side) {
+    d.side = way; if (d.next) d.next.remove(); d.next = null;
+    if (wallCan(way)) {
+      const el = document.createElement("div"), today = todayIso();
+      el.className = "wtiles wnext"; el.setAttribute("aria-hidden", "true"); el.inert = true;
+      el.innerHTML = wallMonths(S.wst + 12 * way).map((mo, n) => tileHtml(mo, n === 0, today)).join("");
+      $$("[data-fid]", el).forEach(b => b.removeAttribute("data-fid"));
+      el.style.transform = "translateX(" + way * d.w + "px)";
+      d.tiles.appendChild(el); d.next = el;
+    }
+  }
+  d.shown = d.next || !x ? x : fcRub(x);
+  d.tiles.style.transform = "translateX(" + d.shown + "px)";
+}
+/** Stops a swipe where it is, the twelve back in their place and nothing beside them (drawWall runs it before it draws). */
+function wallStill() {
+  const d = wsd; wsd = null; if (!d) return;
+  if (d.a) { d.a.onfinish = null; d.a.cancel(); }
+  d.tiles.style.transform = ""; d.tiles.classList.remove("wdrag"); if (d.next) d.next.remove();
+}
+document.addEventListener("touchstart", e => {
+  const tiles = e.target.closest && e.target.closest("#wtiles"), t = e.touches[0], d = wsd;
+  if (d && d.a && d.tiles === tiles && e.touches.length === 1) {          /* settling: the finger takes them from where they are */
+    let x = 0; try { x = new DOMMatrixReadOnly(getComputedStyle(tiles).transform).m41; } catch (er) { x = 0; }
+    d.a.onfinish = null; d.a.cancel(); d.a = null;
+    Object.assign(d, { x0: t.clientX, y0: t.clientY, dx: 0, way: "", off: false, caught: true, base: d.next || !x ? x : unRub(x), hist: [[t.clientX, e.timeStamp]] });
+    wallAt(d, d.base);
+    return;
+  }
+  if (d && !d.a) wsd = null;
+  if (!tiles || e.touches.length !== 1 || !phone() || (d && d.a)) return;
+  wsd = { tiles, x0: t.clientX, y0: t.clientY, dx: 0, way: "", base: 0, w: tiles.offsetWidth + tiles.getBoundingClientRect().left, hist: [[t.clientX, e.timeStamp]] };
+}, { passive: true });
+document.addEventListener("touchmove", e => {
+  const d = wsd; if (!d || d.a || d.off || e.touches.length !== 1) return;
+  const t = e.touches[0], dx = t.clientX - d.x0, dy = t.clientY - d.y0;
+  if (!d.way) {
+    if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+    if (Math.abs(dx) <= Math.abs(dy) || PULL.lock === "pull") { d.off = true; return; }      /* up or down: the page scrolls, or the pull has it */
+    d.way = "x"; d.tiles.classList.add("wdrag");
+  }
+  if (e.cancelable) e.preventDefault();
+  d.dx = dx;
+  d.hist.push([t.clientX, e.timeStamp]); while (d.hist.length > 2 && e.timeStamp - d.hist[0][1] > 100) d.hist.shift();
+  if (!lessMotion()) wallAt(d, d.base + dx);
+}, { passive: false });
+const wallLetGo = e => {
+  const d = wsd; if (!d || d.a) return;
+  if (!d.way && !d.caught) { wsd = null; return; }
+  wallDragged = performance.now();                                       /* the tap that ends it picks nothing (the click guard) */
+  const a = d.hist[0], z = d.hist[d.hist.length - 1], v = e.timeStamp - z[1] > 100 ? 0 : (z[0] - a[0]) / Math.max(1, z[1] - a[1]);
+  const x = d.base + d.dx, way = x < 0 ? 1 : -1, go = wallCan(way) && (Math.abs(x) > 70 || -way * v > .45);
+  if (lessMotion()) { wallStill(); if (go) wallMore(12 * way, true); return; }
+  /* the app's ease starts at 2.25 times its mean speed: matched to the finger's, within the open and the leave's times */
+  const to = go ? -way * d.w : 0, ms = go ? Math.max(180, Math.min(MOVE.open, 2.25 * Math.abs(to - d.shown) / Math.max(.01, Math.abs(v)))) : MOVE.open;
+  d.a = d.tiles.animate([{ transform: "translateX(" + d.shown + "px)" }, { transform: "translateX(" + to + "px)" }], { duration: ms, easing: MOVE.ease, fill: "forwards" });
+  d.a.onfinish = () => { wallStill(); if (go) wallMore(12 * way, true); };
+};
+document.addEventListener("touchend", wallLetGo); document.addEventListener("touchcancel", wallLetGo);
+
 /* ---------- the opened month: a sheet of its own over the wall ----------
    Not the one <dialog>: a day's card (card.js) and the sheets the card opens (Money, Checklist, the docket) go over it, and
    closing them comes back to it. It holds the page and everything under it while it is up; Escape, the Close key, a tap on the
-   dark layer and a swipe down close it, and focus goes back to the tile or row it came from. A swipe sideways on it goes to the
+   dark layer and a swipe down close it, and focus goes back to the picked month's tile. A swipe sideways on it goes to the
    next or the last month (the wall's ring follows): it locks to whichever way the finger first goes 10 px, so the swipe down
    and the page's own scrolling are left alone. */
-let ymFrom = "", ymDragged = 0;
+let ymDragged = 0;
 const UNDER = ["#main", "#tbar"];
 /** While the month is up, nothing under it can be reached; while a card is out, the month can't be either (card.js). */
 function monthUnder(on) { UNDER.forEach(s => { const el = $(s); if (el) el.inert = on; }); }
-function openMonth(from) {
+function openMonth() {
   if ($("#ymon") || !phone()) return;
   closeHold(true);
   /* version 52: still leaving? the new one carries on from where that one had got to */
   const was = $(".ymon.going"), wasAt = was ? moveAt($(".ymsheet", was)) : null, wasDim = was ? moveAt($(".ymscrim", was)).o : 1;
   if (was) was.remove();
-  ymFrom = from && from.dataset.fid || "";
   const wrap = document.createElement("div"); wrap.className = "ymon"; wrap.id = "ymon";
   wrap.innerHTML = "<button class=\"ymscrim\" type=\"button\" data-do=\"ym-close\" tabindex=\"-1\" aria-label=\"Close the month\"></button>" +
     "<div class=\"ymsheet wm-sheet\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"ym-title\">" + GRAB +
@@ -350,8 +432,7 @@ function closeMonth(quiet, v) {
   ymd = null; moveOff(wrap); wrap.classList.add("going");
   moveAway(sheet, scrim, "down", () => wrap.remove(), v);
   monthUnder(false); if (!dlg.open) unlockPage();
-  const back = ymFrom && $("[data-fid=\"" + ymFrom + "\"]");
-  if (!quiet && back) focusQuietly(back);
+  if (!quiet) focusQuietly($("#wtiles .wmt[aria-pressed=true]"));      /* version 60: the tile that opened it (the month it shows now) */
 }
 /** The opened month's days: round, Monday first, real numbers. Each does what a day does today (clients.js: TAPS item, day,
     empty; the hold), so the ids and the data-do are the calendar's own. */
@@ -459,15 +540,17 @@ const ymLetGo = e => {
   moveBack(d.sheet);                                                  /* not far enough: it springs back, no bounce */
 };
 document.addEventListener("touchend", ymLetGo); document.addEventListener("touchcancel", ymLetGo);
-/* the tap that ends a swipe opens nothing */
-document.addEventListener("click", e => { if (performance.now() - ymDragged < 400 && e.target.closest && e.target.closest("#ymon")) { e.preventDefault(); e.stopPropagation(); } }, true);
+/* the tap that ends a swipe opens nothing (here, and on the wall's twelve months after their own swipe) */
+document.addEventListener("click", e => {
+  const on = e.target.closest && e.target.closest("#ymon, #wtiles");
+  if (on && performance.now() - (on.id === "ymon" ? ymDragged : wallDragged) < 400) { e.preventDefault(); e.stopPropagation(); }
+}, true);
 
 /* ---------- taps ---------- */
 Object.assign(TAPS, {
   "wkey": el => wallKeyTo(+el.dataset.k),
-  "wmonth": el => wallPick(+el.dataset.ix),
+  "wmonth": el => +el.dataset.ix === ymIx() && phone() ? openMonth() : wallPick(+el.dataset.ix),      /* version 60: a second tap opens it */
   "wmore": el => wallMore(+el.dataset.by),
-  "wopen": el => openMonth(el),
   "ym-close": () => closeMonth(),
   /* a row: the card its day opens, out of the row (card.js) */
   "yrow": el => { const i = itemOf(el.dataset.item); if (i) openDayCard(el, i, keyed); },

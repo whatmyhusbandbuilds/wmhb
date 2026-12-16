@@ -163,8 +163,10 @@ function findPick(id) {
     const p = dParts(it.date), item = itemOf(it.id);
     closeMonth(true);
     S.ym = [p.y, p.m]; S.wst = null; drawCal(); drawList(); drawBar(); scrollTo(0, 0);      /* version 51: the key their month is under, that month picked */
-    /* the phone: out of their row in the panel, or out of their month's tile when the month holds more than two; the laptop: their day */
-    const cell = phone() ? $("#wpanel .yrow[data-item=\"" + it.id + "\"]") || $("#wtiles .wmt[aria-pressed=true]") : $$("#grid [data-iso]").find(c => c.dataset.iso === it.date);
+    /* the phone: out of their row in the list, or out of their month's tile when the row is below the toolbar (version 60: the
+       list holds the whole month); the laptop: their day */
+    const row = $("#wpanel .yrow[data-item=\"" + it.id + "\"]"), seen = row && row.getBoundingClientRect().bottom <= $("#tbar").getBoundingClientRect().top;
+    const cell = phone() ? (seen ? row : $("#wtiles .wmt[aria-pressed=true]")) : $$("#grid [data-iso]").find(c => c.dataset.iso === it.date);
     if (cell && item) { openDayCard(cell, item, keyed); return; }
   }
   openSheet(it.id);                                                        /* no date yet, or cancelled: their sheet */
