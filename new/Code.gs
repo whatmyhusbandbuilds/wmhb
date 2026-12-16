@@ -1374,6 +1374,8 @@ function sourceOf_(cell) {
   return { source: '', handle: '' };
 }
 
+/* Version 59: a venue the client doesn't know yet, as the page's venueUnknown (clients.js) reads it: books as "To be confirmed". */
+const VENUE_UNKNOWN = ['', 'notsure', 'notsureyet', 'unsure', 'tobeconfirmed', 'tbc', 'tba', 'tbd', 'unknown', 'n/a', 'na', 'none', 'noneyet', 'noidea', "don'tknow", 'dontknow', '-', '?'];
 /** Turns an enquiry row into the fields of a new booking. cell(heading) gives the enquiry's values. */
 function bookingFromEnquiry_(cell, askedDate, lists) {
   const timeZone = book_().getSpreadsheetTimeZone();
@@ -1384,6 +1386,7 @@ function bookingFromEnquiry_(cell, askedDate, lists) {
   if (phone) fields['Phone'] = phone[1];
   else if (insta) fields['Instagram'] = insta[1];
   else if (/^[\d\s()+-]{7,}$/.test(contact)) fields['Phone'] = contact;
+  else if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)) fields['Email'] = contact;      // version 59: an email is not an Instagram
   else fields['Instagram'] = contact;
 
   const typed = String(cell('Event type')).trim(), type = FORM_TYPES[typed] || typed;
@@ -1394,8 +1397,8 @@ function bookingFromEnquiry_(cell, askedDate, lists) {
   const date = asked || (isDate_(wanted) ? Utilities.formatDate(wanted, timeZone, 'yyyy-MM-dd') : looseDate_(wanted));
   if (date) fields['Event date'] = date;
 
-  const message = String(cell('Message')).trim(), venue = /venue:\s*([^\n]+)/i.exec(message);
-  if (venue) fields['Venue'] = venue[1].trim();
+  const message = String(cell('Message')).trim(), venue = /venue:\s*([^\n]+)/i.exec(message), named = venue ? venue[1].trim() : '';
+  fields['Venue'] = VENUE_UNKNOWN.includes(named.toLowerCase().replace(/\s+/g, '').replace(/’/g, "'").replace(/\.$/, '')) ? 'To be confirmed' : named;      // version 59: as the page books
 
   const from = sourceOf_(cell);                               // how they got in touch carries over to the booking
   if (from.source) fields['Got in touch by'] = from.source;
