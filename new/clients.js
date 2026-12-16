@@ -35,6 +35,10 @@ STATUS_KEYS.forEach(k => S.f[k[0]] = true); TYPE_KEYS.forEach(k => S.f[k] = true
 
 /** The venue an enquiry's message names ("Venue: The Boathouse"), as typed; '' when it names none. */
 const venueIn = message => (/venue:\s*([^\n]+)/i.exec(txt(message)) || [])[1] || "";
+/** A venue nobody knows yet (version 58): empty, or "Not sure yet", "TBC", "n/a" and the like, whatever the case, spaces or a full
+    stop at the end. Such words never go to a client: the booking says "To be confirmed" and the email, invoice and agreement say so. */
+const VENUE_UNKNOWN = ["", "notsure", "notsureyet", "unsure", "tobeconfirmed", "tbc", "tba", "tbd", "unknown", "n/a", "na", "none", "noneyet", "noidea", "don'tknow", "dontknow", "-", "?"];
+const venueUnknown = v => VENUE_UNKNOWN.includes(txt(v).toLowerCase().replace(/\s+/g, "").replace(/’/g, "'").replace(/\.$/, ""));
 /** Turns what the tracker sent into the items the calendar and the list show, and counts the menu badges. */
 function build(data) {
   const items = [], refunds = [], today = todayIso(); let toChase = 0, toAnswer = 0, toFollow = 0;

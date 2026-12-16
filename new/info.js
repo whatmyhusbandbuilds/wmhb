@@ -56,7 +56,7 @@ const ciRow = (icon, main, small, end) => "<div class=\"r\">" + ciIcon(icon, 18)
 const nilWords = words => "<span class=\"ci-nil\">" + words + "</span>";
 function whenRows(b, f) {
   const e = b.eventDay || {}, t = timesOf(b), venue = txt(b.venue), where = [txt(b.suburb), txt(b.region)].filter(Boolean).join(", ");
-  const map = venue && !/^(to be confirmed|tbc)$/i.test(venue)
+  const map = !venueUnknown(venue)
     ? miniLink("Map", "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent([venue, txt(b.suburb), txt(b.region)].filter(Boolean).join(", ")), "Map of " + venue) : "";
   return "<h3 class=\"ci-sh\">When and where</h3><div class=\"ci-l\">" +
     ciRow(CI_ICON.date, f.date ? esc(fullDay(f.date)) : nilWords("No date yet")) +

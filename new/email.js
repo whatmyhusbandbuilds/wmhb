@@ -48,8 +48,9 @@ function bookingEmail(b) {
     { p: ["Thank you so much for booking our video guestbook for your " + what + (date ? " on " + date : "") + (venue ? " at " + venue : "") + ". We’re so excited to be part of it."] },
     { h: name ? "Your " + name + " package" : "Your package" },
     { ul: [emHoursLine(b), emIncludedLine(b, p), emPriceLine(b, p, name)].filter(Boolean) },
+    venue ? null : { p: ["Once your venue is confirmed, just let us know so we can plan your setup."] },      /* version 58 */
     { h: "To lock in your date" }
-  ];
+  ].filter(Boolean);
   const lock = [];
   if (together) lock.push(["Your event is close, so your deposit" + (bond != null ? ", balance and bond are all" : " and balance are both") + " due by ", [holdLong(due)], ": ", [emMoney(Math.max(0, total - received) + (bond || 0))], " in total."]);
   else {
@@ -83,10 +84,11 @@ function emHoursLine(b) {
   return start ? "From " + dkClockWords(start) + ", when your guests arrive" : "";
 }
 /** What the booking includes beyond the guestbook itself: the package's Prices ticks and the extras paid for, in the app's words. A
-    Custom package ticks every heading on Prices, so only what is on the booking counts. Never battery power, never table cards. */
-function emIncluded(b, p) {
+    Custom package ticks every heading on Prices, so only what is on the booking counts. Never battery power, never table cards.
+    own (version 58, the invoice's package line): the package's own ticks only, since paid extras have their own invoice lines. */
+function emIncluded(b, p, own) {
   const v = pdfValues(b), pkg = kfTerms().packages[txt(b.pkg)] || null, custom = sameWords(b.pkg, "Custom");
-  const on = (x, flag) => (!custom && kfIncluded(pkg, x.name)) || flag || p.rows.some(r => r.key === x.key && r.amount > 0);
+  const on = (x, flag) => (!custom && kfIncluded(pkg, x.name)) || !own && (flag || p.rows.some(r => r.key === x.key && r.amount > 0));
   return [
     { k: "board", w: "a custom board and screen design", on: on(KEEN_EXTRAS[0], v["Custom board and screen"] === "Yes") },
     { k: "reel", w: "a highlight reel", on: on(KEEN_EXTRAS[1], v["Highlight reel"] === "Yes") },
