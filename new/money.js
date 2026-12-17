@@ -47,25 +47,24 @@ function totalsNote(all) {
 }
 
 /* ---------- the screen ----------
-   Version 29 (Aadil's layout, "for convenience and ease of use"): the doing first. On a phone, top to bottom: To chase, the two
-   quick buttons, the period switch (All time, Year, Month) just above the totals it changes, the totals, Clients, Expenses,
-   Bonds. On a laptop the same parts in its two columns: To chase and the quick buttons at the top of the left column, above
-   Clients; the period switch stays beside the title, above the totals. */
+   Version 64 (Aadil, 18 Dec 2026): Money is about the business. To chase and Clients moved to the Enquiries tab's dropdown
+   (Waiting on deposit, Booked). On a phone, top to bottom: the two quick buttons, the period switch (All time, Year, Month)
+   just above the totals it changes, the totals, Expenses, Bonds. On a laptop: the period switch beside the title, the totals,
+   then the quick buttons and Expenses on the left, Bonds on the right. */
 const periodBox = "<div class=\"segbox\" id=\"m-period\"></div>";
 SCREENS.money = {
   head: "h8",
   side: () => periodBox,
   html() {
-    if (S.mopen.coming == null) S.mopen.coming = !phone();          /* on a laptop there is room, so Coming up starts open */
-    const doing = "<div id=\"m-chase\" class=\"mq-chase\"></div><div id=\"m-quick\" class=\"mq-quick\"></div>";
-    return "<div id=\"m-note\" data-screen=\"money\"></div>" + (phone() ? doing + periodBox : "") + "<div id=\"m-top\"></div>" +
-      "<div class=\"mcols\"><div class=\"mleft\">" + (phone() ? "" : doing) + "<h3 class=\"mh\">Clients</h3><div class=\"msecs\" id=\"m-clients\"></div></div>" +
-      "<div class=\"mright\"><div id=\"m-costs\"></div><div id=\"m-bonds\"></div></div></div>";
+    const quick = "<div id=\"m-quick\" class=\"mq-quick\"></div>";
+    return "<div id=\"m-note\" data-screen=\"money\"></div>" + (phone() ? quick + periodBox : "") + "<div id=\"m-top\"></div>" +
+      "<div class=\"mcols\"><div class=\"mleft\">" + (phone() ? "" : quick) + "<div id=\"m-costs\"></div></div>" +
+      "<div class=\"mright\"><div id=\"m-bonds\"></div></div></div>";
   },
-  fill(first) {
+  fill() {
     const M = moneySums();
     $("#m-note").innerHTML = totalsNote(M.all);
-    drawChase(); drawQuick(); drawPeriod(); drawTop(M); drawMoneyClients(M, first); drawCosts(); drawBonds(M);
+    drawQuick(); drawPeriod(); drawTop(M); drawCosts(); drawBonds(M);
   }
 };
 
@@ -83,10 +82,9 @@ function drawPeriod() {
   $("#m-pbar").hidden = S.period === "all"; $("#m-pname").textContent = S.period === "all" ? "" : periodName();
 }
 
-/* ---------- To chase: who owes you, first (version 29) ----------
-   Exactly the bookings the toolbar's Money count counts (waiting on deposit, or still owing), so the two always match. It is
-   about now, so the period never filters it. Late ones first, then by what is due soonest: the next payment's due date, or for
-   a deposit with no due date its event date. */
+/* ---------- who still owes (version 29's To chase; since version 64 only "Which client?" uses it) ----------
+   The bookings waiting on deposit, or still owing. Late ones first, then by what is due soonest: the next payment's due date,
+   or for a deposit with no due date its event date. */
 const ROW_CHEV = "<i class=\"mq-chv\" aria-hidden=\"true\"></i>";
 function chaseList() {
   return (S.data.bookings || []).filter(b => txt(b.client)).map(b => ({ b, f: moneyOf(b) }))
@@ -107,25 +105,13 @@ function chaseWhat(x) {
 }
 /** version 63 (Aadil, 18 Dec): the name with the invoice number beside it, the way he knows a client. */
 const mqName = b => "<span class=\"mq-nl\"><b>" + esc(b.client) + "</b>" + (txt(b.invoice) ? "<span class=\"mq-inv\">" + esc(txt(b.invoice)) + "</span>" : "") + "</span>";
-function chaseRow(x) {
-  const w = chaseWhat(x), bond = x.f.bond === "due" ? " · bond not in yet" : "", amt = w.amount != null ? money(w.amount) : "";
-  return "<button class=\"mq-row wm-card\" type=\"button\" data-do=\"chase\" data-row=\"" + x.b.row + "\" data-fid=\"ch-" + x.b.row + "\" aria-haspopup=\"dialog\" aria-label=\"" +
-    esc(x.b.client + (txt(x.b.invoice) ? ", " + txt(x.b.invoice) : "") + ". " + w.words + bond + (amt ? ". " + amt : "") + ". Log the payment") + "\"><span class=\"mq-t\">" + mqName(x.b) +
-    "<span class=\"mq-w\">" + (w.red || w.amber ? "<span class=\"" + (w.red ? "mq-red" : "mq-amber") + "\">" + esc(w.words) + "</span>" + esc(bond) : esc(w.words + bond)) + "</span></span>" + (amt ? "<span class=\"mq-amt\">" + amt + "</span>" : "") + ROW_CHEV + "</button>";
-}
-function drawChase() {
-  const box = $("#m-chase"); if (!box) return;
-  const list = chaseList();
-  box.innerHTML = "<div class=\"mq-head\"><h3>To chase</h3>" + (list.length ? "<span class=\"mq-cnt\" aria-label=\"" + list.length + " to chase\">" + list.length + "</span><span class=\"mq-hint\">Tap one to log the payment</span>" : "") + "</div>" +
-    (list.length ? "<div class=\"mq-rows\">" + list.map(chaseRow).join("") + "</div>" : "<p class=\"mq-none\">Nobody owes you anything right now.</p>");
-}
 const PLUS_ICON = "<svg class=\"mq-plus\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 5v14M5 12h14\"/></svg>";
 function drawQuick() {
   const box = $("#m-quick"); if (!box) return;
   box.innerHTML = "<button class=\"cardbtn wm-card\" type=\"button\" data-do=\"pay-pick\" data-fid=\"pay-pick\" aria-haspopup=\"dialog\">" + PLUS_ICON + "Log a payment</button>" +
     "<button class=\"cardbtn wm-card\" type=\"button\" data-do=\"cost-new\" data-fid=\"cost-new-q\" aria-haspopup=\"dialog\">" + PLUS_ICON + "Add an expense</button>";
 }
-/** Log a payment: who to log it for. Those who still owe first (in To chase's order), then the other clients who are not done or cancelled. */
+/** Log a payment: who to log it for. Those who still owe first (late first, then soonest due), then the other clients who are not done or cancelled. */
 function openPayPick() {
   const owe = chaseList(), rows = owe.map(x => [x, chaseWhat(x).words, chaseWhat(x).amount]);
   const rest = (S.data.bookings || []).filter(b => txt(b.client)).map(b => ({ b, f: moneyOf(b) }))
@@ -152,35 +138,10 @@ function drawTop(M) {
     "<p class=\"mq-tip\" id=\"m-tip\" role=\"status\"" + (S.mtip ? "" : " hidden") + ">" + (S.mtip ? esc(tips[S.mtip]) : "") + "</p>";
 }
 
-/* ---------- clients: coming up, and completed, as two-line rows (version 29) ---------- */
-/* Where a client is up to, short, in its status colour: waiting red, what is left to pay amber, paid green. */
-function shortPill(f) {
-  if (f.stage === "waiting") return "<span class=\"pill2 waiting\">Waiting on deposit</span>";
-  if (f.owing > 0) return "<span class=\"pill2 deposit\">" + money(f.owing) + " to pay</span>";
-  return f.total > 0 ? "<span class=\"pill2\">Paid</span>" : "<span class=\"pill2 over\">No total yet</span>";
-}
-const paidLine = f => money(f.received) + " of " + money(f.total) + " paid";
-function clientRow(x, grow) {
-  const b = x.b, f = x.f, part = f.total > 0 ? Math.max(0, Math.min(100, Math.round(f.received / f.total * 100))) : 0, pill = shortPill(f);
-  const said = b.client + ", " + (f.date ? fmt(f.date) : "no date yet") + ". " + paidLine(f) + ". " + pill.replace(/<[^>]+>/g, "");
-  return "<button class=\"mq-crow wm-card\" type=\"button\" data-do=\"client\" data-row=\"" + b.row + "\" data-fid=\"cc-" + b.row + "\" aria-haspopup=\"dialog\" aria-label=\"" + esc(said) + "\">" +
-    "<span class=\"mq-a\"><b>" + esc(b.client) + "</b><span class=\"mq-d\">" + (f.date ? fmt(f.date) : "No date yet") + "</span></span>" +
-    "<span class=\"mq-p\"><span class=\"mq-m\">" + money(f.received) + " of " + money(f.total) + "</span>" + pill + "</span>" +
-    "<span class=\"mq-track\" aria-hidden=\"true\"><span class=\"mq-bar" + (grow ? " wm-bar" : "") + "\" style=\"width:" + part + "%\"></span></span></button>";
-}
 const byDate = (a, b) => (a.f.date || "9") < (b.f.date || "9") ? -1 : (a.f.date || "9") > (b.f.date || "9") ? 1 : a.b.row - b.b.row;
-/** An opening section (Coming up, Completed, Bonds): its heading button with a line under it, and what opens. */
+/** An opening section (Bonds): its heading button with a line under it, and what opens. */
 const msecHtml = (id, title, line, inner) => "<div class=\"msec\"><button class=\"acch\" type=\"button\" data-do=\"msec\" data-sec=\"" + id + "\" data-fid=\"ms-" + id + "\" aria-expanded=\"" + !!S.mopen[id] + "\"><span class=\"t\"><span>" + title + "</span><span>" + line + "</span></span>" + PLUS + "</button>" +
   "<div class=\"coll" + (S.mopen[id] ? " open" : "") + "\" id=\"ms-" + id + "\"><div>" + inner + "</div></div></div>";
-function drawMoneyClients(M, grow) {
-  const shown = M.books.filter(x => S.period === "all" || inPeriod(x.f.date)).sort(byDate);
-  const sec = (id, title, list) => {
-    const owe = list.filter(x => x.f.owing > 0).length;
-    const line = list.length + " client" + (list.length === 1 ? "" : "s") + (list.length ? ", " + (owe ? owe + " still to pay" : "all paid") : "");
-    return msecHtml(id, title, line, "<div class=\"mcards\">" + (list.length ? "<div class=\"mq-crows\">" + list.map(x => clientRow(x, grow && S.mopen[id])).join("") + "</div>" : "") + "</div>");
-  };
-  $("#m-clients").innerHTML = sec("coming", "Coming up", shown.filter(x => !x.f.past)) + sec("done", "Completed", shown.filter(x => x.f.past));      /* by the event date: a past one not paid in full shows what is still to pay */
-}
 
 /* ---------- expenses ---------- */
 function drawCosts() {
@@ -329,8 +290,7 @@ Object.assign(TAPS, {
     el.setAttribute("aria-expanded", open); box.classList.toggle("open", open);
     if (open) $$(".mq-bar", box).forEach(bar => { bar.classList.remove("wm-bar"); void bar.offsetWidth; bar.classList.add("wm-bar"); });   /* the paid bars grow as the section opens */
   },
-  /* version 29: a To chase row logs that payment; the quick buttons; the totals' i */
-  "chase": el => { const x = chaseList().find(c => c.b.row === +el.dataset.row); if (x) openPayment(x.b.row, chaseWhat(x).amount); },
+  /* the quick buttons; the totals' i */
   "pay-pick": () => openPayPick(),
   "pay-for": el => { const row = +el.dataset.row, x = chaseList().find(c => c.b.row === row); openPayment(row, x ? chaseWhat(x).amount : null); },
   "mtip": el => {
