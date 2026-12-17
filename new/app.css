@@ -2444,3 +2444,22 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
   .db-cols{flex-direction:row;align-items:flex-start}
   .db-cols section{flex:1 1 0;min-width:0}
 }
+
+/* version 63: the invoice number beside a client's name (the opened month, the panel, To chase, Which client?) */
+.yinv{flex:none;font:700 12px/1.2 var(--font);color:var(--mute);letter-spacing:.01em}
+.yrnl .yrn{flex:0 1 auto}                     /* the invoice number sits right after the name; the to-do chip stays at the right */
+.yrnl .ytodo{margin-left:auto}
+.ymrows .yrnl{flex-wrap:wrap;row-gap:4px}     /* the opened month says it all: a long name wraps rather than being cut */
+.ymrows .yrn{white-space:normal}
+.mq-nl{display:flex;align-items:baseline;gap:8px;max-width:100%;min-width:0}
+.mq-nl b{min-width:0}
+.mq-inv{flex:none;font-size:12px;font-weight:700;color:var(--mute)}
+/* version 63: "Getting the latest…" under the top bar while the tracker is read by itself */
+.getting{position:fixed;left:50%;top:calc(88px + env(safe-area-inset-top));z-index:28;display:flex;align-items:center;gap:8px;padding:7px 13px 7px 10px;border-radius:999px;
+  background:rgba(28,27,25,.94);border:1px solid var(--line);box-shadow:0 8px 20px rgba(0,0,0,.45);color:var(--text);font:700 13px/1 var(--font);
+  opacity:0;transform:translate(-50%,-6px);pointer-events:none;transition:opacity 200ms ease,transform 200ms ease}
+.getting.on{opacity:1;transform:translate(-50%,0)}
+.getting i{width:12px;height:12px;border-radius:50%;border:2px solid rgba(249,214,92,.3);border-top-color:#F9D65C;animation:gettingSpin 800ms linear infinite}
+@keyframes gettingSpin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.getting{transition:opacity 200ms ease;transform:translate(-50%,0)}.getting i{animation:none}}
+@media (min-width:1000px){.getting{top:24px}}

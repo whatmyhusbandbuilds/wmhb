@@ -472,7 +472,7 @@ function troubleHtml() {
 }
 function stamp() {
   const el = $("#fresh"); if (!el) return;
-  el.textContent = DEMO ? "Sample data, made up for testing the screens. Nothing is saved." : "Read from the tracker at " + readWhen(S.readAt) + ".";
+  el.textContent = DEMO ? "Sample data, made up for testing the screens. Nothing is saved." : S.getting ? "Getting the latest from the tracker…" : "Read from the tracker at " + readWhen(S.readAt) + ".";
 }
 
 /* ---------- sheets: one <dialog>, a bottom sheet on the phone and a centred box on a laptop ---------- */
@@ -747,7 +747,7 @@ function downDone() {
 /* ---------- the copy on this device (version 23) ----------
    The app opens straight from the last data it had, kept on this device, with no loading screen and no read: the tracker
    is read only when Refresh is tapped, on the very first open on a device (no copy yet), and when brief words are waiting
-   to save once the internet is back. Every change still saves to the tracker as before, and the copy follows the screen:
+   to save once the internet is back. Version 63: also quietly each time the app opens or comes back to the front (below). Every change still saves to the tracker as before, and the copy follows the screen:
    a change is in it at once, and goes back out of it if the save fails; a read replaces it. Changes made straight in the
    tracker, or on another device, show after a Refresh. Demo mode keeps no copy. */
 const COPY = "wmhb2.copy";
@@ -787,6 +787,9 @@ const why = x => x && x.told && x.message ? x.message.replace(/^Error:\s*/, "") 
 
 function apply(data) {
   S.data = data; S.readAt = data.readAt || Date.now(); S.trouble = ""; refresh();
+  /* version 63: an open search and an opened month show fresh data too (not while a card is out of the month) */
+  if (typeof findOpen === "function" && findOpen()) drawFind();
+  if (typeof drawMonth === "function" && $("#ymon") && !$("#ymon").inert && !$("#ymon").classList.contains("going")) drawMonth();
   if (typeof dzFresh === "function") setTimeout(dzFresh, 0);           /* fresh data: the brief follows the tracker, and words that didn't save are tried again (designs.js) */
 }
 let busy = false;
@@ -795,7 +798,7 @@ let busy = false;
  * Gives back true once it has read, false if it couldn't (and said so), or null when it didn't read now (one is already on
  * its way, or a change is still saving and it reads once that has landed). The phone's pull down shows its own "Up to date".
  */
-async function load(asked) {
+async function load(asked, quiet) {
   if (!DEMO && !KEY) { S.trouble = "This device doesn’t have the key yet. Open the full private link you were sent, then add that page to your home screen."; go(S.tab); return false; }
   if (saving) { mixed = true; wanted = wanted || !!asked; return null; }        /* a change is still saving: read the tracker once it has landed */
   if (busy) return null; busy = true; $("#app").classList.add("reading");
@@ -806,7 +809,7 @@ async function load(asked) {
     if (asked) toast(DEMO ? "Up to date." : "Up to date. Read from the tracker at " + clock(S.readAt) + ".");
     return true;
   } catch (x) {
-    if (S.data) toast("Couldn’t read the tracker. " + why(x));
+    if (S.data) toast(quiet ? "Couldn’t get the latest from the tracker, so this is what was read at " + readWhen(S.readAt) + "." : "Couldn’t read the tracker. " + why(x));
     else { S.trouble = "Couldn’t read the tracker. " + why(x); go(S.tab); }
     return false;
   }
@@ -934,14 +937,39 @@ matchMedia("(min-width:1000px)").addEventListener("change", () => {
   $("#menu").classList.remove("open"); $("#scrim").classList.remove("on"); document.body.classList.remove("lock"); $("#main").inert = false;
   hide(); if (typeof closeFind === "function") closeFind(true); go(S.tab);
 });
-/* coming back to the app reads nothing (version 23): the tracker is read when Refresh is tapped */
+/* ---------- version 63: the latest from the tracker, by itself ----------
+   Aadil, 18 Dec 2026: Emi was booked and paid on another phone, and his phone's copy didn't have her until he refreshed.
+   The app still opens straight from the copy (version 23), then reads the tracker quietly whenever it opens or comes back to
+   the front, not again within 30 seconds of a read. "Getting the latest…" shows under the top bar while it reads, once it
+   takes more than a moment, and the line at the foot of each screen says it too. It waits while something is being typed or
+   a sheet holds changes, and reads once that is done. Refresh and the pull down work as before. */
+const FRESH_GAP = 30000;
+let freshWanted = false, gettingTimer = 0;
+const sheetHeld = () => dlg.open && !!SHEETS[sheetKind] && typeof SHEETS[sheetKind].dirty === "function" && !!SHEETS[sheetKind].dirty();
+async function freshen() {
+  if (DEMO || !KEY || !S.data) return;
+  if (busyTyping() || sheetHeld()) { freshWanted = true; return; }
+  freshWanted = false;
+  if (busy || saving || Date.now() - (S.readAt || 0) < FRESH_GAP) return;
+  getting(true);
+  try { await load(false, true); } finally { getting(false); }
+}
+function getting(on) {
+  clearTimeout(gettingTimer);
+  S.getting = !!on; stamp();
+  const el = $("#getting"); if (!el) return;
+  if (on) gettingTimer = setTimeout(() => { el.innerHTML = "<i aria-hidden=\"true\"></i>Getting the latest…"; el.classList.add("on"); }, 350);
+  else { el.classList.remove("on"); gettingTimer = setTimeout(() => { if (!S.getting) el.textContent = ""; }, 250); }      /* empty once it has faded, so nothing is read out */
+}
+dlg.addEventListener("close", () => setTimeout(() => { if (freshWanted) freshen(); }, 0));
+document.addEventListener("focusout", () => setTimeout(() => { if (freshWanted && !busyTyping()) freshen(); }, 400));
 
 /* ---------- start ---------- */
 function start() {
   $$(".ruler").forEach(el => el.setAttribute("d", RULER));
   if (/[?&]fresh=/.test(location.search)) { try { history.replaceState(null, "", location.pathname + withoutFresh(location.search) + location.hash); } catch (e) {} }
   const kept = readCopy();
-  if (kept) { S.data = kept.data; S.readAt = kept.readAt || 0; refresh(); }      /* straight from the copy: no loading screen, no read */
+  if (kept) { S.data = kept.data; S.readAt = kept.readAt || 0; refresh(); freshen(); }      /* straight from the copy, then the latest quietly (version 63) */
   else { document.documentElement.classList.remove("hascopy"); go(S.tab); load(); }      /* a first open on this device (or demo): read the tracker */
   checkVersion();
 }
@@ -995,4 +1023,4 @@ const markScrolled = () => {
   else if (root.classList.contains("dimbar") ? y > barFrom : y < barFrom) barFrom = y;      /* keep measuring from the turn */
 };
 addEventListener("scroll", markScrolled, { passive: true }); markScrolled();
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkVersion(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { checkVersion(); freshen(); } });      /* version 63: and the latest */
