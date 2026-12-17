@@ -29,7 +29,7 @@ const STATUS_KEYS = [["booked", "Booked", "Deposit in. Paid, or balance to pay"]
 /* How urgent each stage is, for a day with more than one booking: red over yellow over green, then grey. */
 const URGENT = { waiting: 0, deposit: 1, booked: 2, done: 3 };
 const TYPE_KEYS = ["Celebrations", "Weddings", "Corporate", "Markets"];
-Object.assign(S, { ym: null, f: {}, acc: "status", items: [], refunds: [], gb: new Map(), toAnswer: 0, toFollow: 0, toChase: 0 });      /* toFollow: follow-ups due (version 44) */      /* ym: the month picked on the wall (version 51) */
+Object.assign(S, { ym: null, f: {}, acc: "status", items: [], refunds: [], gb: new Map(), toAnswer: 0, toFollow: 0 });      /* toFollow: follow-ups due (version 44) */      /* ym: the month picked on the wall (version 51) */
 STATUS_KEYS.forEach(k => S.f[k[0]] = true); TYPE_KEYS.forEach(k => S.f[k] = true);
 { const t = todayIso(); S.ym = [+t.slice(0, 4), +t.slice(5, 7) - 1]; }
 
@@ -41,7 +41,7 @@ const VENUE_UNKNOWN = ["", "notsure", "notsureyet", "unsure", "tobeconfirmed", "
 const venueUnknown = v => VENUE_UNKNOWN.includes(txt(v).toLowerCase().replace(/\s+/g, "").replace(/’/g, "'").replace(/\.$/, ""));
 /** Turns what the tracker sent into the items the calendar and the list show, and counts the menu badges. */
 function build(data) {
-  const items = [], refunds = [], today = todayIso(); let toChase = 0, toAnswer = 0, toFollow = 0;
+  const items = [], refunds = [], today = todayIso(); let toAnswer = 0, toFollow = 0;
   for (const b of data.bookings || []) {
     const name = txt(b.client); if (!name) continue;
     const f = moneyOf(b), date = f.date;
@@ -49,7 +49,6 @@ function build(data) {
     if (f.cancelled) { if (num(b.refund) > 0 && !txt(b.refundSent)) refunds.push({ id: "b" + b.row, name, refund: num(b.refund), ref: b }); continue; }
     /* the stage follows the hire money (moneyOf): waiting (red), deposit received (yellow), booked (green), done (grey) */
     const kind = f.stage, owing = f.owing;
-    if (kind === "waiting" || owing > 0) toChase++;
     items.push({ id: "b" + b.row, booking: true, kind, fkey: kind === "waiting" ? "waiting" : "booked", live: !date || date >= today, name, short: calendarName(name), date, dateText: "",
       type: txt(b.type), group: groupOf(b.type), venue: [txt(b.venue), txt(b.suburb)].filter(Boolean).join(", "), contact: "", owing, ref: b });
   }
@@ -65,7 +64,7 @@ function build(data) {
   const rank = { booked: 0, done: 0, deposit: 1, waiting: 2, enquiry: 3 };
   items.sort((a, b) => (a.date || "9") < (b.date || "9") ? -1 : (a.date || "9") > (b.date || "9") ? 1 : rank[a.kind] - rank[b.kind]);
   S.gb = guestbooks(items, today);
-  S.items = items; S.refunds = refunds; S.toAnswer = toAnswer; S.toFollow = toFollow; S.toChase = toChase;
+  S.items = items; S.refunds = refunds; S.toAnswer = toAnswer; S.toFollow = toFollow;
 }
 /* ---------- two guestbooks (version 37, Aadil) ----------
    There are two guestbooks, so two bookings on a day are fine, whatever their times. On a day with more than one booking

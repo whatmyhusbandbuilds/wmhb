@@ -32,11 +32,11 @@ function drawBar() {
     "<svg class=\"o\" aria-hidden=\"true\" viewBox=\"0 0 24 24\">" + TB_ICONS[s[0]][0] + "</svg><svg class=\"f\" aria-hidden=\"true\" viewBox=\"0 0 24 24\">" + TB_ICONS[s[0]][1] + "</svg><b aria-hidden=\"true\" hidden></b></button>").join("");
   const sec = sectionNow(), at = SECTIONS.findIndex(s => s[0] === sec), lens = $(".lens", bar);
   SECTIONS.forEach((s, k) => {
-    const btn = $("[data-sec=" + s[0] + "]", bar), on = k === at, n = s[0] === "enquiries" ? S.toAnswer + S.toFollow : s[0] === "money" ? S.toChase : 0, pill = $("b", btn);
+    const btn = $("[data-sec=" + s[0] + "]", bar), on = k === at, n = s[0] === "enquiries" ? S.toAnswer + S.toFollow : 0, pill = $("b", btn);      /* version 64: Money has no count (To chase moved to Enquiries > Waiting on deposit; the count stays enquiries only) */
     btn.classList.toggle("on", on);
     if (on) btn.setAttribute("aria-current", "page"); else btn.removeAttribute("aria-current");
     pill.hidden = !n; pill.textContent = n ? String(n) : "";
-    btn.setAttribute("aria-label", s[1] + (n ? ", " + (s[0] === "enquiries" ? enquiryWords() : n + " to chase") : ""));      /* "Enquiries, 3 to answer and 1 to follow up" */      /* the spoken label keeps the words */
+    btn.setAttribute("aria-label", s[1] + (n ? ", " + enquiryWords() : ""));      /* "Enquiries, 3 to answer and 1 to follow up" */      /* the spoken label keeps the words */
   });
   if (at < 0) { lens.classList.add("off"); lensAt = -1; return; }          /* a screen from More: no section is on */
   if (lensAt < 0) {                                                        /* back from one: it shows where it belongs, without a slide */
