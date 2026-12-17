@@ -161,7 +161,7 @@ function pdfLinesOff(b) {
 function pdfDue(b, p) {
   const f = moneyOf(b), terms = f.termsDue || p.due, sent = /^\d{4}-\d{2}-\d{2}$/.test(txt(b.invoiceSent)) ? b.invoiceSent : null, from = sent || todayIso();
   const closeIn = !!terms && terms <= from;
-  return { due: closeIn ? addDays(from, 2) : terms, closeIn, told: depositTold(b) };
+  return { due: closeIn ? addDays(from, 1) : terms, closeIn, told: depositTold(b) };      /* version 62: the day after, like the deposit */
 }
 /**
  * Version 49 (Aadil, 10 Dec): what the client reads about the deposit's day, the same in the email and on the invoice. A client
@@ -205,12 +205,12 @@ function invoiceOf(b) {
   const dueTotal = rows.filter(r => !r.paid).reduce((s, r) => s + r.amount, 0), later = balance > 0 || (p.bond != null && !bondPaid);
   const soon = told.day, dueLabel = !dueTotal ? "Nothing to pay" : later && due ? "Due by " + pdfShort(due) : soon ? "Due by " + pdfShort(soon, otherYear(soon)) : depositLeft > 0 ? PDF_WORDS.lockIn : "Due " + PDF_WORDS.beforeEvent.toLowerCase();
   const owed = balance > 0 && p.bond != null && !bondPaid ? "the balance and bond" : balance > 0 ? "the balance" : p.bond != null && !bondPaid ? "the bond" : "";
-  const first = told.kind === "held" ? "Pay your deposit by " + heldDay(told.day) + " to lock in your date. We’re holding it for you until then."
+  const first = told.kind === "held" ? "Pay your deposit by " + heldDay(told.day) + " to lock in your date."      /* version 62: we never hold a date */
     : told.kind === "soon" ? "Pay your deposit by " + heldDay(told.day) + " to lock in your date." : told.kind === "free" ? "Your date is still free. Pay your deposit to lock it in."
     : told.kind === "taken" ? "Your deposit locks in your date." : "Pay your deposit to lock in your date.";
   const steps = [depositLeft > 0 || (deposit == null && !received) ? first : "Deposit received: your date is locked in.",
-    "Tell us the venue and if there’s power nearby.",
-    !owed ? "Everything is paid, thank you." : "Pay " + owed + (due ? " by " + pdfShort(due) + "." : " before your event.")];
+    venueUnknown(b.venue) || !txt(b.venue) ? "Tell us the venue and if there’s power nearby." : "",      /* version 62: only while the venue is unknown */
+    !owed ? "Everything is paid, thank you." : "Pay " + owed + (due ? " by " + pdfShort(due) + "." : " before your event.")].filter(Boolean);
   return { number: txt(b.invoice), client: txt(b.client), email: txt(b.email), type: typeShown(b) || "", day: b.date ? pdfDay(b.date) : "Date to be confirmed", venue: pdfVenue(b),
     issued: pdfShort(todayIso(), true), lines, total, rows, dueLabel, dueTotal, steps, closeIn,
     pay: { bank: txt(pay.bank), name: txt(pay.accountName), number: txt(pay.accountNumber) }, file: pdfInvoiceName(b) };

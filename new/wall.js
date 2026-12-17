@@ -113,7 +113,7 @@ function needsOf(its) {
       if (late) add(own(i) + " " + late.what.toLowerCase() + " " + late.days + " day" + (late.days === 1 ? "" : "s") + " late");
       if (due && due.tone) add(due.said);
       if (left && todoClose(i)) add(plain(i) + " has " + left + " thing" + (left === 1 ? "" : "s") + " to do before " + fmt(i.date));
-      if (hold && hold.ended) add(own(i) + " hold ended");
+      if (hold && hold.ended) add(own(i) + " deposit overdue");
       if (f.past && !f.cancelled && f.bond === "held") add(own(i) + " bond to return");
     } else {
       if (i.due) add(own(i) + " follow-up due");

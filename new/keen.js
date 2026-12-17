@@ -28,12 +28,12 @@ const KEEN_CARRIED = ["Phone", "Instagram", "Got in touch by", "Handle or number
    everything is due with the deposit; the card, Money and the checklist follow it once the invoice-sent date arrives (stage 7). */
 const KEEN_WORDS = {
   /* an event closer than its terms allow (Aadil, 2 Dec): everything is due with the deposit, within 48 hours of the invoice */
-  dueNow: "Due 48 hours after the invoice is sent",
+  dueNow: "Due the day after the invoice is sent",      /* version 62 */
   allDue: span => "The event is under " + span + " away, so it is all due with the deposit.",
   /* version 49: the deposit locks in the date, which is held for the tracker's days ("Date held for (days)", Prices) after the
      invoice is sent, or until the balance is due when that comes sooner */
-  held: days => "Date held for " + kfPlural(days, "day") + " after the invoice is sent",
-  heldToBalance: "Date held until the balance is due",
+  held: days => "Deposit due " + (days === 1 ? "the day after the booking email" : kfPlural(days, "day") + " after the booking email"),      /* version 62: never "held" */
+  heldToBalance: "Deposit due with the balance",
   noHold: "No “Date held for (days)” row in the Prices tab’s Booking terms",
   noDeposit: "No deposit is set for this package on the Prices tab.",
   pick: "Pick a package to see what they pay.",

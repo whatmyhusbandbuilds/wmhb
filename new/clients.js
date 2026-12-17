@@ -235,7 +235,8 @@ function heldOf(b) {
   const f = moneyOf(b), n = f.next;
   if (f.cancelled || f.stage !== "waiting" || !n || !n.held || n.due) return null;
   const day = heldDay(n.held);
-  return n.ended ? { ended: true, day: n.held, short: "Hold ended " + day, words: "Hold ended " + day + ". Check in with them." } : { ended: false, day: n.held, short: "Date held until " + day, words: "Date held until " + day };
+  /* version 62 (Aadil, 17 Dec): we never hold a date, so it is the deposit's day */
+  return n.ended ? { ended: true, day: n.held, short: "Deposit overdue since " + day, words: "Deposit overdue since " + day + ". Check in with them." } : { ended: false, day: n.held, short: "Deposit due " + day, words: "Deposit due " + day };
 }
 /** "Thu 17 Dec", with the year when it isn't this year. */
 const heldDay = iso => fmt(iso) + (dParts(iso).y !== +todayIso().slice(0, 4) ? " " + dParts(iso).y : "");
