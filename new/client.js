@@ -182,11 +182,11 @@ const workedHold = b => moneyOf(Object.assign({}, b, { holdUntil: "" })).hold.un
 function holdPart(b) {
   const w = heldOf(b); if (!w) return "";
   const st = holdState("b" + b.row), h = moneyOf(b).hold, worked = h.typed ? workedHold(b) : null, busy = !!st.busy;
-  const edit = st.open ? "<div class=\"hold-ed\" id=\"hold-ed\"><div class=\"fld\"><label for=\"hold-d\">Hold the date until</label><input class=\"inp wm-card\" id=\"hold-d\" type=\"date\" data-fid=\"hold-d\" value=\"" + esc(st.value) + "\"" + (busy ? " disabled" : "") + "></div>" +
+  const edit = st.open ? "<div class=\"hold-ed\" id=\"hold-ed\"><div class=\"fld\"><label for=\"hold-d\">Deposit due</label><input class=\"inp wm-card\" id=\"hold-d\" type=\"date\" data-fid=\"hold-d\" value=\"" + esc(st.value) + "\"" + (busy ? " disabled" : "") + "></div>" +
     "<div class=\"hold-b\"><button class=\"btn\" type=\"button\" data-do=\"hold-save\" data-fid=\"hold-save\"" + (busy ? " disabled" : "") + ">Save</button><button class=\"btn line\" type=\"button\" data-do=\"hold-cancel\" data-fid=\"hold-cancel\">Cancel</button></div>" +
     (h.typed ? "<button class=\"linkbtn hold-auto\" type=\"button\" data-do=\"hold-auto\" data-fid=\"hold-auto\"" + (busy ? " disabled" : "") + ">" + (worked ? "Go back to the worked-out day, " + esc(heldDay(worked)) : "Go back to the worked-out day") + "</button>" : "") + "</div>" : "";
   return "<div class=\"hold" + (w.ended ? " ended" : "") + "\" role=\"group\" aria-labelledby=\"hold-w\"><div class=\"hold-top\"><p class=\"hold-w\" id=\"hold-w\">" + esc(w.words) + "</p>" +
-    (st.open ? "" : "<button class=\"btn line hold-ch\" type=\"button\" data-do=\"hold-open\" data-fid=\"hold-open\" aria-expanded=\"false\" aria-controls=\"hold-ed\" aria-label=\"Change the day the date is held until\">Change</button>") + "</div>" +
+    (st.open ? "" : "<button class=\"btn line hold-ch\" type=\"button\" data-do=\"hold-open\" data-fid=\"hold-open\" aria-expanded=\"false\" aria-controls=\"hold-ed\" aria-label=\"Change the day the deposit is due\">Change</button>") + "</div>" +
     (h.typed && !st.open ? "<p class=\"hold-n\">Typed in on the Money tab" + (worked ? ". Worked out, it would be " + esc(heldDay(worked)) : "") + ".</p>" : "") + edit +
     "<p class=\"hold-said\" role=\"status\">" + (st.said ? esc(st.said) + (st.undo !== undefined ? " <button type=\"button\" class=\"la-undo\" data-do=\"hold-undo\" data-fid=\"hold-undo\">Undo</button>" : "") : "") + "</p></div>";
 }
@@ -402,9 +402,9 @@ Object.assign(TAPS, {
   "hold-save": () => {
     const b = whoOf(sheetFor); if (!b || sheetFor[0] !== "b") return;
     const st = holdState(sheetFor), value = txt(($("#hold-d", dlg) || {}).value || st.value), was = txt(b.holdUntil);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) { say("Pick the day to hold the date until."); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) { say("Pick the day the deposit is due."); return; }
     if (value === was) { st.open = false; keepFocus(() => openSheet(sheetFor, true)); return; }
-    saveHold(b, value, "Date held until " + heldDay(value) + ".", was);
+    saveHold(b, value, "Deposit due " + heldDay(value) + ".", was);
   },
   "hold-auto": () => { const b = whoOf(sheetFor); if (b && sheetFor[0] === "b") saveHold(b, "", "Back to the worked-out day.", txt(b.holdUntil)); },
   "hold-undo": () => {

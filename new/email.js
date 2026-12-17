@@ -52,24 +52,30 @@ function bookingEmail(b) {
     { h: "To lock in your date" }
   ].filter(Boolean);
   const lock = [];
-  if (together) lock.push(["Your event is close, so your deposit" + (bond != null ? ", balance and bond are all" : " and balance are both") + " due by ", [holdLong(due)], ": ", [emMoney(Math.max(0, total - received) + (bond || 0))], " in total."]);
+  /* version 62 (Aadil, 17 Dec): we never hold a date. The deposit is due the day after the email, in his approved words; "tomorrow"
+     only when that day is the day after the email is made (today before it goes) */
+  const open = "Until it’s paid, the date is still open to other bookings, so once you’ve paid, just reply with a screenshot and we’ll confirm your date is locked in.";
+  if (together) lock.push(["Your event is close, so your deposit" + (bond != null ? ", balance and bond are all" : " and balance are both") + " due by ", [holdLong(due)], ": ", [emMoney(Math.max(0, total - received) + (bond || 0))], " in total. " + open]);
   else {
-    if (deposit != null) lock.push(paid ? ["Deposit: ", [emMoney(deposit)], ", received, thank you. Your date is locked in."] : ["Deposit: ", [emMoney(deposit)], ". It locks in your date and comes off your total."]);
+    const dueDay = told.kind === "held" && told.day ? told.day : null, from = /^\d{4}-\d{2}-\d{2}$/.test(txt(b.invoiceSent)) ? b.invoiceSent : todayIso();
+    const dueWords = dueDay ? (dueDay === addDays(from, 1) ? [", due tomorrow (", [holdLong(dueDay)], ")."] : [", due ", [holdLong(dueDay)], "."]) : ["."];
+    if (deposit != null) lock.push(paid ? ["Deposit: ", [emMoney(deposit)], ", received, thank you. Your date is locked in."]
+      : ["Deposit: ", [emMoney(deposit)]].concat(dueWords, [" It locks in your date and comes off your total." + (told.kind === "taken" ? "" : " " + open)]));
     const span = !closeIn && due && date ? Math.round((ms(b.date) - ms(due)) / DAY) : null;
     const when = due ? [" by ", [pdfDay(due, true)]].concat(span > 0 ? [", " + kfSpan(span) + " before your " + what] : []).concat(["."]) : [" before your " + what + "."];
     if (balance > 0) lock.push(["Balance: ", [emMoney(balance)]].concat(bond != null ? [" and a ", [emMoney(bond)], " refundable bond"] : [], when));
     else if (bond != null) lock.push(["A ", [emMoney(bond)], " refundable bond"].concat(when));
   }
   blocks.push({ ul: lock });
-  /* version 49's four cases, in his words: held, close in (above), the hold passed with the date free, or taken */
-  const dep = deposit != null ? [emMoney(deposit)] : null;
-  if (owing && !together && dep) {
-    if (told.kind === "held") blocks.push({ p: ["I’m holding " + (date || "your date") + " for you until ", [holdLong(told.day)], ". Once your ", dep, " deposit is paid, the date is locked in and it’s yours. If the hold runs out before then, I’ll open the date up to other enquiries, but if it’s still free when you’re ready, you can still book it."] });
-    else if (told.kind === "free") blocks.push({ p: ["Your date is still free right now. Once your ", dep, " deposit is paid, it’s locked in and it’s yours."] });
-    else if (told.kind === "taken") blocks.push({ p: ["Once your ", dep, " deposit is paid, your date is locked in."] });
+  /* version 62: How to pay, from the tracker's Settings tab (the same as the invoice's), whenever anything is still to pay */
+  const toPay = owing || balance > 0 || bond != null;
+  if (toPay) {
+    blocks.push({ h: "How to pay" });
+    blocks.push({ ul: [txt(pay.bank) ? "Bank: " + txt(pay.bank) : "", txt(pay.accountName) ? "Account name: " + txt(pay.accountName) : "", txt(pay.accountNumber) ? "Account number: " + txt(pay.accountNumber) : "",
+      ["Reference: ", [inv], " (please use this for every payment)"]].filter(Boolean) });
   }
-  blocks.push({ p: ["I’ve attached your invoice (" + inv + ") with the payment details, and the hire agreement. Please use " + inv + " as the reference for every payment."] });
-  if (board) blocks.push({ p: ["Sara will be in touch closer to the time about your custom board and screen design."] });
+  if (board) blocks.push({ p: [paid ? "Sara will be in touch about your custom board and screen design." : "Once your deposit is in, Sara will be in touch about your custom board and screen design."] });
+  blocks.push({ p: ["I’ve attached your invoice (" + inv + ") and the hire agreement."] });
   blocks.push({ p: ["Any questions at all, just reply here."] });
   const out = emailRender(blocks, pay);
   return { to: txt(b.email), subject: EMAIL_WORDS.subject, html: out.html, plain: out.plain, first };
@@ -125,13 +131,14 @@ function emailRender(blocks, pay) {
   const html = line => pieces(line).map(x => Array.isArray(x) ? "<b>" + esc(x[0]) + "</b>" : esc(x)).join(""), plain = line => pieces(line).map(x => Array.isArray(x) ? x[0] : x).join("");
   const P = "<p style=\"margin:0 0 14px\">";
   const part = k => k.p ? P + html(k.p) + "</p>" : k.h ? P + "<b>" + esc(k.h) + "</b></p>" : k.ul && k.ul.length ? "<ul style=\"margin:0 0 14px;padding-left:22px\">" + k.ul.map(l => "<li style=\"margin:0 0 4px\">" + html(l) + "</li>").join("") + "</ul>" : "";
-  const details = [name ? "<b style=\"font-size:16px;line-height:22px;color:#1c1b15\">" + esc(name) + "</b>" : "", "<b>What My Husband Builds</b>", "<span style=\"font-size:12px\">Video guestbook hire, Auckland and Hamilton</span>",
-    phone ? "<a href=\"tel:" + esc(emTel(phone)) + "\" style=\"color:#1c1b15;text-decoration:none\">" + esc(phone) + "</a>" : "", "<a style=\"color:#1c1b15;text-decoration:none\" href=\"mailto:team@wmhb.co.nz\">team@wmhb.co.nz</a>",
-    "<b style=\"color:#1c1b15\"><a href=\"https://www.instagram.com/whatmyhusbandbuilds/\" style=\"color:#1c1b15;text-decoration:none\">@whatmyhusbandbuilds</a></b> on Instagram"].filter(Boolean).join("<br>");
+  /* version 62: one <div> per line, never <br>: the Gmail phone app keeps a cell of divs together, but splits a cell of <br> lines */
+  const details = [name ? "<div style=\"font-size:16px;line-height:22px;color:#1c1b15;font-weight:bold\">" + esc(name) + "</div>" : "", "<div style=\"color:#1c1b15;font-weight:bold\">What My Husband Builds</div>", "<div style=\"font-size:12px\">Video guestbook hire, Auckland and Hamilton</div>",
+    phone ? "<div><a href=\"tel:" + esc(emTel(phone)) + "\" style=\"color:#1c1b15;text-decoration:none\">" + esc(phone) + "</a></div>" : "", "<div><a style=\"color:#1c1b15;text-decoration:none\" href=\"mailto:team@wmhb.co.nz\">team@wmhb.co.nz</a></div>",
+    "<div><a href=\"https://www.instagram.com/whatmyhusbandbuilds/\" style=\"color:#1c1b15;text-decoration:none;font-weight:bold\">@whatmyhusbandbuilds</a> on Instagram</div>"].filter(Boolean).join("");
   const signature = "<table style=\"border-collapse:collapse;font-family:Arial,Helvetica,sans-serif;color:#1c1b15\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tbody><tr>" +
     "<td style=\"padding:0 14px 0 0;vertical-align:middle\"><a href=\"https://wmhb.co.nz\"><img style=\"display:block;width:116px;height:116px;border:0\" src=\"" + EMAIL_WORDS.logo + "\" width=\"116\" height=\"116\" alt=\"What My Husband Builds\"></a></td>" +
     "<td style=\"border-left:3px solid #f1c22d;padding:0 0 0 14px;vertical-align:middle;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:18px;color:#5c5a50\">" + details + "</td></tr></tbody></table>";
-  const body = "<div style=\"max-width:600px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:21px;color:#1C1B15\">" + blocks.map(part).join("") + "<div>Thanks,</div><br>" + signature + "</div>";
+  const body = "<div style=\"max-width:600px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:21px;color:#1C1B15\">" + blocks.map(part).join("") + P + "Thanks,</p>" + signature + "</div>";
   const sign = [name, "What My Husband Builds", "Video guestbook hire, Auckland and Hamilton", phone, "team@wmhb.co.nz", "@whatmyhusbandbuilds on Instagram"].filter(Boolean);
   const text = blocks.map(k => k.p ? plain(k.p) : k.h ? k.h : k.ul && k.ul.length ? k.ul.map(l => "- " + plain(l)).join("\n") : "").filter(Boolean).join("\n\n") + "\n\nThanks,\n\n" + sign.join("\n") + "\n";
   return { html: body, plain: text };
@@ -265,7 +272,7 @@ function emailBlock(b) {
   const f = moneyOf(b); if (f.free || f.cancelled || !txt(b.invoice)) return "";
   const st = ebState[b.row] || {}, to = txt(b.email), sent = /^\d{4}-\d{2}-\d{2}$/.test(txt(b.invoiceSent)) ? b.invoiceSent : "", draft = txt(b.emailDraft);
   if (!draft && !sent && !st.why && (f.stage !== "waiting" || f.past)) return "";      /* paid, or the event has been, with no booking email: nothing to ask for */
-  const hold = f.stage === "waiting" && f.deposit != null && f.hold.until && !f.hold.ended ? money(f.deposit) + " deposit locks in the date, held until " + heldDay(f.hold.until) + "." : "";
+  const hold = f.stage === "waiting" && f.deposit != null && f.hold.until && !f.hold.ended ? money(f.deposit) + " deposit locks in the date, due " + heldDay(f.hold.until) + "." : "";
   const busy = st.busy ? " busy" : "", off = st.busy ? " aria-disabled=\"true\"" : "";
   const key = (cls, tap, words, fid) => "<button type=\"button\" class=\"k " + cls + busy + " eb-k\" data-do=\"" + tap + "\" data-row=\"" + b.row + "\" data-fid=\"" + fid + "\"" + off + "><span class=\"dk-fill\" aria-hidden=\"true\"></span><span class=\"dk-lbl\">" + esc(st.busy && st.busyKey === fid ? st.busy : words) + "</span></button>";
   const head = (title, line) => "<div class=\"eb-t\"><span class=\"eb-i\" aria-hidden=\"true\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><path d=\"M3.5 6.5l8.5 6.5 8.5-6.5\"/></svg></span><div><h3 class=\"eb-h\" id=\"eb-h\">" + title + "</h3><p class=\"eb-p\">" + line + "</p></div></div>";

@@ -234,7 +234,7 @@ function holdOf(b, T, sent, termsDue, today) {
   const soon = !typed && !!termsDue && termsDue <= from, days = T.holdDays;
   let until = typed;
   if (!until && !soon && days != null) { until = addDays(from, days); if (termsDue && until > termsDue) until = termsDue; }
-  return { until, ended: !!until && until < today, typed: !!typed, soon, allDue: soon ? addDays(from, 2) : null, days };
+  return { until, ended: !!until && until < today, typed: !!typed, soon, allDue: soon ? addDays(from, 1) : null, days };      /* version 62: the day after (was 48 hours) */
 }
 const live = b => txt(b.client) && txt(b.status) !== "Cancelled" && txt(b.cancelled) !== "Yes";
 /** The rows of Payments and Expenses that count: a removed row stays in the tracker, marked with the day it was removed. */

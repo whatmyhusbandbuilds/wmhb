@@ -198,7 +198,7 @@ function demoAnswer(fn, arg) {
       extras: [["Extra", "Price", "Per", "Offered?"], ["Highlight reel", "$150", "each", ""], ["Custom board design & screen", "$120", "each", ""], ["No power point needed", "$90", "each", "No"],
         ["Second event (weddings)", "$450", "each", ""], ["Host", "$50", "per hour", ""], ["Extra hour (default)", "$100", "per hour", ""], ["Extra day (corporate)", "$1500", "per day", ""]],
       terms: [["Booking terms", ""], ["Term", "Amount"], ["Smallest deposit (marks Booked)", "$150"], ["Refundable bond", "$250"], ["Old 7-day terms (up to invoice no.)", "5"],
-        ["Date held for (days)", "7"],      /* version 49: until the deposit is in, the date is held this many days after the booking email goes */
+        ["Date held for (days)", "1"],      /* version 49: until the deposit is in, the date is held this many days after the booking email goes */
         ["The Deposit column is a reminder for invoicing. A booking shows as Booked once the smallest deposit above is in.", ""]],
       photos: {}, photoCount: 0,
       /* the sample designs (version 33): Ruby has both (the screen and a sticker page), Charlotte the screen only, the rest none.
