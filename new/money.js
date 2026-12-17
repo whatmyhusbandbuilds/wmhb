@@ -101,13 +101,16 @@ function chaseWhat(x) {
   if (x.late) return { red: true, words: x.late.what + " " + x.late.days + " day" + (x.late.days === 1 ? "" : "s") + " late", amount: n ? n.amount : null };      /* the app's late rule and wording */
   if (f.stage === "waiting" && days != null && days <= 14) return { red: true, words: what + ", event " + dayWords(days), amount: n ? n.amount : null };      /* a deposit still not in, the event close */
   const hold = heldOf(x.b);                   /* version 49: the day the date is held until, amber once it has passed (never late) */
-  if (hold) return { red: false, amber: hold.ended, words: what + ", " + hold.words.charAt(0).toLowerCase() + hold.words.slice(1), amount: n ? n.amount : null };
+  /* version 63: since version 62 the words start with "Deposit", so they stand alone ("Deposit overdue since Wed 9 Dec"), not "Deposit, deposit…" */
+  if (hold) return { red: false, amber: hold.ended, words: hold.short, amount: n ? n.amount : null };
   return { red: false, words: what + (n && n.due ? ", due " + fmt(n.due) : f.date ? ", event " + fmt(f.date) : ", no date yet"), amount: n ? n.amount : null };
 }
+/** version 63 (Aadil, 18 Dec): the name with the invoice number beside it, the way he knows a client. */
+const mqName = b => "<span class=\"mq-nl\"><b>" + esc(b.client) + "</b>" + (txt(b.invoice) ? "<span class=\"mq-inv\">" + esc(txt(b.invoice)) + "</span>" : "") + "</span>";
 function chaseRow(x) {
   const w = chaseWhat(x), bond = x.f.bond === "due" ? " · bond not in yet" : "", amt = w.amount != null ? money(w.amount) : "";
   return "<button class=\"mq-row wm-card\" type=\"button\" data-do=\"chase\" data-row=\"" + x.b.row + "\" data-fid=\"ch-" + x.b.row + "\" aria-haspopup=\"dialog\" aria-label=\"" +
-    esc(x.b.client + ". " + w.words + bond + (amt ? ". " + amt : "") + ". Log the payment") + "\"><span class=\"mq-t\"><b>" + esc(x.b.client) + "</b>" +
+    esc(x.b.client + (txt(x.b.invoice) ? ", " + txt(x.b.invoice) : "") + ". " + w.words + bond + (amt ? ". " + amt : "") + ". Log the payment") + "\"><span class=\"mq-t\">" + mqName(x.b) +
     "<span class=\"mq-w\">" + (w.red || w.amber ? "<span class=\"" + (w.red ? "mq-red" : "mq-amber") + "\">" + esc(w.words) + "</span>" + esc(bond) : esc(w.words + bond)) + "</span></span>" + (amt ? "<span class=\"mq-amt\">" + amt + "</span>" : "") + ROW_CHEV + "</button>";
 }
 function drawChase() {
@@ -127,7 +130,7 @@ function openPayPick() {
   const owe = chaseList(), rows = owe.map(x => [x, chaseWhat(x).words, chaseWhat(x).amount]);
   const rest = (S.data.bookings || []).filter(b => txt(b.client)).map(b => ({ b, f: moneyOf(b) }))
     .filter(x => !x.f.cancelled && x.f.stage !== "done" && !owe.some(o => o.b.row === x.b.row)).sort(byDate).map(x => [x, x.f.total > 0 ? "Paid in full" : "No total yet", null]);
-  const row = r => "<button class=\"mq-row wm-card\" type=\"button\" data-do=\"pay-for\" data-row=\"" + r[0].b.row + "\" data-fid=\"pf-" + r[0].b.row + "\"><span class=\"mq-t\"><b>" + esc(r[0].b.client) + "</b><span class=\"mq-w\">" +
+  const row = r => "<button class=\"mq-row wm-card\" type=\"button\" data-do=\"pay-for\" data-row=\"" + r[0].b.row + "\" data-fid=\"pf-" + r[0].b.row + "\"><span class=\"mq-t\">" + mqName(r[0].b) + "<span class=\"mq-w\">" +
     esc(r[1]) + "</span></span>" + (r[2] != null ? "<span class=\"mq-amt\">" + money(r[2]) + "</span>" : "") + ROW_CHEV + "</button>";
   show("paypick", "<h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">Which client?</h2><p class=\"sub\">Log a payment for:</p>" +
     (rows.length ? "<h3 class=\"sh\">Still to pay</h3><div class=\"mq-rows\">" + rows.map(row).join("") + "</div>" : "") +

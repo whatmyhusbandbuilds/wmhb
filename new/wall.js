@@ -199,11 +199,12 @@ function tileHtml(mo, first, today) {
 function wrowHtml(i, where) {
   const p = dParts(i.date), kindOf = i.booking ? typeShown(i.ref) : i.type, gb = i.booking && i.gb ? i.gb + ": " : "";
   const parts = rowParts(i, where === "ym"), left = todoLeft(i), title = gb + i.name + (kindOf ? ", " + kindOf : "");
-  const label = plain(i) + (i.booking && i.gb != null ? ", " + gbSaid(i) : "") + (kindOf ? ", " + kindOf : "") + ", " + fmt(i.date) + (left ? ", " + todoSaid(left) : "") + ": " + rowWords(i, true).join(", ") + ". Open their card";
+  const inv = i.booking ? txt(i.ref.invoice) : "";      /* version 63 (Aadil, 18 Dec): a client is known by name and invoice number */
+  const label = plain(i) + (inv ? ", " + inv : "") + (i.booking && i.gb != null ? ", " + gbSaid(i) : "") + (kindOf ? ", " + kindOf : "") + ", " + fmt(i.date) + (left ? ", " + todoSaid(left) : "") + ": " + rowWords(i, true).join(", ") + ". Open their card";
   const line = parts.map(x => x.tone ? "<b class=\"y" + x.tone + "\">" + (x.tone === "soon" ? CLOCK : "") + esc(x.w) + "</b>" : esc(x.w)).join(" · ");
   return "<button type=\"button\" class=\"yrow\" data-do=\"yrow\" data-item=\"" + i.id + "\" data-iso=\"" + i.date + "\" data-fid=\"" + where + "-" + i.id + "\" aria-haspopup=\"dialog\" aria-label=\"" + esc(label) + "\">" +
     "<span class=\"yrd\" aria-hidden=\"true\"><span>" + p.wd + "</span><b>" + p.d + "</b></span>" +
-    "<span class=\"yrw\" aria-hidden=\"true\"><span class=\"yrnl\"><span class=\"yrn\">" + esc(title) + "</span>" + todoChip(i) + "</span><span class=\"yrs\"><i class=\"yd " + (i.booking ? i.kind : i.due ? "fu" : "enquiry") + "\"></i><span class=\"yrt\">" + line + "</span></span></span>" + CHEV_R + "</button>";
+    "<span class=\"yrw\" aria-hidden=\"true\"><span class=\"yrnl\"><span class=\"yrn\">" + esc(title) + "</span>" + (inv ? "<span class=\"yinv\">" + esc(inv) + "</span>" : "") + todoChip(i) + "</span><span class=\"yrs\"><i class=\"yd " + (i.booking ? i.kind : i.due ? "fu" : "enquiry") + "\"></i><span class=\"yrt\">" + line + "</span></span></span>" + CHEV_R + "</button>";
 }
 /** What an empty month says: on Past, with a filter on, or free. */
 function emptyWords(n) {
