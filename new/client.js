@@ -11,7 +11,7 @@
    Nothing has Undo: a payment logged by mistake is removed in History. A payment is never deleted: it is marked removed in
    the tracker, keeps its line in History, and counts for nothing. An enquiry has one sheet, as before. */
 
-let sheetFor = "", sheetPart = "", held = null, histOpen = false, barWas = null, clientView = "";      /* sheetPart "money": the Money sheet; "" the client sheet */
+let sheetFor = "", sheetPart = "", held = null, histOpen = false, barWas = null, clientView = "", bkAsk = "";      /* sheetPart "money": the Money sheet; "steps": the booking's page (version 65); "" the client sheet. bkAsk: the payment its row asks about */
 const bookingAt = row => (S.data.bookings || []).find(b => b.row === row);
 const enquiryAt = row => (S.data.enquiries || []).find(q => q.row === row);
 const whoOf = id => !S.data || !id ? null : id[0] === "b" ? bookingAt(+id.slice(1)) : enquiryAt(+id.slice(1));
@@ -51,23 +51,24 @@ function openPayment(row, amount) {
 function openSheet(id, keep, said, part) {
   const x = whoOf(id); if (!x) { hide(); return; }
   if (keep && id === sheetFor && cnTyping()) { laStale = true; return; }      /* version 59: never redrawn under her while she types call notes */
-  if (!keep || !held || held.id !== id) { held = freshHeld(id); histOpen = false; sheetPart = part || ""; laSaid = null; laAsk = 0; holdEd = null; laSide = ""; laStale = false; }
+  if (!keep || !held || held.id !== id) { held = freshHeld(id); histOpen = false; sheetPart = part || ""; laSaid = null; laAsk = 0; holdEd = null; laSide = ""; laStale = false; bkAsk = ""; }
   const again = sheetKind === "client" && sheetFor === id;
   const slotSaid = again && $("#said", dlg) ? $("#said", dlg).textContent : "", slotErr = again && $("#err", dlg) ? $("#err", dlg).textContent : "";
   sheetFor = id;
   const booking = id[0] === "b", f = booking ? moneyOf(x) : null;
-  const money = booking && sheetPart === "money", info = booking && !money, editing = info && !!held.edit;
+  const money = booking && sheetPart === "money", info = booking && !money, editing = info && !!held.edit, steps = info && !editing && sheetPart === "steps" && !f.cancelled;
+  if (steps && !held.pay && !held.prefill && !held.saving) { const fill = f.stage === "waiting" ? f.next && f.next.amount : f.owing; if (fill > 0) held.pay = held.prefill = String(Math.round(fill * 100) / 100); }      /* version 65: the box opens with what is left of the deposit, or what is owing */
   const view = id + (money ? "m" : editing ? "e" : "v");
   if (dlg.open && sheetKind === "client" && clientView !== view) swapNext = true;      /* version 52: another view of it (Money, Edit details, another client) cross-fades in place */
   clientView = view;
   const body = !booking ? lookAHtml(x)                    /* version 44: look A (enquiries.js), each tap saved as it is made */
     : money ? bookingHead(x) + (f.cancelled ? cancelledPart(x) : f.free ? "<p class=\"none\">A free event: nothing to pay, and no bond.</p>" : payPart(x) + holdPart(x) + bondPart(x)) + historyPart(x)
-    : editing ? infoEdit(x) : infoView(x);
+    : editing ? infoEdit(x) : steps ? bkPage(x) : infoView(x);
   /* the info sheet's view has nothing to confirm (version 30): only what was saved, when there is something to say */
-  show("client", body + (!booking ? laFoot(id, said ? "" : slotErr) : info && !editing ? infoFoot(said || slotSaid, said ? "" : slotErr)
+  show("client", body + (!booking ? laFoot(id, said ? "" : slotErr) : steps ? sheetFoot("", said || slotSaid, said ? "" : slotErr) : info && !editing ? infoFoot(said || slotSaid, said ? "" : slotErr)
     : sheetFoot("<button class=\"btn big confirm\" type=\"button\" data-do=\"cs-confirm\" data-fid=\"cs-confirm\"" + (held.saving ? " disabled" : "") + ">" + (held.saving ? "Saving…" : "Confirm") + "</button>", said || slotSaid, said ? "" : slotErr)));
   dlg.setAttribute("aria-label", !booking ? "Enquiry" : money ? "Money" : editing ? "Edit details" : "Client");
-  if (money && !f.cancelled) growBar(id, f);
+  if (money && !f.cancelled || steps) growBar(id, f);
   if (info) { sheetReturn = editing ? infoBack : null; if (editing) { growNotes(); ciFit(); } }        /* Edit's Cancel, Escape, the dark layer and a swipe down go back to the view */
 }
 SHEETS.client = {
@@ -209,15 +210,20 @@ function bondChanges(b, on) {
   if (on) return { payments: [{ what: st.after ? "Bond back" : "Bond in", amount: st.amount }], remove: [], words: st.after ? "bond given back" : "bond in" };
   return { payments: [], remove: rows(st.after ? ["Bond back"] : ["Bond in", "Bond back"]), words: st.after ? "bond back taken off" : "bond taken off" };
 }
-/** The hire payments for this client, newest first, folded away under "History (3)". The bond isn't here: it has its own tick. */
+/** The hire payments for this client, newest first, removed ones too. The bond isn't here: it has its own tick. */
+const hirePays = b => (S.payAll[b.invoice] || []).filter(p => p.what === "Hire").slice().sort((p, q) => (p.date || "") < (q.date || "") ? 1 : (p.date || "") > (q.date || "") ? -1 : q.row - p.row);
+/** The hire payments, folded away under "History (3)". */
 function historyPart(b) {
-  const all = (S.payAll[b.invoice] || []).filter(p => p.what === "Hire").slice().sort((p, q) => (p.date || "") < (q.date || "") ? 1 : (p.date || "") > (q.date || "") ? -1 : q.row - p.row);
+  const all = hirePays(b);
   if (!all.length) return "<h3 class=\"sh\">History</h3><p class=\"none\">Nothing logged yet.</p>";
   return "<button class=\"hhead\" type=\"button\" data-do=\"cs-hist\" data-fid=\"cs-hist\" aria-expanded=\"" + histOpen + "\" aria-controls=\"hist\"><span>History (" + all.length + ")</span><svg class=\"chev\" aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\"><path d=\"M6 9l6 6 6-6\"/></svg></button>" +
     "<div class=\"coll" + (histOpen ? " open" : "") + "\" id=\"hist\"><div><div class=\"hrows\">" + all.map(historyRow).join("") + "</div></div></div>";
 }
-function historyRow(p) {
+function historyRow(p, page) {
   const key = "Payments" + p.row, going = holding().remove.includes(key), words = "Payment, " + money(num(p.amount)) + (p.date ? ", " + dayMon(p.date) : "");
+  if (page && bkAsk === key && !p.removed) return "<div class=\"hrow ask\" data-hrow=\"" + key + "\"><span class=\"hd\">" + esc(dayMon(p.date)) + "</span><span class=\"hq\">Remove this payment?</span><span class=\"hv\">" + money(num(p.amount)) + "</span><span class=\"ha\">" +
+    "<button class=\"cardbtn wm-card hyes\" type=\"button\" data-do=\"h-yes\" data-key=\"" + key + "\" data-fid=\"hy-" + key + "\" aria-label=\"Remove " + esc(words) + "\">Remove</button>" +
+    "<button class=\"linkbtn hx\" type=\"button\" data-do=\"h-keep\" data-key=\"" + key + "\" data-fid=\"hk-" + key + "\" aria-label=\"Keep " + esc(words) + "\">Keep</button></span></div>";      /* version 65: the booking's page asks in the row */
   const end = p.removed ? "<span class=\"hgone\">Removed " + esc(dayMon(p.removed)) + "</span>"
     : going ? "<span class=\"hgone\">Will be removed</span><button class=\"linkbtn hx\" type=\"button\" data-do=\"h-keep\" data-key=\"" + key + "\" data-fid=\"hk-" + key + "\" aria-label=\"Keep " + esc(words) + "\">Keep</button>"
     : p.row > 0 ? "<button class=\"linkbtn hx\" type=\"button\" data-do=\"h-remove\" data-key=\"" + key + "\" data-fid=\"hx-" + key + "\" aria-label=\"Remove " + esc(words) + "\">Remove</button>" : "<span class=\"hgone\">Saving…</span>";
@@ -258,8 +264,8 @@ function changesOf(x) {
     return out;
   }
   infoChanges(x, out, edits);                                       /* the info sheet's Edit: details, notes and times (version 30) */
-  const f = moneyOf(x), pay = typedAmount(h.pay), payments = [], remove = [];
-  if (txt(h.pay) !== "" && !(pay > 0)) out.problem = "Type the amount that came in, or clear the box.";
+  const f = moneyOf(x), typed = h.edit ? "" : txt(h.pay), pay = typedAmount(typed), payments = [], remove = [];      /* Edit (from the booking's page) never saves the box */
+  if (typed !== "" && !(pay > 0)) out.problem = "Type the amount that came in, or clear the box.";
   else if (pay > f.owing) out.problem = "That’s more than the " + money(f.owing) + " still to pay.";
   if (pay > 0) { payments.push({ what: "Hire", amount: pay }); out.words.push("payment " + money(pay)); }
   const bond = h.bond == null ? null : bondChanges(x, h.bond);
@@ -270,7 +276,7 @@ function changesOf(x) {
   if (h.refundSent != null && h.refundSent !== !!txt(x.refundSent)) { arg.refundSent = h.refundSent; out.words.push(h.refundSent ? "refund sent" : "refund not sent yet"); }
   if (payments.length) arg.payments = payments;
   if (remove.length) arg.remove = remove;
-  out.any = !!(arg.source || arg.payments || arg.remove || "refundSent" in arg || arg.details || arg.notes || arg.times || (txt(h.pay) !== "" && out.problem));
+  out.any = !!(arg.source || arg.payments || arg.remove || "refundSent" in arg || arg.details || arg.notes || arg.times || (typed !== "" && out.problem));
   out.change = data => {
     const m = data.bookings.find(r => r.row === x.row); if (!m) return;
     edits.forEach(e => e(m, data));
@@ -285,7 +291,7 @@ async function confirmClient() {
   const x = whoOf(sheetFor); if (!x || !held || held.saving) return;
   const id = sheetFor, booking = id[0] === "b", ch = changesOf(x);
   if (ch.problem) { say(ch.problem); return; }
-  if (!ch.any) { if (held.edit) infoBack(); else hide(); return; }       /* nothing changed: Confirm just closes (Edit: back to the view) */
+  if (!ch.any) { if (held.edit) infoBack(); else if (sheetPart !== "steps") hide(); return; }       /* nothing changed: Confirm just closes (Edit: back to the view; the booking's page stays) */
   const arg = Object.assign(booking ? { kind: "booking", row: x.row, id: x.id, invoice: x.invoice } : { kind: "enquiry", row: x.row, name: x.name }, ch.arg);
   const converting = !booking && arg.status === "Waiting on deposit";
   if (converting) {
@@ -297,16 +303,38 @@ async function confirmClient() {
   if (arg.payments && arg.payments.length) arg.once = held.once || (held.once = onceId());      /* new payment rows: made once, however often Confirm sends them (version 47) */
   held.saving = true;
   if (sheetKind !== "client") openSheet(id, true); else SHEETS.client.sync();
-  const res = await save("saveClient", arg, ch.change);
+  const snap = sheetPart === "steps" && laSnap(), waiting = !!snap && moneyOf(x).stage === "waiting";
+  const saved = save("saveClient", arg, ch.change); if (snap) laMove(id, snap);      /* version 65: the booking's page moves on a step as an enquiry's does */
+  const res = await saved;
   if (!held || held.id !== id) return;
   held.saving = false;
   if (!res) { if (sheetKind === "client" && sheetFor === id) SHEETS.client.sync(); return; }       /* it didn't save: the sheet stays, with what it held and why */
   const edited = !!held.edit; held = freshHeld(id);
   if (converting) { hide(); toast(x.name + " is now a booking" + (res.invoice ? ", " + res.invoice : "") + ", waiting on deposit."); return; }
-  if (sheetKind === "client" && sheetFor === id && whoOf(id)) {
-    openSheet(id, true, "Saved: " + listAnd(ch.words) + ".");
+  const y = whoOf(id), booked = waiting && y && moneyOf(y).stage !== "waiting" ? " " + bkWho(y) : "";
+  if (sheetKind === "client" && sheetFor === id && y) {
+    openSheet(id, true, "Saved: " + listAnd(ch.words) + "." + booked);
     if (edited) { dlg.scrollTop = 0; focusQuietly($("[data-fid=ci-edit]", dlg)); }        /* Edit saved: the view, with the new details */
   }
+}
+
+/**
+ * Version 65: a tap on the booking's page saves at once, by Confirm's save. No part: the amount in the box (Deposit in, Log
+ * payment). part: one other change on its own ({bond} the tick, {remove} a payment), and what is typed in the box stays.
+ */
+async function bkSave(part) {
+  const id = sheetFor; if (!held || held.id !== id || held.saving) return;
+  if (!part && txt(held.pay) === "") { say("Type the amount that came in."); return; }
+  const box = { pay: held.pay, prefill: held.prefill, once: held.once };
+  if (part) held = Object.assign(freshHeld(id), part);
+  await confirmClient();
+  if (!held || held.id !== id || sheetKind !== "client" || sheetFor !== id) return;
+  if (part) {
+    if (held.bond != null || held.remove.length) held = Object.assign(freshHeld(id), box);          /* it didn't save: the tick and the row as they were */
+    else if (box.pay !== box.prefill) Object.assign(held, { pay: box.pay, once: box.once });          /* saved: what was typed stays in the box */
+    openSheet(id, true);
+  }
+  focusQuietly($(part ? (part.bond != null ? "[data-fid=cs-bond]" : "#bk-pays") : "[data-fid=bk-deposit], [data-fid=bk-log]", dlg) || $("#dlg-title", dlg));
 }
 
 /* ---------- how they got in touch: picked on its own small sheet, then held on the client sheet until Confirm ---------- */
@@ -386,6 +414,7 @@ Object.assign(TAPS, {
   "cs-bond": () => {
     const b = whoOf(sheetFor), st = b && bondState_(b); if (!st || st.none || !held || held.saving) return;
     const on = !(held.bond == null ? !!st.was : held.bond);
+    if (sheetPart === "steps") { bkSave({ bond: on }); return; }          /* version 65: the booking's page saves the tick at once */
     held.bond = on === !!st.was ? null : on; SHEETS.client.sync();
   },
   "cs-refund": el => {
@@ -398,7 +427,7 @@ Object.assign(TAPS, {
     const st = holdState(sheetFor); st.open = true; st.said = ""; st.undo = undefined; st.value = moneyOf(b).hold.until || "";
     keepFocus(() => openSheet(sheetFor, true)); const box = $("#hold-d", dlg); if (box) focusQuietly(box);
   },
-  "hold-cancel": () => { const st = holdState(sheetFor); st.open = false; keepFocus(() => openSheet(sheetFor, true)); const ch = $("[data-fid=hold-open]", dlg); if (ch) focusQuietly(ch); },
+  "hold-cancel": () => { const st = holdState(sheetFor); st.open = false; keepFocus(() => openSheet(sheetFor, true)); const ch = $("[data-fid=hold-open], [data-fid=bk-hold]", dlg); if (ch) focusQuietly(ch); },
   "hold-save": () => {
     const b = whoOf(sheetFor); if (!b || sheetFor[0] !== "b") return;
     const st = holdState(sheetFor), value = txt(($("#hold-d", dlg) || {}).value || st.value), was = txt(b.holdUntil);
@@ -412,8 +441,21 @@ Object.assign(TAPS, {
     const back = st.undo; saveHold(b, back, "Put back as it was.", undefined);
   },
   "cs-hist": el => { histOpen = !histOpen; el.setAttribute("aria-expanded", histOpen); $("#hist", dlg).classList.toggle("open", histOpen); },
-  "h-remove": el => { if (!held || held.saving) return; held.remove = held.remove.concat(el.dataset.key); SHEETS.client.sync(); const back = $("[data-fid=\"hk-" + el.dataset.key + "\"]", dlg); focusQuietly(back); },
-  "h-keep": el => { if (!held || held.saving) return; held.remove = held.remove.filter(k => k !== el.dataset.key); SHEETS.client.sync(); const back = $("[data-fid=\"hx-" + el.dataset.key + "\"]", dlg); focusQuietly(back); },
+  "h-remove": el => { if (!held || held.saving) return; if (sheetPart === "steps") bkAsk = el.dataset.key; else held.remove = held.remove.concat(el.dataset.key); SHEETS.client.sync(); const back = $("[data-fid=\"hk-" + el.dataset.key + "\"]", dlg); focusQuietly(back); },
+  "h-keep": el => { if (!held || held.saving) return; if (sheetPart === "steps") bkAsk = ""; else held.remove = held.remove.filter(k => k !== el.dataset.key); SHEETS.client.sync(); const back = $("[data-fid=\"hx-" + el.dataset.key + "\"]", dlg); focusQuietly(back); },
+  /* version 65: the booking's page. Remove, once asked; Deposit in and Log payment; See the email, or Details for a booking with
+     no total yet; Cancel booking, which comes back to the page when the cancel sheet is closed */
+  "h-yes": el => { bkAsk = ""; bkSave({ remove: [el.dataset.key] }); },
+  "bk-pay": () => bkSave(),
+  "bk-det": el => {
+    TAPS["la-side"]({ dataset: { side: "details" } });
+    const eb = el.dataset.fid === "bk-mail" && $("#dlg .eb"); if (eb) eb.scrollIntoView({ block: "start", behavior: lessMotion() ? "auto" : "smooth" });
+    focusQuietly(eb ? $("button, input", eb) : $("[data-fid=la-side-details]", dlg));
+  },
+  "bk-cancel": () => {
+    const id = sheetFor, b = whoOf(id); if (!b || id[0] !== "b") return;
+    openCancel(b.row); sheetReturn = () => { openSheet(id, true); focusQuietly($("[data-fid=bk-cancel]", dlg)); };
+  },
   "src-open": el => openSource(el.dataset.who),
   "src-pick": el => { srcPick = el.dataset.src; $$(".srcchip", dlg).forEach(c => c.setAttribute("aria-pressed", c === el)); $("#src-handle", dlg).placeholder = HANDLE_HINT[srcPick] || ""; },
   "src-save": () => saveSource(),

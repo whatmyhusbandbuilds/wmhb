@@ -2003,8 +2003,10 @@ dl.xd-dl{margin:14px 0 0}
 .eq-pill i{width:9px;height:9px;border-radius:50%;background:#F1C22D}
 .eq-pill[data-s=waiting] i{background:#F6A623}
 .eq-pill[data-s=due] i{background:#E35346;box-shadow:0 0 0 4px rgba(227,83,70,.25)}
-.eq-pill[data-s=cancelled] i{background:#8B8E94}
-.eq-pill[data-s=booked] i{background:#3E8961}
+.eq-pill[data-s=cancelled] i,.eq-pill[data-s=done] i{background:#8B8E94}
+.eq-pill[data-s=booked] i,.eq-pill[data-s=paid] i,.eq-pill[data-s=free] i{background:#3E8961}
+.eq-pill[data-s=dep] i{background:#E35346}
+.eq-pill[data-s=part] i{background:#F6A623}
 .la-d b{font-weight:900}
 .la-d .la-w{margin-left:6px;font-weight:700;color:var(--mute)}
 .et{position:relative;margin-top:18px}
@@ -2028,6 +2030,8 @@ button.et-h:active .et-n{transform:scale(.92)}
 .et-m{align-self:start;font-size:14px;font-weight:700;line-height:1.35;color:var(--mute)}
 .et-s[data-s=now] .et-t,.et-s[data-s=done] .et-t{color:var(--text)}
 .et-s[data-late=true] .et-m{color:#F4A198}
+.et-s[data-late=over] .et-n{background:#F6A623;border-color:#FFD978;color:#1C1B15;box-shadow:0 0 0 7px rgba(246,166,35,.22),0 8px 18px rgba(0,0,0,.6)}
+.et-s[data-late=over] .et-m{color:#FFD24F}
 .et.off .et-n{opacity:.55}
 .et.off .et-t,.et.off .et-m{color:#80838A}
 .et-b{margin-left:52px}
@@ -2496,7 +2500,8 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 .tl-box.solid{border-style:solid;border-color:rgba(250,250,247,.55)}
 .tl-st.tl-dep{border:2px solid #E8705F;padding:1px 8px;color:#FFD9D3}
 .tl-st.tl-part{background:var(--st-amber);color:#1C1B15}
-.tl-st.tl-paid{background:var(--st-green-w);color:#fff}
+.tl-st.tl-paid,.tl-st.tl-free{background:var(--st-green-w);color:#fff}
+.tl-st.tl-done{border:1.5px solid rgba(250,250,247,.25);color:var(--mute)}
 .tl-i.mo{color:#7FD3A2}
 .tl-i.td{color:#F1C22D}
 .tl-d.mo{color:var(--text);font-weight:700}
@@ -2507,4 +2512,10 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 .tl-amb{align-self:flex-start;margin-top:5px;padding:4px 10px;border-radius:9px;background:var(--st-amber);color:#1C1B15;font-size:13.5px;font-weight:900;line-height:1.3}
 .tl-card.due .tl-inv{color:#F4D3CF}
 @media (prefers-reduced-motion:reduce){.tl-pc{transition:none}}
+/* version 65: the booking's page: its box and keys inside a step, the two quiet links, Edit on Details; a foot with nothing to say */
+.et-pad .paybox+.et-book{margin-top:14px}
+.bk-links{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 16px;margin-top:6px}
+.bk-edit{display:flex;justify-content:flex-end;margin-top:14px}
+.hrow.ask .hq{flex-basis:110px}      /* Remove's ask: the day, the question and the amount stay on one line at 320 */
+.sfoot:not(.asking):has(.sfmain:empty):has(#said:empty):has(#err:empty){display:none}
 @media (min-width:1000px){.mleft #m-costs{margin:0 -20px}}
