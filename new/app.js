@@ -662,7 +662,7 @@ const footIn = el => { if (el) el.animate(lessMotion() ? [{ opacity: 0 }, { opac
 function keepEditing() {
   discarding = false; const foot = $("#sfoot", dlg); if (!foot) return;
   if (foot.classList.contains("asking")) { foot.classList.remove("asking"); footIn($(".sfmain", foot)); }
-  const main = $(".sfmain button", foot); if (main) focusQuietly(main);
+  const main = $(".sfmain button", foot) || $("#other", dlg); if (main) focusQuietly(main);      /* version 65: the booking's page has no main button */
 }
 /* Escape, and the back gesture on Android: the sheet asks first if it holds changes */
 dlg.addEventListener("cancel", e => {

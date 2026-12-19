@@ -38,11 +38,12 @@ function infoStatus(f) {
   const k = BOOKING_KEYS.find(k => k[0] === f.stage) || BOOKING_KEYS[0];
   return [{ waiting: "waiting", deposit: "deposit", booked: "", done: "over" }[k[0]], f.date ? k[1] : "Date needed"];
 }
+const ciEdit = "<button class=\"ci-pill ci-top\" type=\"button\" data-do=\"ci-edit\" data-fid=\"ci-edit\" aria-label=\"Edit details\">" + ciIcon(CI_ICON.edit, 15) + "Edit</button>";
 function infoHead(b, f) {
   const st = infoStatus(f), what = [esc(txt(b.type)), txt(b.invoice) ? "<b>" + esc(b.invoice) + "</b>" : ""].filter(Boolean).join(", ");
   return "<div class=\"ci-h\"><div class=\"t\"><h2 id=\"dlg-title\" tabindex=\"-1\">" + esc(b.client) + "</h2><p class=\"ci-s\">" + (what ? "<span>" + what + "</span>" : "") +
     "<span class=\"pill2" + (st[0] ? " " + st[0] : "") + "\">" + st[1] + "</span></p></div>" +
-    "<button class=\"ci-pill ci-top\" type=\"button\" data-do=\"ci-edit\" data-fid=\"ci-edit\" aria-label=\"Edit details\">" + ciIcon(CI_ICON.edit, 15) + "Edit</button></div>" +
+    ciEdit + "</div>" +
     (f.cancelled && txt(b.cancelReason) ? "<p class=\"ci-why\">" + esc(b.cancelReason) + "</p>" : "");
 }
 /** Every way to reach them, first and small: one slim line each, in the order contactRows gives (how they got in touch first). */
@@ -108,10 +109,10 @@ async function saveReview(el) {
   const said = res ? "Saved: " + v + "." : heldToast; if (!res) heldToast = "";          /* the view has no line for a failure until one is said: it goes in the same line */
   keepFocus(() => openSheet(id, true, said));
 }
-/** What opens, top to bottom. */
-function infoView(b) {
+/** What opens, top to bottom. page = Details on the booking's page (version 65), under its own head. */
+function infoView(b, page) {
   const f = moneyOf(b);
-  return infoHead(b, f) + emailBlock(b) + reviewAsk(b) + infoContact(b) + whenRows(b, f) + bookingRows(b) + notesView(b) + (f.cancelled ? "" : linksPart(b));
+  return (page ? "" : infoHead(b, f)) + emailBlock(b) + reviewAsk(b) + infoContact(b) + whenRows(b, f) + bookingRows(b) + notesView(b) + (f.cancelled ? "" : linksPart(b));
 }
 /** The bottom of what opens: nothing to confirm, only what was saved (or went wrong), and only when there is something to say. */
 const infoFoot = (said, wrong) => said || wrong ? "<div class=\"sfoot ci-vfoot\" id=\"sfoot\"><p class=\"said\" id=\"said\" role=\"status\">" + esc(said || "") + "</p><p class=\"err\" id=\"err\" role=\"alert\">" + esc(wrong || "") + "</p></div>" : "";

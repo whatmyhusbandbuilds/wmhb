@@ -90,8 +90,8 @@ function eqCard(e) {
 function timelineHtml() {
   const s = listSort(), what = eqList === "enq" ? "enquiries" : eqList === "waiting" ? "bookings waiting on a deposit" : "bookings";
   return (phone() ? "<div class=\"tl-head ph\">" + pickHtml(false) + "<span class=\"tl-open\">" + esc(listCount(eqList)) + "</span></div>" : "") +
-    "<div class=\"wm-track seg2 tl-sort\" role=\"group\" aria-label=\"Sort the " + what + " by\"><span aria-hidden=\"true\" class=\"thumb\" id=\"tl-thumb\"" + (s ? " data-at=\"right\"" : "") + "></span>" +
-      [["", "Event date"], ["new", eqList === "enq" ? "Newest in" : "Newest"]].map(([k, w]) => "<button type=\"button\" data-do=\"tl-sort\" data-sort=\"" + k + "\" data-fid=\"tl-sort-" + (k || "event") + "\" aria-pressed=\"" + (s === k) + "\">" + w + "</button>").join("") + "</div>" +
+    (eqList === "past" ? "" : "<div class=\"wm-track seg2 tl-sort\" role=\"group\" aria-label=\"Sort the " + what + " by\"><span aria-hidden=\"true\" class=\"thumb\" id=\"tl-thumb\"" + (s ? " data-at=\"right\"" : "") + "></span>" +
+      [["", "Event date"], ["new", eqList === "enq" ? "Newest in" : "Newest"]].map(([k, w]) => "<button type=\"button\" data-do=\"tl-sort\" data-sort=\"" + k + "\" data-fid=\"tl-sort-" + (k || "event") + "\" aria-pressed=\"" + (s === k) + "\">" + w + "</button>").join("") + "</div>") +
     "<div id=\"tl-body\">" + tlBody() + "</div>";
 }
 /** Under the switch (version 59): the key, the open enquiries by event date or newest in, and the row for the closed ones. */
@@ -161,7 +161,7 @@ SCREENS.enquiries = {
      says Paid or Part paid; the card says how much is paid, what is left and when, what is still to do. Newest is by the day
      the first payment came in.
    Which list is picked, and each list's Event date | Newest, are kept on this device. */
-const EQ_LISTS = [["enq", "Enquiries"], ["waiting", "Waiting on deposit"], ["booked", "Booked"]];
+const EQ_LISTS = [["enq", "Enquiries"], ["waiting", "Waiting on deposit"], ["booked", "Booked"], ["past", "Past events"]];
 const keptVal = (k, ok, d) => { try { const v = localStorage.getItem(k); return v != null && ok(v) ? v : d; } catch (e) { return d; } };
 const keepVal = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 let eqList = keptVal("wmhb2.eqList", v => EQ_LISTS.some(x => x[0] === v), "enq");
@@ -169,17 +169,17 @@ const bkSorts = { waiting: keptVal("wmhb2.eqSort.waiting", () => true, "new") ==
 const listSort = () => eqList === "enq" ? eqSort : bkSorts[eqList];
 let pickOpen = false;
 
-/** The bookings for a list, each with what its card and the timeline need. */
+/** The bookings for a list, each with what its card and the timeline need. Version 65: an event that has been is on Past events only. */
 function bkAll(which) {
-  return (S.data.bookings || []).filter(b => txt(b.client)).map(b => ({ b, f: moneyOf(b) })).filter(x => !x.f.cancelled && (which === "waiting" ? x.f.stage === "waiting"
-    : x.f.stage === "deposit" || x.f.stage === "booked" || (x.f.stage === "done" && x.f.bond === "held")))
+  return (S.data.bookings || []).filter(b => txt(b.client)).map(b => ({ b, f: moneyOf(b) }))
+    .filter(x => !x.f.cancelled && (which === "past" ? x.f.past : !x.f.past && (which === "waiting") === (x.f.stage === "waiting")))
     .map(x => {
       const day = x.f.date || null, inv = txt(x.b.invoice), sent = /^\d{4}-\d{2}-\d{2}$/.test(txt(x.b.invoiceSent)) ? x.b.invoiceSent : "";
       const paid = ((S.payBy || {})[inv] || []).filter(p => p.what === "Hire" && isoDay(p.date)).map(p => isoDay(p.date)).sort()[0] || "";
       return Object.assign(x, { day, month: null, key: day, name: txt(x.b.client), inv, asked: which === "waiting" ? sent : paid, sent });
     });
 }
-const listCount = k => { if (k === "enq") return eqAll().filter(e => e.kind === "new" || e.kind === "waiting").length + " open"; const n = bkAll(k).length; return n + (k === "waiting" ? " waiting" : " booked"); };
+const listCount = k => { if (k === "enq") return eqAll().filter(e => e.kind === "new" || e.kind === "waiting").length + " open"; const n = bkAll(k).length; return n + (k === "waiting" ? " waiting" : k === "past" ? " past" : " booked"); };
 const listName = k => EQ_LISTS.find(x => x[0] === k)[1];
 
 /* ---------- the picker ---------- */
@@ -226,7 +226,8 @@ document.addEventListener("keydown", e => {
 
 /* ---------- the two booking lists ---------- */
 const BK_MAIL = "<svg class=\"tl-i in\" aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><path d=\"M3.5 6.5l8.5 6.5 8.5-6.5\"/></svg>";
-const BK_MONEY = "<svg class=\"tl-i mo\" aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\"><path d=\"M15.5 7.5c-.8-1-2-1.5-3.5-1.5-2 0-3.5 1-3.5 2.7 0 3.8 7.5 2 7.5 5.9 0 1.8-1.6 2.9-3.8 2.9-1.6 0-3-.6-3.8-1.7M12 3.5v2.5M12 18v2.5\"/></svg>";
+const BK_DOLLAR = '<path d="M15.5 7.5c-.8-1-2-1.5-3.5-1.5-2 0-3.5 1-3.5 2.7 0 3.8 7.5 2 7.5 5.9 0 1.8-1.6 2.9-3.8 2.9-1.6 0-3-.6-3.8-1.7M12 3.5v2.5M12 18v2.5"/>';
+const BK_MONEY = "<svg class=\"tl-i mo\" aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\">" + BK_DOLLAR + "</svg>";
 const BK_TODO = () => "<svg class=\"tl-i td\" aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\">" + QUICK_ICON.details + "</svg>";
 const bkLine = (icon, words, cls) => " <span class=\"tl-d " + (cls || "") + "\">" + icon + "<span>" + esc(words) + "</span></span>";
 /** Where the deposit is up to on a Waiting card: [words, tone]. tone: late (the card goes red), over (amber), "" (quiet). */
@@ -238,24 +239,24 @@ function bkDeposit(x) {
   if (due) { const d = eqDays(todayIso(), due); return [amt + what + " due " + (d === 0 ? "today" : d === 1 ? "tomorrow" : fmt(due)), ""]; }
   return [amt + what + " to pay", ""];
 }
-/** What is paid on a Booked card: [words, tone]. tone: late (red), soon (amber), paid (green), "". */
-function bkPaid(x) {
+/** What is paid on a Booked card: [words, tone]. tone: late (red), soon (amber), paid (green), "". page = without "x of y paid", which its bar says. */
+function bkPaid(x, page) {
   const f = x.f, n = f.next, late = lateOf(x.b);
   if (f.free) return ["No hire fee", "paid"];
   if (!(f.total > 0)) return ["No total yet", ""];
   if (f.owing <= 0) return ["Paid in full, " + money(f.total), "paid"];
-  const so = money(f.received) + " of " + money(f.total) + " paid";
-  if (late) return [so + ". " + late.what + " " + late.days + " " + eqPlural(late.days, "day") + " late", "late"];
-  if (n && n.due) { const d = eqDays(todayIso(), n.due); return [so + ". " + money(n.amount) + " " + (n.what === "Balance" ? "balance" : n.what.toLowerCase()) + " due " + (d === 0 ? "today" : d === 1 ? "tomorrow" : fmt(n.due)), d <= NEEDS.due ? "soon" : ""]; }
-  return [so + ". " + money(f.owing) + " to pay", ""];
+  const so = page ? "" : money(f.received) + " of " + money(f.total) + " paid. ";
+  if (f.past) return [f.received > 0 ? so + money(f.owing) + " still owing" : "No deposit paid", "late"];      /* version 65: Past events */
+  if (late) return [so + late.what + " " + late.days + " " + eqPlural(late.days, "day") + " late", "late"];
+  if (n && n.due) { const d = eqDays(todayIso(), n.due); return [so + money(n.amount) + " " + (n.what === "Balance" ? "balance" : n.what.toLowerCase()) + " due " + (d === 0 ? "today" : d === 1 ? "tomorrow" : fmt(n.due)), d <= NEEDS.due ? "soon" : ""]; }
+  return [so + money(f.owing) + " to pay", ""];
 }
 function bkCard(x) {
-  const b = x.b, f = x.f, waiting = f.stage === "waiting", venue = venueUnknown(b.venue) ? "" : txt(b.venue), what = [txt(b.type), venue].filter(Boolean).join(", ");
+  const b = x.b, f = x.f, waiting = f.stage === "waiting" && !f.past, venue = venueUnknown(b.venue) ? "" : txt(b.venue), what = [txt(b.type), venue].filter(Boolean).join(", ");
   const e = { day: x.day, month: null }, box = x.day ? "<b>" + dParts(x.day).d + "</b> <span>" + dParts(x.day).mo + "</span>" : "<b>?</b> <span>no date</span>";
   let lines = "", late = false;
   if (waiting) {
-    const p = x.sent ? dParts(x.sent) : null;
-    lines += bkLine(BK_MAIL, x.sent ? "Booking email sent " + p.d + " " + p.mo + ", " + agoWords(Math.max(0, eqDays(x.sent, todayIso()))) : txt(b.emailDraft) ? "Booking email drafted, not sent yet" : "Booking email not sent yet", "in");
+    lines += bkLine(BK_MAIL, bkMail(x, d => dParts(d).d + " " + dParts(d).mo), "in");
     const dp = bkDeposit(x); late = dp[1] === "late";
     lines += dp[1] === "late" ? " <span class=\"tl-due\">⚠ " + esc(dp[0]) + "</span>" : dp[1] === "over" ? " <span class=\"tl-amb\">" + esc(dp[0]) + "</span>" : bkLine(BK_MONEY, dp[0], "mo");
   } else {
@@ -266,7 +267,7 @@ function bkCard(x) {
     const i = !f.past && (S.items || []).find(y => y.id === "b" + b.row), left = i && todoNames(i);
     if (left) lines += bkLine(BK_TODO(), "To do: " + left, "td");
   }
-  const pill = waiting ? ["dep", "Waiting"] : f.owing > 0 && f.total > 0 ? ["part", "Part paid"] : ["paid", "Paid"];
+  const pill = waiting ? ["dep", "Waiting"] : bkPill(f);
   return "<li class=\"tl-it\"><button type=\"button\" class=\"tl-card bk" + (late ? " due" : "") + "\" data-do=\"bk-open\" data-row=\"" + b.row + "\" data-fid=\"bk-" + b.row + "\" aria-haspopup=\"dialog\">" +
     "<span class=\"tl-box" + (waiting ? "" : " solid") + "\"><small>Event</small> " + box + "</span> " +
     "<span class=\"tl-mid\"><span class=\"tl-n\">" + esc(x.name) + (x.inv ? " <span class=\"tl-inv\">" + esc(x.inv) + "</span>" : "") + "</span> " + (what ? "<span class=\"tl-s\">" + esc(what) + "</span> " : "") +
@@ -289,7 +290,16 @@ function bkNewest(list, which) {
 function bkBody(which) {
   const list = bkAll(which), s = bkSorts[which], empty = which === "waiting" ? "Nobody is waiting on a deposit." : "No bookings with the deposit in yet.";
   const key = s ? "" : "<p class=\"tl-key\"><span class=\"ev\">" + EQ_CAL + "Event</span> " + (which === "waiting" ? "<span class=\"in\">" + BK_MAIL + "Booking email</span> " : "") + "<span class=\"in\">" + BK_MONEY + (which === "waiting" ? "Deposit" : "Payments") + "</span></p>";
-  return key + "<ol class=\"tl\" aria-label=\"" + (which === "waiting" ? "Waiting on deposit" : "Booked") + ", " + (s ? "newest first\">" + (bkNewest(list, which) || "<li class=\"tl-gap\">" + empty + "</li>") : "soonest event first\">" + eventHtml(list, bkCard, which === "waiting" ? "with nobody waiting" : "with no bookings", empty)) + "</ol>";
+  return key + "<ol class=\"tl\" aria-label=\"" + listName(which) + ", " + (which === "past" ? "most recent first\">" + pastHtml(list) : s ? "newest first\">" + (bkNewest(list, which) || "<li class=\"tl-gap\">" + empty + "</li>") : "soonest event first\">" + eventHtml(list, bkCard, which === "waiting" ? "with nobody waiting" : "with no bookings", empty)) + "</ol>";
+}
+
+/** Version 65: Past events, the most recent first under a heading for each month; anything still open first, under Still to finish. */
+function pastHtml(list) {
+  const recent = (a, b) => a.day < b.day ? 1 : a.day > b.day ? -1 : a.name.localeCompare(b.name, "en-NZ", { sensitivity: "base" });
+  const head = words => "<li class=\"tl-month\"><i class=\"tl-mk dot\" aria-hidden=\"true\"></i><h3>" + esc(words) + "</h3></li>", open = list.filter(x => bkLeft(x.f)).sort(recent);
+  let h = open.length ? head("Still to finish") + open.map(bkCard).join("") : "", at = "";
+  list.filter(x => !bkLeft(x.f)).sort(recent).forEach(x => { const m = x.day.slice(0, 7); if (m !== at) { at = m; h += head(MONTHS[+m.slice(5, 7) - 1] + " " + m.slice(0, 4)); } h += bkCard(x); });
+  return h || "<li class=\"tl-gap\">No past events yet.</li>";
 }
 
 /* ---------- Cancelled and Booked: a plain list ---------- */
@@ -355,6 +365,7 @@ const ET_ICON = {
   inbox: '<path d="M3.5 13.5l2.6-7.2a1.5 1.5 0 0 1 1.4-1h9a1.5 1.5 0 0 1 1.4 1l2.6 7.2V18a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 3.5 18zM3.5 13.5h4.6l1.4 2.2h5l1.4-2.2h4.6"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   book: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15.2l2 2 4-4"/>',
+  money: BK_DOLLAR,
   check: '<path d="M5.5 12.5l4.2 4.2L18.5 8"/>',
   arrow: '<path d="M5 12h13M13 6.5l5.5 5.5-5.5 5.5"/>',
   cross: '<path d="M7 7l10 10M17 7L7 17"/>'
@@ -362,10 +373,10 @@ const ET_ICON = {
 const etSvg = (k, cls, n) => "<svg class=\"" + cls + "\" width=\"" + (n || 20) + "\" height=\"" + (n || 20) + "\" viewBox=\"0 0 24 24\" aria-hidden=\"true\">" + ET_ICON[k] + "</svg>";
 const EQ_SHEET_PILL = { new: "New", waiting: "Waiting", due: "No reply", cancelled: "Cancelled", booked: "Booked" };
 /** The top's date line: "Sat 20 Feb 2027" bold, "in 10 weeks" quiet; then "Came in Mon 7 Dec, 3 days ago". */
-function laDates(e) {
+function laDates(e, more) {
   const ev = e.day ? "<b>" + esc(fmt(e.day) + " " + dParts(e.day).y) + "</b> <span class=\"la-w\">" + esc(eqWhen(e.day)) + "</span>" : esc(e.month ? "Month only, " + MONTHS[dParts(e.month).m] + " " + dParts(e.month).y : "No date yet");
   const came = e.asked ? "Came in " + fmt(e.asked) + ", " + agoWords(Math.max(0, eqDays(e.asked, todayIso()))) : "";
-  return "<p class=\"la-dates\"><span class=\"la-d ev\">" + EQ_CAL + "<span>" + ev + "</span></span>" + (came ? " <span class=\"la-d in\">" + EQ_INBOX + "<span>" + esc(came) + "</span></span>" : "") + "</p>";
+  return "<p class=\"la-dates\"><span class=\"la-d ev\">" + EQ_CAL + "<span>" + ev + "</span></span>" + (came ? " <span class=\"la-d in\">" + EQ_INBOX + "<span>" + esc(came) + "</span></span>" : "") + (more || "") + "</p>";
 }
 /** The quiet line under a step's title, for where the enquiry is up to. */
 function etLines(q, e, f) {
@@ -397,11 +408,11 @@ function etAgain(q) {
 }
 /** One step on the rail. state: done, now, next or off (cancelled). back = the status a tap on its line sets it back to. */
 function etStep(key, title, icon, state, line, body, back, opts) {
-  const late = !!(opts && opts.late), open = state === "now" || !!(opts && opts.keep);
+  const late = opts && opts.late, open = state === "now" || !!(opts && opts.keep);      /* late: true (red) or "over" (amber, version 65) */
   const head = "<span class=\"et-n\">" + etSvg(icon, "et-ic") + etSvg("check", "et-ck") + "</span><span class=\"et-t\">" + title + "</span><span class=\"et-m\">" + esc(line) + "</span>";
   const h = back ? "<button type=\"button\" class=\"et-h\" data-do=\"et-back\" data-status=\"" + back + "\" data-fid=\"et-" + key + "\">" + head + "<span class=\"sr\">. Set it back to " + title + "</span></button>"
     : "<div class=\"et-h\">" + head + "</div>";
-  return "<section class=\"et-s\" data-k=\"" + key + "\" data-s=\"" + state + "\"" + (late ? " data-late=\"true\"" : "") + ">" + h +
+  return "<section class=\"et-s\" data-k=\"" + key + "\" data-s=\"" + state + "\"" + (late ? " data-late=\"" + late + "\"" : "") + ">" + h +
     (open && body ? "<div class=\"et-b\"><div class=\"et-pad\">" + body + "</div></div>" : "") + "</section>";
 }
 function lookAHtml(q) {
@@ -424,7 +435,8 @@ function lookAHtml(q) {
     "<div class=\"et" + (off ? " off" : "") + "\" id=\"et\" role=\"group\" aria-label=\"Where this enquiry is up to\">" +
       etStep("new", "New", "inbox", st(0), lines.new, newBody, backTo(0, "New")) +
       etStep("waiting", "Waiting on response", "clock", st(1), lines.waiting, waitBody, backTo(1, "Waiting on response"), { late: k === "waiting" && due }) +
-      etStep("book", "Book client", "book", st(2), lines.book, off || k === "booked" ? "" : bookBody, "", { keep: !off && k !== "booked" }) +
+      etStep("book", "Waiting on deposit", "money", st(2), lines.book, off || k === "booked" ? "" : bookBody, "", { keep: !off && k !== "booked" }) +
+      etStep("booked", "Booked", "book", off ? "off" : "next", "When the deposit is in") +      /* version 65: never opens on an enquiry */
     "</div><div class=\"et-cx\" id=\"et-cx\">" + etCxHtml(q) + "</div>" + (notes ? "</div>" + cnSide(q) : "");
 }
 /** The row under everything: what was just done (with Undo), the cancel question, or the red Cancel enquiry link. */
@@ -438,6 +450,53 @@ function etCxHtml(q) {
   if (k === "cancelled") return "<button type=\"button\" class=\"linkbtn et-restore\" data-do=\"et-back\" data-status=\"New\" data-fid=\"et-restore\">Set back to New</button>";
   if (k === "booked") return "";
   return "<button type=\"button\" class=\"et-cancel\" data-do=\"et-cancel\" data-fid=\"et-cancel\" aria-haspopup=\"true\">" + etSvg("cross", "et-x", 18) + "<span>Cancel enquiry</span></button>";
+}
+/* ---------- version 65 (Aadil, 20 Dec 2026): a booking's page on the Enquiries tab ----------
+   A booking opened from this tab (its card, a booked row in Cancelled and booked, search on this tab) gets the enquiry's page
+   with a booking's facts: the same head, Steps | Details (Details is the client card), and four steps on one rail: New,
+   Waiting on response, Waiting on deposit, Booked. The step it is at is open, and each tap in it saves at once by Confirm's
+   save (bkSave, client.js): Deposit in and Log payment the amount in the box, the bond tick, Remove once the row has asked.
+   Ticked steps aren't buttons: a booking isn't set back. Cancel booking opens the cancel sheet, for an event still to come. */
+/** Something still to finish on a booking: a balance owing, a bond held or a bond not paid. */
+const bkLeft = f => f.owing > 0 || f.bond === "held" || f.bond === "due";
+/** The pill by where the money is: [key, words]. Done once the event has been and nothing is left. */
+function bkPill(f) {
+  if (f.past && !bkLeft(f)) return ["done", "Done"];
+  if (f.free) return ["free", "Free event"];
+  if (f.stage === "waiting") return ["dep", "Waiting on deposit"];
+  return f.owing > 0 ? ["part", "Part paid"] : ["paid", "Paid"];
+}
+/** "Booking email sent 19 Dec, yesterday" (day = how its day is written), "Booking email drafted, not sent yet", "Booking email not sent yet". */
+const bkMail = (x, day) => x.sent ? "Booking email sent " + day(x.sent) + ", " + agoWords(Math.max(0, eqDays(x.sent, todayIso()))) : txt(x.b.emailDraft) ? "Booking email drafted, not sent yet" : "Booking email not sent yet";
+/** "Priya is booked.", or "Ella and Noah are booked." for two people or a business. */
+const bkWho = b => { const w = bookWho({ name: txt(b.client), type: b.type }); return w === "them" ? withoutBrackets(txt(b.client)) + " are booked." : w + " is booked."; };
+function bkPage(b) {
+  const f = moneyOf(b), inv = txt(b.invoice), sent = /^\d{4}-\d{2}-\d{2}$/.test(txt(b.invoiceSent)) ? b.invoiceSent : "", x = { b, f, sent }, busy = held.saving;
+  const q = txt(b.id) && (S.data.enquiries || []).find(e => txt(e.bookingId) === txt(b.id)), came = q && (isoDay(q.received) || parseLoose(q.received));
+  const first = ((S.payBy || {})[inv] || []).filter(p => p.what === "Hire" && isoDay(p.date)).map(p => isoDay(p.date)).sort()[0];
+  const dep = f.free || f.stage !== "waiting", total = f.total > 0, pill = bkPill(f), at = !dep ? 2 : f.past && !bkLeft(f) ? 4 : 3, st = i => i < at ? "done" : i === at ? "now" : "next";
+  const dp = bkDeposit(x), pd = bkPaid(x, true), hold = holdState("b" + b.row), pays = hirePays(b), c = contactRows(b, false)[0], tag = sourceTag(sourceOf(b, false));
+  const what = [txt(b.type), venueUnknown(b.venue) ? "" : txt(b.venue)].filter(Boolean).join(", ");
+  const key = (cls, fid, words, arrow) => "<button class=\"k " + cls + " wide et-book\" type=\"button\" data-do=\"bk-pay\" data-fid=\"" + fid + "\"" + (busy ? " disabled" : "") + "><span>" + (busy ? "Saving…" : words) + "</span>" + (arrow && !busy ? etSvg("arrow", "et-ar") : "") + "</button>";
+  const link = (fid, tap, words) => "<button type=\"button\" class=\"linkbtn\" data-do=\"" + tap + "\" data-fid=\"" + fid + "\">" + words + "</button>";
+  const depBody = !total ? "<div class=\"bk-links\">" + link("bk-details", "bk-det", "See Details") + "</div>"
+    : payPart(b) + key("k-gold", "bk-deposit", "Deposit in", true) + "<div class=\"bk-links\">" + (emailBlock(b) ? link("bk-mail", "bk-det", "See the email") : "") +
+      (heldOf(b) && !hold.open && !hold.said ? link("bk-hold", "hold-open", "Change due day") : "") + "</div>" + (hold.open || hold.said ? holdPart(b) : "");
+  const bookBody = f.free ? "" : (total ? payPart(b) + (f.owing > 0 ? key("k-ivory", "bk-log", "Log payment") : "") : "") + bondPart(b) +
+    "<h3 class=\"sh\" id=\"bk-pays\" tabindex=\"-1\">Payments so far</h3>" + (pays.length ? "<div class=\"hrows\">" + pays.map(p => historyRow(p, true)).join("") + "</div>" : "<p class=\"none\">Nothing logged yet.</p>");
+  const lines = [came ? "Came in " + fmt(came) : q ? "Came in" : "Added as a booking", "Said yes",
+    !dep ? (total ? dp[0] : "No total yet") : f.free ? "No deposit: a free event" : "Deposit in" + (first ? " " + fmt(first) : ""),
+    !dep ? "When the deposit is in" : (f.past ? "Event was " + fmt(f.date) + ". " : "") + pd[0]];
+  return "<div class=\"pk-k et-k\">" + esc(inv || "Booking") + " <span class=\"eq-pill\" data-s=\"" + pill[0] + "\"><i aria-hidden=\"true\"></i>" + pill[1] + "</span></div>" +
+    "<h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">" + esc(b.client) + "</h2>" + (what ? "<p class=\"sub\">" + esc(what) + "</p>" : "") +
+    laDates({ day: f.date, month: null, asked: "" }, dep ? "" : " <span class=\"la-d in\">" + BK_MAIL + "<span>" + esc(bkMail(x, fmt)) + "</span></span>") +
+    (tag || c ? "<div class=\"la-how\">" + tag + (c ? " <span class=\"la-c\">" + esc(c[1]) + "</span>" : "") + "</div>" : "") +      /* how they got in touch: words here, changed in Details */
+    cnSwitch(b, true) + "<div id=\"la-steps\"" + (laSide ? " hidden" : "") + "><div class=\"et\" id=\"et\" role=\"group\" aria-label=\"Where this booking is up to\">" +
+      etStep("new", "New", "inbox", "done", lines[0]) + etStep("waiting", "Waiting on response", "clock", "done", lines[1]) +
+      etStep("book", "Waiting on deposit", "money", st(2), lines[2], depBody, "", { late: !dep && (dp[1] === "late" || (dp[1] === "over" && "over")) }) +
+      etStep("booked", "Booked", "book", st(3), lines[3], bookBody, "", { late: dep && pd[1] === "late" }) + "</div>" +
+      (f.past ? "" : "<div class=\"et-cx\"><button type=\"button\" class=\"et-cancel\" data-do=\"bk-cancel\" data-fid=\"bk-cancel\" aria-haspopup=\"dialog\">" + etSvg("cross", "et-x", 18) + "<span>Cancel booking</span></button></div>") + "</div>" +
+    "<div id=\"bk-det\"" + (laSide ? "" : " hidden") + "><div class=\"bk-edit\">" + ciEdit + "</div>" + infoView(b, true) + "</div>";
 }
 /** Version 55: "Why didn't it go ahead?" with the tracker's Lost reason list. Without the list it isn't asked (as before). */
 function laWhyHtml() {
@@ -621,11 +680,11 @@ function cnGrow(box) {
   const v = visualViewport, r = box.getBoundingClientRect(), bottom = v ? v.offsetTop + v.height : innerHeight;
   if (document.activeElement === box && box.selectionEnd === box.value.length && r.bottom > bottom) dlg.scrollTop += r.bottom - bottom + 12;
 }
-function cnSwitch(q) {
-  const on = laSide === "notes", has = !!txt(q.notes);
-  return "<div class=\"wm-track seg2 la-sw" + (has ? " has" : "") + "\" id=\"la-sw\" role=\"group\" aria-label=\"Steps or call notes\"><span aria-hidden=\"true\" class=\"thumb\"" + (on ? " data-at=\"right\"" : "") + "></span>" +
+function cnSwitch(q, booking) {
+  const on = !!laSide, has = !booking && !!txt(q.notes), k = booking ? "details" : "notes";      /* version 65: Steps | Details on a booking's page */
+  return "<div class=\"wm-track seg2 la-sw" + (has ? " has" : "") + "\" id=\"la-sw\" role=\"group\" aria-label=\"Steps or " + (booking ? "details" : "call notes") + "\"><span aria-hidden=\"true\" class=\"thumb\"" + (on ? " data-at=\"right\"" : "") + "></span>" +
     "<button type=\"button\" data-do=\"la-side\" data-side=\"\" data-fid=\"la-side-steps\" aria-pressed=\"" + !on + "\">Steps</button>" +
-    "<button type=\"button\" data-do=\"la-side\" data-side=\"notes\" data-fid=\"la-side-notes\" aria-pressed=\"" + on + "\"><i class=\"cn-dot\" aria-hidden=\"true\"></i>Notes</button></div>";
+    "<button type=\"button\" data-do=\"la-side\" data-side=\"" + k + "\" data-fid=\"la-side-" + k + "\" aria-pressed=\"" + on + "\">" + (booking ? "Details" : "<i class=\"cn-dot\" aria-hidden=\"true\"></i>Notes") + "</button></div>";
 }
 function cnSide(q) {
   const s = cnOf(q), fresh = s.text == null && !txt(s.was);
@@ -661,18 +720,19 @@ Object.assign(TAPS, {
   /* version 64: the list picker, and a booking's card opens the client */
   "tl-pick": () => pickShow(!pickOpen, true),
   "tl-list": el => pickList(el.dataset.list),
-  "bk-open": el => openSheet("b" + el.dataset.row),
+  "bk-open": el => openSheet("b" + el.dataset.row, false, "", "steps"),      /* version 65: the booking's page */
   /* version 59: Steps | Notes. The key slides, the side comes in; leaving Notes saves what is waiting, and makes any redraw that waited for the box */
   "la-side": el => {
-    const side = el.dataset.side === "notes" ? "notes" : "", q = whoOf(sheetFor); if (!q || side === laSide || !$("#la-sw", dlg)) return;
+    const side = ["notes", "details"].includes(el.dataset.side) ? el.dataset.side : "", q = whoOf(sheetFor), other = sheetFor[0] === "b" ? "#bk-det" : "#cn";
+    if (!q || side === laSide || !$("#la-sw", dlg)) return;
     const box = $("#cn-box", dlg); if (box && document.activeElement === box) box.blur();
     if (!side && laStale) { laStale = false; keepFocus(() => openSheet(sheetFor, true)); if (!$("#la-sw", dlg)) { laSide = ""; return; } }      /* caught up: booked, cancelled or gone has no switch */
     laSide = side;
     $$("[data-do=la-side]", dlg).forEach(b => b.setAttribute("aria-pressed", b.dataset.side === side));
     const thumb = $("#la-sw .thumb", dlg); if (side) thumb.dataset.at = "right"; else delete thumb.dataset.at;
-    const on = $(side ? "#cn" : "#la-steps", dlg); $(side ? "#la-steps" : "#cn", dlg).hidden = true; on.hidden = false;
+    const on = $(side ? other : "#la-steps", dlg); $(side ? "#la-steps" : other, dlg).hidden = true; on.hidden = false;
     slideIn(on, side ? "r" : "l");
-    if (side) cnGrow($("#cn-box", dlg)); else { const s = cn[cnKey(q)]; if (s && s.timer) cnSave(s); }
+    if (side === "notes") cnGrow($("#cn-box", dlg)); else if (!side) { const s = cn[cnKey(q)]; if (s && s.timer) cnSave(s); }
   },
   /* version 59: Event date | Newest in; the key slides and the list comes in from its side */
   "tl-sort": el => {
@@ -685,7 +745,7 @@ Object.assign(TAPS, {
   },
   "eqc-open": el => {
     const e = eqAll().find(x => x.q.row === +el.dataset.row); if (!e) return;
-    if (e.kind === "booked" && e.booking) { openSheet("b" + e.booking.row); return; }        /* a booked one: its booking */
+    if (e.kind === "booked" && e.booking) { openSheet("b" + e.booking.row, false, "", "steps"); return; }        /* a booked one: its booking's page (version 65) */
     openSheet("q" + e.q.row); sheetReturn = openClosed;                                       /* look A; closing it goes back to the list */
   },
   /* Call, Text, Instagram or Email (the link itself opens the phone, Messages, Instagram or email). New: moved to Waiting on
