@@ -1894,6 +1894,8 @@ body.hq-on input,body.hq-on textarea{-webkit-user-select:text;user-select:text} 
 .la-why-h{margin:14px 0 8px;font-size:15px;font-weight:800;color:#fff}
 .la-why-e{margin:8px 0 0;font-size:14.5px;font-weight:700;color:#FFD2CB}
 .la-why-e:empty{display:none}
+.la-note label{display:block}                    /* version 66: Other's box, two rows, in the booking reason box's look */
+.la-note .inp.long{min-height:0}
 .ci-review{padding:4px 0 6px}
 
 /* ======================================================================
@@ -2059,6 +2061,7 @@ button.et-h:active .et-n{transform:scale(.92)}
 .et-said{position:relative;display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 8px 6px 16px;border:1.5px solid var(--line);border-radius:16px;background:#1E1F22;overflow:hidden}
 .et-said .et-sc{color:#7FD3A2}
 .et-said span{flex:1;font-size:15px;font-weight:800;line-height:1.3}
+.et-said .et-cut{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}      /* version 66: a cancel's words on one line; a screen reader hears them all */
 .et-said .la-undo{flex:none;min-height:44px;margin:0;padding:0 18px}
 .et-said u{position:absolute;left:0;right:0;bottom:0;height:3px;background:#F1C22D;transform-origin:left;animation:etTimer 10s linear forwards}
 @keyframes etTimer{to{transform:scaleX(0)}}

@@ -512,12 +512,14 @@ function refundOf(b) {
   const kept = late ? f.received : Math.min(f.received, f.deposit || 0), bond = f.bond === "held" ? f.bondHeld : 0;
   return { paid: f.received, kept, bond, late, due: f.balanceDue, total: Math.max(0, f.received - kept) + bond };
 }
+/** Version 66: the reason box's label; with Other picked it asks for the words. */
+const cxLabel = () => isOther(cx.why) ? "What was the reason?" : "Reason for cancelling";
 function cancelPane(b) {
   const r = refundOf(b), line = (words, amount, cls) => "<div class=\"rl" + (cls ? " " + cls : "") + "\"><span>" + words + "</span><span>" + amount + "</span></div>";
   /* version 55: the tracker's Lost reason list, offered as chips above the reason box; a chip, words, or both make the reason */
   const list = settingsList("Lost reason");
   const reason = (list.length ? "<div class=\"fld cxfld cx-why\"><p class=\"flh\" id=\"cx-why-h\">Why didn’t it go ahead?</p>" + pickChips("cx-why", list, cx.why, "Why didn’t it go ahead?", "cx-why") + "</div>" : "") +
-    "<div class=\"fld cxfld\"><label for=\"cx-reason\">Reason for cancelling</label><textarea class=\"inp long wm-card\" id=\"cx-reason\" rows=\"3\" maxlength=\"300\" data-fid=\"cx-reason\">" + esc(cx.reason) + "</textarea></div>";
+    "<div class=\"fld cxfld\"><label for=\"cx-reason\">" + cxLabel() + "</label><textarea class=\"inp long wm-card\" id=\"cx-reason\" rows=\"3\" maxlength=\"300\" data-fid=\"cx-reason\">" + esc(cx.reason) + "</textarea></div>";
   if (isFree(b)) return reason + "<p class=\"cxnote\">A free event: nothing was paid, so there is nothing to refund. Confirm marks it cancelled.</p>";      /* version 46 */
   return reason +
     "<h3 class=\"sh\">The refund</h3><div class=\"rlines\">" + line("Hire paid so far", money(r.paid)) +
@@ -553,7 +555,9 @@ async function confirmCancel() {
   if (cx.mode === "cancel") {
     const words = cx.reason.trim(), why = settingsList("Lost reason").includes(cx.why) ? cx.why : "", refund = refundOf(b).total;
     const reason = why && words ? why + ": " + words : why || words;                  /* version 55: "Price: …", "Price" or the words */
-    if (!reason) { err.textContent = settingsList("Lost reason").length ? "Pick why it didn’t go ahead, or write the reason for cancelling." : "Write the reason for cancelling."; const box = $("#cx-reason", dlg); if (box) box.focus(); return; }
+    const wrong = isOther(why) && !words ? "Type the reason for cancelling."                 /* version 66: Other needs the words */
+      : !reason ? (settingsList("Lost reason").length ? "Pick why it didn’t go ahead, or write the reason for cancelling." : "Write the reason for cancelling.") : "";
+    if (wrong) { err.textContent = wrong; const box = $("#cx-reason", dlg); if (box) box.focus(); return; }
     arg.cancel = { reason, refund };
     change = data => { const m = data.bookings.find(x => x.row === row); if (!m) return; m.cancelled = "Yes"; m.cancelReason = reason; m.refund = refund; m.refundSent = ""; recount(data, m.invoice); };
     said = "Saved: cancelled. " + (refund > 0 ? "Refund " + money(refund) + " to send." : "No refund to send.");
@@ -577,6 +581,11 @@ Object.assign(TAPS, {
   "cx-month": el => { if (!cx) return; const n = cx.ym[0] * 12 + cx.ym[1] + +el.dataset.by; cx.ym = [Math.floor(n / 12), n % 12]; SHEETS.cancel.sync(); },
   "cx-day": el => { if (!cx || cx.saving) return; cx.date = el.dataset.day; SHEETS.cancel.sync(); },
   "cx-confirm": () => confirmCancel(),
-  "cx-why": el => { if (!cx || cx.saving) return; cx.why = el.dataset.v; pickedChip(el); const err = $("#err", dlg); if (err) err.textContent = ""; }
+  "cx-why": el => {
+    if (!cx || cx.saving) return; cx.why = el.dataset.v; pickedChip(el); const err = $("#err", dlg); if (err) err.textContent = "";
+    const box = $("#cx-reason", dlg), label = $("label[for=cx-reason]", dlg); if (!box || !label) return;
+    label.textContent = cxLabel();                                  /* version 66: Other asks for the words, with the keyboard up */
+    if (isOther(cx.why)) { box.focus({ preventScroll: true }); box.scrollIntoView({ block: "nearest", behavior: lessMotion() ? "auto" : "smooth" }); }
+  }
 });
 dlg.addEventListener("input", e => { if (sheetKind === "cancel" && cx && e.target.id === "cx-reason") { cx.reason = e.target.value; const err = $("#err", dlg); if (err) err.textContent = ""; } });
