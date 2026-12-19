@@ -2516,6 +2516,7 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 .et-pad .paybox+.et-book{margin-top:14px}
 .bk-links{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 16px;margin-top:6px}
 .bk-edit{display:flex;justify-content:flex-end;margin-top:14px}
-.hrow.ask .hq{flex-basis:110px}      /* Remove's ask: the day, the question and the amount stay on one line at 320 */
+.hrow.ask .hq{flex-basis:110px}      /* Remove's ask: the day, the question and the amount stay on one line at 320; Keep 44 px wide */
+.hrow.ask .hx{min-width:44px}
 .sfoot:not(.asking):has(.sfmain:empty):has(#said:empty):has(#err:empty){display:none}
 @media (min-width:1000px){.mleft #m-costs{margin:0 -20px}}
