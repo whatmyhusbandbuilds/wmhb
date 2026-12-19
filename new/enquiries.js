@@ -508,10 +508,11 @@ function laWhyHtml() {
       "<textarea class=\"inp long wm-card\" id=\"la-note\" rows=\"2\" maxlength=\"200\" data-fid=\"la-note\">" + esc(laNote) + "</textarea></div>" : "") +      /* version 66 */
     "<p class=\"la-why-e\" id=\"la-why-e\" role=\"alert\"></p>";
 }
-/** Version 66: the box, Keep it and Yes, cancel in view, above a phone's keyboard when it is up (as cnGrow keeps the notes' end). */
+/** Version 66: the box, Keep it and Yes, cancel in view, above a phone's keyboard when it is up (as cnGrow keeps the notes' end),
+    and 12 px inside the sheet's own bottom edge where it ends above the window (a laptop). */
 function laNoteInView(smooth) {
   const box = $("#la-note", dlg), keys = $("#dlg .la-ask-b"); if (!box || !keys || box.parentNode.hidden) return;
-  const v = visualViewport, top = Math.max(v ? v.offsetTop : 0, dlg.getBoundingClientRect().top), bottom = v ? v.offsetTop + v.height : innerHeight;
+  const v = visualViewport, d = dlg.getBoundingClientRect(), top = Math.max(v ? v.offsetTop : 0, d.top), bottom = Math.min(v ? v.offsetTop + v.height : innerHeight, d.bottom);
   const over = keys.getBoundingClientRect().bottom + 12 - bottom, room = box.parentNode.getBoundingClientRect().top - top;      /* never past the box's label */
   if (over > 0 && room > 0) dlg.scrollBy({ top: Math.min(over, room), behavior: smooth && !lessMotion() ? "smooth" : "auto" });
 }
