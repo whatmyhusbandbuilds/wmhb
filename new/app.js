@@ -903,6 +903,8 @@ function missedSay(res) {
 }
 /** Version 55: a Settings list (Lost reason, How they found us, Product, Review); empty when the tracker doesn't have it yet. */
 const settingsList = name => (((S.data && S.data.lists) || {})[name] || []).map(x => txt(x)).filter(Boolean);
+/** Version 66: the Lost reason list's "Other" (any capitals), which asks for the reason in words. */
+const isOther = v => /^other$/i.test(txt(v));
 /** Version 55: one of a list, picked with the docket's chips; a screen reader hears one group, named by label. */
 function pickChips(act, list, picked, label, fid, more) {
   return "<div class=\"dk-chips\" role=\"radiogroup\" aria-label=\"" + esc(label) + "\">" + list.map((t, i) => "<button type=\"button\" class=\"dk-chip\" role=\"radio\" aria-checked=\"" + (t === picked) + "\" data-do=\"" + act + "\" data-v=\"" + esc(t) + "\" data-fid=\"" + fid + "-" + i + "\"" + (more || "") + ">" + esc(t) + "</button>").join("") + "</div>";

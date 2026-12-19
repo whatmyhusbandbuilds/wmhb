@@ -127,8 +127,9 @@ const NEWER_ENQUIRY_FIELDS = NEWER_CLIENT_FIELDS.concat([REACHED]);
    dropdowns on these columns refuse anything else, so the script only ever writes a value on its Settings list, or empties the
    cell; with the list missing, nothing but empty is accepted. Each cell is written only when its heading is on the tracker: without it, a save leaves that cell out, does the rest, and says so in its answer
    (skipped: the headings). checkTracker lists the missing ones. A page from before version 55 sends none of them and saves as
-   it always did; Closed on is still written when it cancels an enquiry. */
-const LOST = { reason: 'Lost reason', closed: 'Closed on' };
+   it always did; Closed on is still written when it cancels an enquiry. Version 66: note = the words typed when the reason
+   is Other, in a column of their own (Lost reason is a dropdown of the Settings list). */
+const LOST = { reason: 'Lost reason', closed: 'Closed on', note: 'Lost reason note' };
 /* Version 59: an enquiry's call notes (Enquiries "Notes"), typed in the app during a call. Read and saved only when the heading
    is on the tracker; without it the read sends no notes and the app shows no notes. The text is never logged. */
 const CALL_NOTES = 'Notes';
@@ -1031,7 +1032,8 @@ function readEnquiries_(day, problems) {
       handle: String(cell('Handle or number')).trim(),
       lastReached: day(cell(REACHED)),                      // version 44: '' when empty, or not a date
       lostReason: String(cell(LOST.reason)).trim(),         // version 55: '' when empty, or the heading isn't there yet
-      closedOn: day(cell(LOST.closed))
+      closedOn: day(cell(LOST.closed)),
+      lostNote: String(cell(LOST.note)).trim()              // version 66: '' when empty, or the heading isn't there
     }, tab.col[CALL_NOTES] ? { notes: String(cell(CALL_NOTES)) } : {}));      // version 59: only with the heading, line breaks kept
   });
   return enquiries;
@@ -1197,9 +1199,10 @@ function emailAlert_(enquiry) {
 
 /* ---------- enquiries: the one-tap status picker ---------- */
 
-/** arg = {row, name, status, eventDate, keep, reason, closedOn}. Waiting on deposit also creates the booking. keep = true (version 46:
+/** arg = {row, name, status, eventDate, keep, reason, closedOn, note}. Waiting on deposit also creates the booking. keep = true (version 46:
     an Undo putting a status back) leaves Last reached out as it was. reason (version 55): why a cancelled enquiry didn't go ahead,
-    one of the Settings "Lost reason" list; closedOn: with keep, the Closed on day an Undo puts back. Call with the lock held. */
+    one of the Settings "Lost reason" list; closedOn: with keep, the Closed on day an Undo puts back. note (version 66): the words
+    typed with Other. Call with the lock held. */
 function setEnquiryStatus_(arg) {
   const status = String(arg.status || '').trim(), row = Number(arg.row);
   const lists = lists_();
@@ -1222,7 +1225,7 @@ function setEnquiryStatus_(arg) {
 
   const booking = status === 'Waiting on deposit' ? planBooking_(bookingFromEnquiry_(cell, arg.eventDate, lists), lists) : { id: '', row: 0, invoice: '', writes: [] };
   const skipped = [];
-  writeAll_(booking.writes.concat(closeWrites_(tab, row, status, booking.id, { keep: arg.keep === true, reason: arg.reason, closedOn: arg.closedOn, lists: lists, skipped: skipped })));      // version 47: the booking and the enquiry, all or nothing
+  writeAll_(booking.writes.concat(closeWrites_(tab, row, status, booking.id, { keep: arg.keep === true, reason: arg.reason, closedOn: arg.closedOn, note: arg.note, lists: lists, skipped: skipped })));      // version 47: the booking and the enquiry, all or nothing
   if (booking.row) folderAtBooking_(booking.row);
   SpreadsheetApp.flush();
   return { id: booking.id, row: booking.row, invoice: booking.invoice, skipped: skipped, data: read_(lists) };
@@ -1316,7 +1319,7 @@ function addEnquiry_(arg) {
 
 /**
  * The writes that set an enquiry's Status, What happened and Booking ID cells (version 47: for writeAll_, with the rest of the
- * save). more = {keep, reason, closedOn, lists, skipped}: keep = an Undo (Last reached out stays as it was).
+ * save). more = {keep, reason, closedOn, note, lists, skipped}: keep = an Undo (Last reached out stays as it was).
  */
 function closeWrites_(tab, row, status, bookingId, more) {
   const given = more || {}, lists = given.lists || {};
@@ -1325,11 +1328,13 @@ function closeWrites_(tab, row, status, bookingId, more) {
   /* version 44: Waiting on response means a reply went out, so today is the day they were last reached out to */
   if (status === 'Waiting on response' && tab.col[REACHED] && !given.keep) items.push({ heading: REACHED, type: 'date', text: today_() });
   /* version 55: a cancel keeps why (when the app says) and the day: today, or with an Undo the day it had before ('' for one
-     cancelled before there was a Closed on). Any other status empties both, so an enquiry set back to New isn't counted as lost. */
+     cancelled before there was a Closed on). Any other status empties both, so an enquiry set back to New isn't counted as lost.
+     Version 66: the Lost reason note the same way (a cancel without one empties it). */
   const cancelled = status === 'Cancelled', back = given.keep && typeof given.closedOn === 'string' && (given.closedOn === '' || realDay_(given.closedOn));
   return checked_(tab, row, items.concat(newerItems_(tab, [
     { heading: LOST.reason, type: 'list:Lost reason', text: cancelled ? typed_(given.reason, 120) : '' },
-    { heading: LOST.closed, type: 'date', text: cancelled ? (back ? given.closedOn : today_()) : '' }], given.skipped)), lists);
+    { heading: LOST.closed, type: 'date', text: cancelled ? (back ? given.closedOn : today_()) : '' },
+    { heading: LOST.note, type: 'text', text: cancelled ? typed_(given.note, 200) : '' }], given.skipped)), lists);
 }
 
 /** Version 55: of these items, the ones whose heading is on the tab. A missing one with something to write goes in skipped (the

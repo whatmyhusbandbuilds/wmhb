@@ -350,8 +350,9 @@ function reachButtons(q) {
    change (asked 10 Dec): Call or Text on a New enquiry also moves it to Waiting on response, in the one save that stamps the day. */
 /* laSaid = {id, text, undo, kind}: what was just done (undo: {status, lastReached} to put back, or null).
    laAsk = the enquiry row whose "Cancel …?" question is open. laHow = how an enquiry was last reached from this phone today.
-   laWhy = the reason picked in that question (version 55): the tracker's Lost reason list, and one is needed to cancel. */
-let laSaid = null, laAsk = 0, laUndoTimer = 0, laHow = {}, laWhy = "";
+   laWhy = the reason picked in that question (version 55): the tracker's Lost reason list, and one is needed to cancel.
+   laNote = the words typed with Other (version 66), kept while the question is open. */
+let laSaid = null, laAsk = 0, laUndoTimer = 0, laHow = {}, laWhy = "", laNote = "";
 const LA_UNDO_MS = 10000;                   /* what was done, with Undo, stays about 10 seconds */
 const laFirst = q => calendarName(txt(q.name)) || txt(q.name);
 /** "Book Mele in": the first name (a contact in brackets counts), or "them" for two people or a business. */
@@ -422,13 +423,14 @@ function lookAHtml(q) {
   const pillKey = k === "waiting" && due ? "due" : k, lines = etLines(q, e, f);
   const at = k === "booked" ? 3 : k === "waiting" ? 1 : k === "new" ? 0 : -1, st = i => off ? "off" : i < at ? "done" : i === at ? "now" : "next";
   const again = etAgain(q), notes = (k === "new" || k === "waiting") && "notes" in q;      /* version 59: no Notes heading, no switch */
+  const shut = isoDay(q.closedOn), lost = off && txt(q.lostReason) ? "Cancelled" + (shut ? " " + fmt(shut) : "") + ": " + txt(q.lostReason) + (txt(q.lostNote) ? ", " + txt(q.lostNote) : "") : "";      /* version 66 */
   const newBody = reachButtons(q) + "<button type=\"button\" class=\"linkbtn et-replied\" data-do=\"et-replied\" data-row=\"" + q.row + "\" data-fid=\"et-replied\">I’ve already replied</button>";
   const waitBody = etPips(f) + "<div class=\"et-two" + (again ? "" : " one") + "\"><button type=\"button\" class=\"k k-ivory\" data-do=\"la-follow\" data-row=\"" + q.row + "\" data-fid=\"la-follow\">Followed up</button>" + again + "</div>";
   const bookBody = "<button class=\"k " + (k === "new" ? "k-dark" : "k-gold") + " wide et-book\" type=\"button\" data-do=\"cs-keen\" data-who=\"q" + q.row + "\" data-fid=\"cs-keen\"><span>Book " + esc(bookWho(q)) + " in</span>" + etSvg("arrow", "et-ar") + "</button>";
   const backTo = (i, status) => off || (st(i) === "done" && k !== "booked") ? status : "";
   return "<div class=\"pk-k et-k\">Enquiry <span class=\"eq-pill\" data-s=\"" + pillKey + "\"><i aria-hidden=\"true\"></i>" + EQ_SHEET_PILL[pillKey] + "</span></div>" +
     "<h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">" + esc(q.name) + "</h2>" + (what ? "<p class=\"sub\">" + esc(what) + "</p>" : "") +
-    laDates(e) +
+    laDates(e, lost ? " <span class=\"la-d in\">" + etSvg("cross", "tl-i in", 16) + "<span>" + esc(lost) + "</span></span>" : "") +
     "<div class=\"la-how\">" + sourceTag(src, "q" + q.row) + (r.shown && r.shown !== src.source ? " <span class=\"la-c\">" + esc(r.shown) + "</span>" : "") + "</div>" +
     (notes ? cnSwitch(q) + "<div id=\"la-steps\"" + (laSide ? " hidden" : "") + ">" : "") +
     (full ? "<div class=\"warn\">Both guestbooks are out on " + fmt(e.day) + ". Check before booking " + esc(withoutBrackets(q.name)) + ".</div>" : "") +
@@ -442,7 +444,7 @@ function lookAHtml(q) {
 /** The row under everything: what was just done (with Undo), the cancel question, or the red Cancel enquiry link. */
 function etCxHtml(q) {
   const id = "q" + q.row, s = laSaid && laSaid.id === id ? laSaid : null, k = eqKind(q);
-  if (s) return "<div class=\"et-said\" role=\"status\">" + etSvg("check", "et-sc", 18) + "<span>" + esc(s.text) + "</span>" +
+  if (s) return "<div class=\"et-said\" role=\"status\">" + etSvg("check", "et-sc", 18) + "<span" + (s.kind === "cancel" ? " class=\"et-cut\"" : "") + ">" + esc(s.text) + "</span>" +
     (s.undo ? "<button type=\"button\" class=\"la-undo\" data-do=\"la-undo\" data-fid=\"la-undo\">Undo</button>" : "") + "<u aria-hidden=\"true\"></u></div>";
   if (laAsk === q.row) return "<div class=\"la-ask\" id=\"la-ask\" role=\"alertdialog\" aria-labelledby=\"la-ask-h\" aria-describedby=\"la-ask-p\"><p class=\"la-ask-h\" id=\"la-ask-h\">Cancel " + esc(laFirst(q)) + "’s enquiry?</p>" +
     "<p class=\"la-ask-p\" id=\"la-ask-p\">It leaves the Timeline and goes into Cancelled. You can set it back to New any time.</p>" + laWhyHtml() +
@@ -502,8 +504,20 @@ function bkPage(b) {
 function laWhyHtml() {
   const list = settingsList("Lost reason"); if (!list.length) return "";
   return "<p class=\"la-why-h\" id=\"la-why-h\">Why didn’t it go ahead?</p>" + pickChips("la-why", list, laWhy, "Why didn’t it go ahead?", "la-why") +
+    (list.some(isOther) ? "<div class=\"la-note\"" + (isOther(laWhy) ? "" : " hidden") + "><label class=\"la-why-h\" for=\"la-note\">What was the reason?</label>" +
+      "<textarea class=\"inp long wm-card\" id=\"la-note\" rows=\"2\" maxlength=\"200\" data-fid=\"la-note\">" + esc(laNote) + "</textarea></div>" : "") +      /* version 66 */
     "<p class=\"la-why-e\" id=\"la-why-e\" role=\"alert\"></p>";
 }
+/** Version 66: the box, Keep it and Yes, cancel in view, above a phone's keyboard when it is up (as cnGrow keeps the notes' end),
+    and 12 px inside the sheet's own bottom edge where it ends above the window (a laptop). */
+function laNoteInView(smooth) {
+  const box = $("#la-note", dlg), keys = $("#dlg .la-ask-b"); if (!box || !keys || box.parentNode.hidden) return;
+  const v = visualViewport, d = dlg.getBoundingClientRect(), top = Math.max(v ? v.offsetTop : 0, d.top), bottom = Math.min(v ? v.offsetTop + v.height : innerHeight, d.bottom);
+  const over = keys.getBoundingClientRect().bottom + 12 - bottom, room = box.parentNode.getBoundingClientRect().top - top;      /* never past the box's label */
+  if (over > 0 && room > 0) dlg.scrollBy({ top: Math.min(over, room), behavior: smooth && !lessMotion() ? "smooth" : "auto" });
+}
+if (window.visualViewport) visualViewport.addEventListener("resize", () => { const a = document.activeElement; if (a && a.id === "la-note") laNoteInView(); });
+dlg.addEventListener("input", e => { if (e.target.id === "la-note") laNote = e.target.value; });
 /** The foot: anything that went wrong (what was done shows in the row above, version 50). */
 function laFoot(id, wrong) {
   return "<div class=\"sfoot ci-vfoot la-foot\" id=\"sfoot\"><p class=\"said\" id=\"said\" role=\"status\"></p><p class=\"err\" id=\"err\" role=\"alert\">" + esc(wrong || "") + "</p></div>";
@@ -559,26 +573,26 @@ function laReach(row, restore) {
 /** Sets an enquiry's status at once; a tap while one saves waits its turn, and the newest wins (saveLatest). keep = Last reached
     out stays as it was (Undo, and a tap setting a step back); otherwise Waiting on response stamps today, as in version 44.
     lost (version 55) = { reason } for a cancel, and with keep (Undo) { reason, closedOn } as they were. A cancel's Closed on is
-    today; any other status empties both, as the script does. */
+    today; any other status empties both, as the script does. Version 66: lost.note, the words typed with Other, the same way. */
 function laStatus(row, status, keep, lost) {
   const q = enquiryAt(row), id = "q" + row; if (!q) return;
-  const now = x => ({ status: txt(x.status) || "New", what: txt(x.what), lastReached: txt(x.lastReached), lostReason: txt(x.lostReason), closedOn: txt(x.closedOn) });
+  const now = x => ({ status: txt(x.status) || "New", what: txt(x.what), lastReached: txt(x.lastReached), lostReason: txt(x.lostReason), closedOn: txt(x.closedOn), lostNote: txt(x.lostNote) });
   const before = now(q), cut = status === "Cancelled", back = keep && lost && typeof lost.closedOn === "string";
   const value = { status, what: cut ? "Cancelled" : "", lastReached: status === "Waiting on response" && !keep ? todayIso() : before.lastReached,
-    lostReason: cut ? txt(lost && lost.reason) : "", closedOn: cut ? (back ? lost.closedOn : todayIso()) : "" };
+    lostReason: cut ? txt(lost && lost.reason) : "", closedOn: cut ? (back ? lost.closedOn : todayIso()) : "", lostNote: cut ? txt(lost && lost.note) : "" };
   const get = () => { const x = enquiryAt(row); return x ? now(x) : before; };
   const set = v => { const x = enquiryAt(row); if (x && v) Object.assign(x, v); };
-  const arg = Object.assign({ row, name: txt(q.name), status }, keep ? { keep: true } : {}, cut && lost ? { reason: value.lostReason } : {}, cut && back ? { closedOn: lost.closedOn } : {});
+  const arg = Object.assign({ row, name: txt(q.name), status }, keep ? { keep: true } : {}, cut && lost ? { reason: value.lostReason } : {}, cut && back ? { closedOn: lost.closedOn } : {}, value.lostNote ? { note: value.lostNote } : {});
   return laNow(id, () => saveLatest("status" + row, "setEnquiryStatus", arg, value, get, set));
 }
 /** What a change can put back: the status and Last reached out as they are now, and why and when it was cancelled (version 55). */
-const laBefore = q => ({ status: txt(q.status) || "New", lastReached: isoDay(q.lastReached), lost: { reason: txt(q.lostReason), closedOn: isoDay(q.closedOn) } });
+const laBefore = q => ({ status: txt(q.status) || "New", lastReached: isoDay(q.lastReached), lost: { reason: txt(q.lostReason), closedOn: isoDay(q.closedOn), note: txt(q.lostNote) } });
 /** After a tap: focus on Undo (so a key user can take it back at once), or on the title. */
 const laFocusSaid = () => { const u = $("#dlg [data-fid=la-undo]"); if (u) focusQuietly(u); };
 /** Closes the question; focus goes back to Cancel enquiry. */
 function laKeep() {
   const id = sheetFor; if (!laAsk) return;
-  laAsk = 0; etCxRedraw(id, "[data-fid=et-cancel]");
+  laAsk = 0; laNote = ""; etCxRedraw(id, "[data-fid=et-cancel]");
 }
 /* Escape (or the back gesture) closes the question first, not the sheet */
 dlg.addEventListener("keydown", e => { if (e.key === "Escape" && laAsk && sheetKind === "client") { e.preventDefault(); e.stopPropagation(); laKeep(); } }, true);
@@ -795,13 +809,19 @@ Object.assign(TAPS, {
   /* Cancel enquiry: the row becomes the question (version 46's), nothing changes until Yes, cancel */
   "et-cancel": () => {
     const q = whoOf(sheetFor); if (!q || sheetFor[0] !== "q") return;
-    laAsk = q.row; laWhy = ""; laSaid = null; clearTimeout(laUndoTimer);
+    laAsk = q.row; laWhy = ""; laNote = ""; laSaid = null; clearTimeout(laUndoTimer);
     etCxRedraw(sheetFor, "[data-fid=la-keep]");
     const box = $("#dlg .la-ask"); if (box) box.scrollIntoView({ block: "nearest", behavior: !lessMotion() ? "smooth" : "auto" });
   },
   "la-keep": () => laKeep(),
-  /* version 55: a reason picked; it alone is picked, and any "pick one" line goes */
-  "la-why": el => { if (!laAsk) return; laWhy = el.dataset.v; pickedChip(el); const e = $("#la-why-e", dlg); if (e) e.textContent = ""; },
+  /* version 55: a reason picked; it alone is picked, and any "pick one" line goes. Version 66: Other shows the box and puts the
+     keyboard there in the same tap; another reason hides it, keeping the words */
+  "la-why": el => {
+    if (!laAsk) return; laWhy = el.dataset.v; pickedChip(el); const e = $("#la-why-e", dlg); if (e) e.textContent = "";
+    const box = $("#la-note", dlg); if (!box) return;
+    box.parentNode.hidden = !isOther(laWhy);
+    if (!box.parentNode.hidden) { box.focus({ preventScroll: true }); laNoteInView(true); }
+  },
   "la-yes": () => {
     const id = sheetFor, q = whoOf(id); if (!q || !laAsk) return;
     const list = settingsList("Lost reason");
@@ -810,8 +830,14 @@ Object.assign(TAPS, {
       const first = $("#dlg [data-do=la-why]"); if (first) focusForKeys(first);
       return;
     }
-    const was = laBefore(q), reason = list.length ? laWhy : ""; laAsk = 0; laWhy = "";
-    laSay(id, reason ? "Cancelled: " + reason + "." : "Cancelled.", { status: was.status }, "status");
-    laStatus(q.row, "Cancelled", false, { reason }); laFocusSaid();
+    const other = isOther(laWhy), note = other ? laNote.trim() : "";
+    if (other && !note) {                                  /* version 66: Other needs the words */
+      const e = $("#la-why-e", dlg), box = $("#la-note", dlg); if (e) e.textContent = "Type the reason, then Yes, cancel.";
+      if (box) box.focus({ preventScroll: true });
+      return;
+    }
+    const was = laBefore(q), reason = list.length ? laWhy : ""; laAsk = 0; laWhy = ""; laNote = "";
+    laSay(id, reason ? "Cancelled: " + reason + (note ? ", " + note : "") + (/[.!?]$/.test(note) ? "" : ".") : "Cancelled.", { status: was.status }, "cancel");
+    laStatus(q.row, "Cancelled", false, note ? { reason, note } : { reason }); laFocusSaid();
   }
 });

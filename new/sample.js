@@ -70,7 +70,7 @@ function demoAnswer(fn, arg) {
       phone: "", email: "", insta: "", source: "", referredBy: "", hostHours: 0, noPowerPoint: "", eventDay: Object.assign({}, day), videos: {}, designs: Object.assign({}, design, { files: { screen: "", sticker: "", top: "", bottom: "" } })      /* each its own: the design's file ids (version 33: the screen and the sticker page; version 32's top and bottom empty) */
     }, more || {});
     const on = (b, eventDay, designs) => { Object.assign(b.eventDay, eventDay || {}); Object.assign(b.designs, designs || {}); return b; };
-    const eq = (row, name, contact, type, date, message, status, what, bookingId, gotInTouch, handle, lastReached) => ({ row, received: at(-row), name, contact, type, date, message, status, what: what || "", bookingId: bookingId || "", gotInTouch: gotInTouch || "", handle: handle || "", lastReached: lastReached || "", lostReason: "", closedOn: "" });
+    const eq = (row, name, contact, type, date, message, status, what, bookingId, gotInTouch, handle, lastReached) => ({ row, received: at(-row), name, contact, type, date, message, status, what: what || "", bookingId: bookingId || "", gotInTouch: gotInTouch || "", handle: handle || "", lastReached: lastReached || "", lostReason: "", closedOn: "", lostNote: "" });
     const pay = (days, inv, amount, what) => ({ date: at(days), invoice: ref("INV", inv), amount, what, note: "", removed: "" });
     const cost = (days, what, type, amount, inv, more) => Object.assign({ date: at(days), what, type, amount, invoice: inv ? ref("INV", inv) : "", notes: "", removed: "", receipt: "", items: [], product: "" }, more || {});
     demoDb = {
@@ -233,12 +233,15 @@ function demoAnswer(fn, arg) {
   /* version 55: a heading the tracker doesn't have yet (demoDb.missing, for checking) is left out of a save, and the answer says so */
   const skipped = [], hasHeading = h => !(db.missing || []).includes(h);
   const fromList = (name, v) => { if (v && !(db.lists[name] || []).includes(v)) throw told("\"" + v + "\" is not an option for " + name + " on the Settings tab."); return v; };      /* as the tracker's dropdowns: on the list, or empty */
-  /* as closeWrites_ in Code.gs: a cancel keeps why and the day (with an Undo, the day it had); any other status empties both */
+  /* as closeWrites_ in Code.gs: a cancel keeps why and the day (with an Undo, the day it had), and the words typed with Other
+     (version 66); any other status empties all three */
   const closeLost = (q, status, a) => {
     const cancelled = status === "Cancelled", back = a.keep && typeof a.closedOn === "string" && (a.closedOn === "" || /^\d{4}-\d{2}-\d{2}$/.test(a.closedOn));
     const reason = cancelled ? fromList("Lost reason", typed(a.reason, 120)) : "", closed = cancelled ? (back ? a.closedOn : t) : "";
+    const note = cancelled ? noFormula("Lost reason note", typed(a.note, 200)) : "";
     if (hasHeading("Lost reason")) q.lostReason = reason; else if (reason) skipped.push("Lost reason");
     if (hasHeading("Closed on")) q.closedOn = closed; else if (closed) skipped.push("Closed on");
+    if (hasHeading("Lost reason note")) q.lostNote = note; else if (note) skipped.push("Lost reason note");
   };
   /* the tracker's Deposit formula (version 20): up to INV-0008 the first $150; otherwise the package's Deposit words, or for
      Custom the deposit of the packages for the same kind of event; a share of the total is rounded to the nearest $50 */
