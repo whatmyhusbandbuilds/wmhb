@@ -66,7 +66,7 @@ function demoAnswer(fn, arg) {
     const day = { hours: "3", powerPoint: "Yes", setupTime: "", startTime: "", runningIt: "", venueConfirmed: "", powerSorted: "", feePaid: "", bondPaid: "", designApproved: "", startSet: "", packed: "", packedItems: "", notes: "" };
     const design = { customBoard: "", board: "", screen: "", canva: "", stickerPrinted: "", names: "", line2: "", defaultWording: "", thanksWording: "", colours: "", notes: "", photos: "", madeOn: "" };
     const bk = (row, inv, client, date, type, venue, pkg, price, more) => Object.assign({
-      row, id: ref("B", row - 4), invoice: ref("INV", inv), client, date, type, venue, suburb: "", region: "Auckland", pkg, customPrice: price, cancelled: "", notes: "", gotInTouch: "", handle: "", cancelReason: "", refund: "", refundSent: "",
+      row, id: ref("B", row - 4), invoice: ref("INV", inv), client, date, type, venue, suburb: "", region: "Auckland", pkg, customPrice: price, cancelled: "", notes: "", gotInTouch: "", handle: "", cancelReason: "", refund: "", refundSent: "", cancelledOn: "",
       phone: "", email: "", insta: "", source: "", referredBy: "", hostHours: 0, noPowerPoint: "", eventDay: Object.assign({}, day), videos: {}, designs: Object.assign({}, design, { files: { screen: "", sticker: "", top: "", bottom: "" } })      /* each its own: the design's file ids (version 33: the screen and the sticker page; version 32's top and bottom empty) */
     }, more || {});
     const on = (b, eventDay, designs) => { Object.assign(b.eventDay, eventDay || {}); Object.assign(b.designs, designs || {}); return b; };
@@ -94,7 +94,7 @@ function demoAnswer(fn, arg) {
         on(bk(11, 7, "Mele", at(150), "Engagement party", "", "Celebration hire", 900, { priced: true, noPowerPoint: "Yes", email: "mele@example.com", invoiceSent: at(-10), gotInTouch: "TikTok", handle: "@sample.mele" })),
         on(bk(12, 8, "Glow Studio (Mia)", at(9), "Brand / corporate", "To confirm, likely their studio", "Corporate half day", 910, { travelFee: 80, phone: "09 555 0100", gotInTouch: "Messenger", handle: "sample.glowstudio",
           notes: "Brand colours on the board: black and gold\nInvoice the studio, not Mia" }), { runningIt: "Aadil" }),
-        bk(13, 9, "Kiri", at(20), "Birthday", "", "Celebration hire", 450, { cancelled: "Yes", cancelReason: "Changed plans", refund: 0 }),
+        bk(13, 9, "Kiri", at(20), "Birthday", "", "Celebration hire", 450, { cancelled: "Yes", cancelReason: "Changed plans", refund: 0, cancelledOn: at(-1) }),
         on(bk(14, 10, "Aroha", at(30), "Birthday", "Beach Club", "Celebration hire", 910, { email: "aroha@example.com", emailDraft: "sampledraft1", emailThread: "samplethread1", phone: "021 555 0166", gotInTouch: "Instagram", handle: "@sample.aroha" }), {},
           { stickerWidth: 450, files: { screen: "", sticker: "sampledesignfile000201", top: "", bottom: "" } }),      /* version 35: a sticker page with a mark above the wording, at 450 mm */
         /* version 37: a second booking on Tane Rewi's day, so the guestbooks show: Tane (INV-0004) has A, Priya B */
@@ -119,7 +119,9 @@ function demoAnswer(fn, arg) {
         bk(25, 20, "Sina", at(19), "Birthday", "Sample Bowls Club", "Celebration hire", 910, { invoiceSent: at(-10), gotInTouch: "Instagram", handle: "@sample.sina" }),
         on(bk(26, 21, "Ana", at(12), "Birthday", "Sample Marae", "Celebration hire", 450, { invoiceSent: at(-30), gotInTouch: "Text or call", handle: "021 555 0144" }), { venueConfirmed: "Yes" }),
         on(bk(27, 22, "Tia", at(10), "Engagement party", "Sample Boathouse", "Celebration hire", 910, { invoiceSent: at(-25), gotInTouch: "Email", email: "tia@example.com" }), { venueConfirmed: "Yes", designApproved: "Yes" }),
-        on(bk(28, 23, "Nikau", at(45), "Birthday", "Sample Hall", "Celebration hire", 910, { invoiceSent: at(-20), gotInTouch: "Instagram", handle: "@sample.nikau" }), { venueConfirmed: "Yes", setupTime: "5:00 PM", startTime: "6:00 PM", designApproved: "Yes" }, { stickerPrinted: "Yes" })
+        on(bk(28, 23, "Nikau", at(45), "Birthday", "Sample Hall", "Celebration hire", 910, { invoiceSent: at(-20), gotInTouch: "Instagram", handle: "@sample.nikau" }), { venueConfirmed: "Yes", setupTime: "5:00 PM", startTime: "6:00 PM", designApproved: "Yes" }, { stickerPrinted: "Yes" }),
+        /* version 67: a cancelled booking with its refund still to send, for the Cancelled list's second card */
+        bk(29, 24, "Pania and Leo", at(40), "Wedding", "Sample Garden Venue", "Forever", 1170, { cancelled: "Yes", cancelReason: "Price", refund: 350, cancelledOn: at(-5), gotInTouch: "Email", email: "panialeo@example.com" })
       ],
       enquiries: [
         eq(2, "Rangi", "Instagram @sample.rangi", "Wedding", "", "", "Cancelled", "Cancelled"),
@@ -450,7 +452,12 @@ function demoAnswer(fn, arg) {
       });
       (arg.payments || []).forEach(p => { if (!(num(p.amount) > 0)) throw told("A payment needs an amount above zero."); });
       if ("date" in arg && !/^\d{4}-\d{2}-\d{2}$/.test(arg.date || "")) throw told("Pick the new event date.");
-      if (arg.cancel && !String(arg.cancel.reason || "").trim()) throw told("Say why the booking is cancelled.");
+      /* version 67: a set back, and the Undo of one (a cancel with keep: the days as they were, '' for none), as saveClient_ */
+      const keep = arg.cancel && arg.cancel.keep && typeof arg.cancel.keep === "object" ? arg.cancel.keep : null, realDay = v => /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(ms(v)) && addDays(v, 0) === v;
+      if (arg.cancel && arg.restore) throw told("A booking can be cancelled or set back, not both at once.");
+      if (arg.cancel && !keep && !String(arg.cancel.reason || "").trim()) throw told("Say why the booking is cancelled.");
+      if (keep && [keep.refundSent, keep.cancelledOn].some((v, i) => v && !realDay(v) && !(i === 0 && v === "Yes"))) throw told("The days to put back aren’t real days.");
+      if (arg.restore && b.cancelled !== "Yes") throw told("It isn’t cancelled.");
       const hold = "holdUntil" in arg ? String(arg.holdUntil == null ? "" : arg.holdUntil).trim() : null;      /* version 49: Money "Hold until" */
       if (hold && !/^\d{4}-\d{2}-\d{2}$/.test(hold)) throw told("Pick the day to hold the date until.");
       /* the info sheet's Edit (version 30), checked as saveClient_ does */
@@ -472,14 +479,19 @@ function demoAnswer(fn, arg) {
       });
       const review = "review" in arg ? fromList("Review", typed(arg.review, 120)) : null;      /* version 55: did a review come in (the Videos tab) */
       if (review != null && !hasHeading("Review")) { if (review) skipped.push("Review"); }
-      if (!removing.length && !(arg.payments || []).length && !arg.source && !("date" in arg) && !arg.cancel && !("refundSent" in arg) && !Object.keys(details).length && !("notes" in arg) && !Object.keys(arg.times || {}).length && hold == null && review == null) throw told("There is nothing to save.");
+      if (!removing.length && !(arg.payments || []).length && !arg.source && !("date" in arg) && !arg.cancel && !arg.restore && !("refundSent" in arg) && !Object.keys(details).length && !("notes" in arg) && !Object.keys(arg.times || {}).length && hold == null && review == null) throw told("There is nothing to save.");
       if (review != null && hasHeading("Review")) b.videos = Object.assign({}, b.videos, { review });
       removing.forEach(x => { x.removed = t; });
       (arg.payments || []).forEach(p => db.payments.push({ date: t, invoice: b.invoice, amount: num(p.amount), what: p.what, note: "", removed: "" }));
       more = { rows: (arg.payments || []).map((p, i) => 5 + db.payments.length - arg.payments.length + i) };
       if (arg.source) { b.gotInTouch = arg.source.source || ""; b.handle = noFormula("Handle or number", typed(arg.source.handle, 80)); }
       if ("date" in arg) b.date = arg.date;
-      if (arg.cancel) { b.cancelled = "Yes"; b.cancelReason = String(arg.cancel.reason).trim(); b.refund = num(arg.cancel.refund); b.refundSent = ""; }
+      if (arg.cancel) {
+        const on = keep ? keep.cancelledOn || "" : t;
+        b.cancelled = "Yes"; b.cancelReason = String(arg.cancel.reason || "").trim(); b.refund = keep && arg.cancel.refund === "" ? "" : num(arg.cancel.refund); b.refundSent = keep ? keep.refundSent || "" : "";
+        if (hasHeading("Cancelled on")) b.cancelledOn = on; else if (on) skipped.push("Cancelled on");
+      }
+      if (arg.restore) Object.assign(b, { cancelled: "", cancelReason: "", refund: "", refundSent: "" }, hasHeading("Cancelled on") ? { cancelledOn: "" } : {});
       if ("refundSent" in arg) b.refundSent = arg.refundSent ? t : "";
       if (hold != null) b.holdUntil = hold;
       Object.keys(details).forEach(k => { b[DETAILS[k]] = details[k]; });
@@ -569,7 +581,7 @@ function demoAnswer(fn, arg) {
     return Object.assign({}, b, {
       /* version 39: the Money tab's extras under the names the tracker's read gives them */
       highlightReel: b.highlightReel != null ? b.highlightReel : b.highlight || "", customDesign: b.customDesign != null ? b.customDesign : b.customBoard || "",
-      status, total, received, owing, deposit: formulaDeposit(b), nextStep: status === "Waiting on deposit" ? "Get deposit" : status === "Deposit received" ? "Balance due"
+      status, total, received, owing, deposit: formulaDeposit(b), cancelledOn: hasHeading("Cancelled on") ? b.cancelledOn || "" : "", nextStep: status === "Waiting on deposit" ? "Get deposit" : status === "Deposit received" ? "Balance due"
         : status === "Done" ? (!txt((b.videos || {}).sent) ? "Send videos" : /^(none yet)?$/i.test(txt((b.videos || {}).review)) ? "Ask for review" : "") : "",      /* version 53: what the Dashboard's Today reads; version 56: None yet as empty, as the tracker's formula */
       bond: of(db.payments, b.invoice, "Bond back") ? "Returned" : of(db.payments, b.invoice, "Bond in") ? "Held" : "", costs: of(db.expenses, b.invoice)
     });

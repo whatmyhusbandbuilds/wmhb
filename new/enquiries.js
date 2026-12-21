@@ -83,19 +83,20 @@ function eqCard(e) {
   return "<li class=\"tl-it\"><button type=\"button\" class=\"tl-card" + (due ? " due" : "") + "\" data-do=\"tl-open\" data-row=\"" + e.q.row + "\" data-fid=\"tl-" + e.q.row + "\" aria-haspopup=\"dialog\">" +
     "<span class=\"tl-box\"><small>Event</small> " + box + "</span> " +
     "<span class=\"tl-mid\"><span class=\"tl-n\">" + esc(e.name) + "</span> " + (what ? "<span class=\"tl-s\">" + esc(what) + "</span> " : "") +
-    eqDateLines(e, "tl-d") + (txt(e.q.notes) ? " <span class=\"tl-d tl-cn\">" + CN_ICON + "<span>Call notes</span></span>" : "") +      /* version 59 */
+    eqDateLines(e, "tl-d") + (e.kind === "cancelled" ? cxLine(cxWords(isoDay(e.q.closedOn), eqWhy(e.q)), "tl-d") : "") + (txt(e.q.notes) ? " <span class=\"tl-d tl-cn\">" + CN_ICON + "<span>Call notes</span></span>" : "") +      /* version 59 */
     (due ? " <span class=\"tl-due\">⚠ Follow up: no reply for " + f.days + " " + eqPlural(f.days, "day") + "</span>" : ok ? " <span class=\"tl-ok\">✓ " + esc(ok) + "</span>" : "") + "</span> " +
     "<span class=\"tl-st tl-" + e.kind + "\">" + EQ_PILL[e.kind] + "</span></button></li>";
 }
 function timelineHtml() {
   const s = listSort(), what = eqList === "enq" ? "enquiries" : eqList === "waiting" ? "bookings waiting on a deposit" : "bookings";
   return (phone() ? "<div class=\"tl-head ph\">" + pickHtml(false) + "<span class=\"tl-open\">" + esc(listCount(eqList)) + "</span></div>" : "") +
-    (eqList === "past" ? "" : "<div class=\"wm-track seg2 tl-sort\" role=\"group\" aria-label=\"Sort the " + what + " by\"><span aria-hidden=\"true\" class=\"thumb\" id=\"tl-thumb\"" + (s ? " data-at=\"right\"" : "") + "></span>" +
+    (eqList === "past" || eqList === "cancelled" ? "" : "<div class=\"wm-track seg2 tl-sort\" role=\"group\" aria-label=\"Sort the " + what + " by\"><span aria-hidden=\"true\" class=\"thumb\" id=\"tl-thumb\"" + (s ? " data-at=\"right\"" : "") + "></span>" +
       [["", "Event date"], ["new", eqList === "enq" ? "Newest in" : "Newest"]].map(([k, w]) => "<button type=\"button\" data-do=\"tl-sort\" data-sort=\"" + k + "\" data-fid=\"tl-sort-" + (k || "event") + "\" aria-pressed=\"" + (s === k) + "\">" + w + "</button>").join("") + "</div>") +
     "<div id=\"tl-body\">" + tlBody() + "</div>";
 }
 /** Under the switch (version 59): the key, the open enquiries by event date or newest in, and the row for the closed ones. */
 function tlBody() {
+  if (eqList === "cancelled") return cxBody();
   if (eqList !== "enq") return bkBody(eqList);
   const all = eqAll(), open = all.filter(e => e.kind === "new" || e.kind === "waiting");
   const n = k => all.filter(e => e.kind === k).length, closed = [["cancelled", "Cancelled"], ["booked", "Booked"]].filter(([k]) => n(k)).map(([k, w]) => w + " " + n(k));
@@ -160,8 +161,8 @@ SCREENS.enquiries = {
    - Booked: the deposit is in. Events still to come, and past ones still open (a balance owing or a bond to give back). The pill
      says Paid or Part paid; the card says how much is paid, what is left and when, what is still to do. Newest is by the day
      the first payment came in.
-   Which list is picked, and each list's Event date | Newest, are kept on this device. */
-const EQ_LISTS = [["enq", "Enquiries"], ["waiting", "Waiting on deposit"], ["booked", "Booked"], ["past", "Past events"]];
+   Which list is picked, and each list's Event date | Newest, are kept on this device. Version 67: Cancelled, the fifth (cxBody). */
+const EQ_LISTS = [["enq", "Enquiries"], ["waiting", "Waiting on deposit"], ["booked", "Booked"], ["past", "Past events"], ["cancelled", "Cancelled"]];
 const keptVal = (k, ok, d) => { try { const v = localStorage.getItem(k); return v != null && ok(v) ? v : d; } catch (e) { return d; } };
 const keepVal = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 let eqList = keptVal("wmhb2.eqList", v => EQ_LISTS.some(x => x[0] === v), "enq");
@@ -169,17 +170,19 @@ const bkSorts = { waiting: keptVal("wmhb2.eqSort.waiting", () => true, "new") ==
 const listSort = () => eqList === "enq" ? eqSort : bkSorts[eqList];
 let pickOpen = false;
 
-/** The bookings for a list, each with what its card and the timeline need. Version 65: an event that has been is on Past events only. */
+/** The bookings for a list, each with what its card and the timeline need. Version 65: an event that has been is on Past events
+    only. Version 67: the cancelled ones are on Cancelled only. */
 function bkAll(which) {
   return (S.data.bookings || []).filter(b => txt(b.client)).map(b => ({ b, f: moneyOf(b) }))
-    .filter(x => !x.f.cancelled && (which === "past" ? x.f.past : !x.f.past && (which === "waiting") === (x.f.stage === "waiting")))
+    .filter(x => which === "cancelled" ? x.f.cancelled : !x.f.cancelled && (which === "past" ? x.f.past : !x.f.past && (which === "waiting") === (x.f.stage === "waiting")))
     .map(x => {
       const day = x.f.date || null, inv = txt(x.b.invoice), sent = /^\d{4}-\d{2}-\d{2}$/.test(txt(x.b.invoiceSent)) ? x.b.invoiceSent : "";
       const paid = ((S.payBy || {})[inv] || []).filter(p => p.what === "Hire" && isoDay(p.date)).map(p => isoDay(p.date)).sort()[0] || "";
       return Object.assign(x, { day, month: null, key: day, name: txt(x.b.client), inv, asked: which === "waiting" ? sent : paid, sent });
     });
 }
-const listCount = k => { if (k === "enq") return eqAll().filter(e => e.kind === "new" || e.kind === "waiting").length + " open"; const n = bkAll(k).length; return n + (k === "waiting" ? " waiting" : k === "past" ? " past" : " booked"); };
+const listCount = k => { if (k === "enq") return eqAll().filter(e => e.kind === "new" || e.kind === "waiting").length + " open";
+  const n = bkAll(k).length + (k === "cancelled" ? eqAll().filter(e => e.kind === "cancelled").length : 0); return n + " " + ({ waiting: "waiting", past: "past", cancelled: "cancelled" }[k] || "booked"); };
 const listName = k => EQ_LISTS.find(x => x[0] === k)[1];
 
 /* ---------- the picker ---------- */
@@ -252,10 +255,14 @@ function bkPaid(x, page) {
   return [so + money(f.owing) + " to pay", ""];
 }
 function bkCard(x) {
-  const b = x.b, f = x.f, waiting = f.stage === "waiting" && !f.past, venue = venueUnknown(b.venue) ? "" : txt(b.venue), what = [txt(b.type), venue].filter(Boolean).join(", ");
+  const b = x.b, f = x.f, off = f.cancelled, waiting = !off && f.stage === "waiting" && !f.past, venue = venueUnknown(b.venue) ? "" : txt(b.venue), what = [txt(b.type), venue].filter(Boolean).join(", ");
   const e = { day: x.day, month: null }, box = x.day ? "<b>" + dParts(x.day).d + "</b> <span>" + dParts(x.day).mo + "</span>" : "<b>?</b> <span>no date</span>";
   let lines = "", late = false;
-  if (waiting) {
+  if (off) {                                                         /* version 67: on Cancelled, when and why, and the refund */
+    const r = num(b.refund), sent = txt(b.refundSent);
+    lines += cxLine(cxWords(isoDay(b.cancelledOn), txt(b.cancelReason)), "tl-d");
+    if (r > 0) lines += sent ? bkLine(BK_MONEY, "Refund " + money(r) + " sent" + (isoDay(sent) ? " " + dayMon(isoDay(sent)) : ""), "mo") : " <span class=\"tl-amb\">Refund " + money(r) + " to send</span>";
+  } else if (waiting) {
     lines += bkLine(BK_MAIL, bkMail(x, d => dParts(d).d + " " + dParts(d).mo), "in");
     const dp = bkDeposit(x); late = dp[1] === "late";
     lines += dp[1] === "late" ? " <span class=\"tl-due\">⚠ " + esc(dp[0]) + "</span>" : dp[1] === "over" ? " <span class=\"tl-amb\">" + esc(dp[0]) + "</span>" : bkLine(BK_MONEY, dp[0], "mo");
@@ -267,9 +274,9 @@ function bkCard(x) {
     const i = !f.past && (S.items || []).find(y => y.id === "b" + b.row), left = i && todoNames(i);
     if (left) lines += bkLine(BK_TODO(), "To do: " + left, "td");
   }
-  const pill = waiting ? ["dep", "Waiting"] : bkPill(f);
+  const pill = off ? ["cancelled", "Cancelled"] : waiting ? ["dep", "Waiting"] : bkPill(f);
   return "<li class=\"tl-it\"><button type=\"button\" class=\"tl-card bk" + (late ? " due" : "") + "\" data-do=\"bk-open\" data-row=\"" + b.row + "\" data-fid=\"bk-" + b.row + "\" aria-haspopup=\"dialog\">" +
-    "<span class=\"tl-box" + (waiting ? "" : " solid") + "\"><small>Event</small> " + box + "</span> " +
+    "<span class=\"tl-box" + (waiting || off ? "" : " solid") + "\"><small>Event</small> " + box + "</span> " +
     "<span class=\"tl-mid\"><span class=\"tl-n\">" + esc(x.name) + (x.inv ? " <span class=\"tl-inv\">" + esc(x.inv) + "</span>" : "") + "</span> " + (what ? "<span class=\"tl-s\">" + esc(what) + "</span> " : "") +
     "<span class=\"tl-d ev\">" + EQ_CAL + "<span>" + esc(x.day ? fmt(x.day) + ", " + eqWhen(x.day) : "No date yet") + "</span></span>" + lines + "</span> " +
     "<span class=\"tl-st tl-" + pill[0] + "\">" + pill[1] + "</span></button></li>";
@@ -296,10 +303,31 @@ function bkBody(which) {
 /** Version 65: Past events, the most recent first under a heading for each month; anything still open first, under Still to finish. */
 function pastHtml(list) {
   const recent = (a, b) => a.day < b.day ? 1 : a.day > b.day ? -1 : a.name.localeCompare(b.name, "en-NZ", { sensitivity: "base" });
-  const head = words => "<li class=\"tl-month\"><i class=\"tl-mk dot\" aria-hidden=\"true\"></i><h3>" + esc(words) + "</h3></li>", open = list.filter(x => bkLeft(x.f)).sort(recent);
-  let h = open.length ? head("Still to finish") + open.map(bkCard).join("") : "", at = "";
-  list.filter(x => !bkLeft(x.f)).sort(recent).forEach(x => { const m = x.day.slice(0, 7); if (m !== at) { at = m; h += head(MONTHS[+m.slice(5, 7) - 1] + " " + m.slice(0, 4)); } h += bkCard(x); });
+  const open = list.filter(x => bkLeft(x.f)).sort(recent);
+  let h = open.length ? tlHead("Still to finish") + open.map(bkCard).join("") : "", at = "";
+  list.filter(x => !bkLeft(x.f)).sort(recent).forEach(x => { const m = x.day.slice(0, 7); if (m !== at) { at = m; h += tlHead(MONTHS[+m.slice(5, 7) - 1] + " " + m.slice(0, 4)); } h += bkCard(x); });
   return h || "<li class=\"tl-gap\">No past events yet.</li>";
+}
+
+const tlHead = words => "<li class=\"tl-month\"><i class=\"tl-mk dot\" aria-hidden=\"true\"></i><h3>" + esc(words) + "</h3></li>";
+
+/* ---------- version 67 (Aadil, 21 Dec 2026): Cancelled, the fifth list ----------
+   Cancelled bookings under Bookings, then cancelled enquiries under Enquiries, each newest cancel first (Clients "Cancelled on",
+   Enquiries "Closed on"); those with no day kept go last, soonest event first. A booking's card opens its page, where it can be
+   set back; an enquiry's opens its page, as from Cancelled and booked. An enquiry that became a booking is booked, not here. */
+/** "Cancelled Mon 21 Dec: Price", "Cancelled: Price" or "Cancelled Mon 21 Dec"; "" with neither kept. */
+const cxWords = (day, why) => day || why ? "Cancelled" + (day ? " " + fmt(day) : "") + (why ? ": " + why : "") : "";
+/** An enquiry's why, as version 66 says it: the reason, and the words typed with Other after a comma. "" with no reason. */
+const eqWhy = q => txt(q.lostReason) ? txt(q.lostReason) + (txt(q.lostNote) ? ", " + txt(q.lostNote) : "") : "";
+/** The line with the cross: cls "tl-d" on a card, "la-d" on a page. */
+const cxLine = (words, cls) => words ? " <span class=\"" + cls + " in\">" + etSvg("cross", "tl-i in", 16) + "<span>" + esc(words) + "</span></span>" : "";
+const cxDay = x => isoDay(x.q ? x.q.closedOn : x.b.cancelledOn);
+function cxBody() {
+  const order = (a, b) => { const p = cxDay(a), q = cxDay(b), ka = a.key || "~", kb = b.key || "~";
+    return p !== q ? (!p ? 1 : !q ? -1 : p < q ? 1 : -1) : ka !== kb ? (ka < kb ? -1 : 1) : a.name.localeCompare(b.name, "en-NZ", { sensitivity: "base" }); };
+  const bks = bkAll("cancelled").sort(order), eqs = eqAll().filter(e => e.kind === "cancelled").sort(order);
+  return "<ol class=\"tl\" aria-label=\"Cancelled, newest first\">" + (bks.length ? tlHead("Bookings") + bks.map(bkCard).join("") : "") + (eqs.length ? tlHead("Enquiries") + eqs.map(eqCard).join("") : "") +
+    (bks.length || eqs.length ? "" : "<li class=\"tl-gap\">Nothing has been cancelled.</li>") + "</ol>";
 }
 
 /* ---------- Cancelled and Booked: a plain list ---------- */
@@ -423,14 +451,14 @@ function lookAHtml(q) {
   const pillKey = k === "waiting" && due ? "due" : k, lines = etLines(q, e, f);
   const at = k === "booked" ? 3 : k === "waiting" ? 1 : k === "new" ? 0 : -1, st = i => off ? "off" : i < at ? "done" : i === at ? "now" : "next";
   const again = etAgain(q), notes = (k === "new" || k === "waiting") && "notes" in q;      /* version 59: no Notes heading, no switch */
-  const shut = isoDay(q.closedOn), lost = off && txt(q.lostReason) ? "Cancelled" + (shut ? " " + fmt(shut) : "") + ": " + txt(q.lostReason) + (txt(q.lostNote) ? ", " + txt(q.lostNote) : "") : "";      /* version 66 */
+  const lost = off && txt(q.lostReason) ? cxWords(isoDay(q.closedOn), eqWhy(q)) : "";      /* version 66 */
   const newBody = reachButtons(q) + "<button type=\"button\" class=\"linkbtn et-replied\" data-do=\"et-replied\" data-row=\"" + q.row + "\" data-fid=\"et-replied\">I’ve already replied</button>";
   const waitBody = etPips(f) + "<div class=\"et-two" + (again ? "" : " one") + "\"><button type=\"button\" class=\"k k-ivory\" data-do=\"la-follow\" data-row=\"" + q.row + "\" data-fid=\"la-follow\">Followed up</button>" + again + "</div>";
   const bookBody = "<button class=\"k " + (k === "new" ? "k-dark" : "k-gold") + " wide et-book\" type=\"button\" data-do=\"cs-keen\" data-who=\"q" + q.row + "\" data-fid=\"cs-keen\"><span>Book " + esc(bookWho(q)) + " in</span>" + etSvg("arrow", "et-ar") + "</button>";
   const backTo = (i, status) => off || (st(i) === "done" && k !== "booked") ? status : "";
   return "<div class=\"pk-k et-k\">Enquiry <span class=\"eq-pill\" data-s=\"" + pillKey + "\"><i aria-hidden=\"true\"></i>" + EQ_SHEET_PILL[pillKey] + "</span></div>" +
     "<h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">" + esc(q.name) + "</h2>" + (what ? "<p class=\"sub\">" + esc(what) + "</p>" : "") +
-    laDates(e, lost ? " <span class=\"la-d in\">" + etSvg("cross", "tl-i in", 16) + "<span>" + esc(lost) + "</span></span>" : "") +
+    laDates(e, cxLine(lost, "la-d")) +
     "<div class=\"la-how\">" + sourceTag(src, "q" + q.row) + (r.shown && r.shown !== src.source ? " <span class=\"la-c\">" + esc(r.shown) + "</span>" : "") + "</div>" +
     (notes ? cnSwitch(q) + "<div id=\"la-steps\"" + (laSide ? " hidden" : "") + ">" : "") +
     (full ? "<div class=\"warn\">Both guestbooks are out on " + fmt(e.day) + ". Check before booking " + esc(withoutBrackets(q.name)) + ".</div>" : "") +
@@ -442,10 +470,11 @@ function lookAHtml(q) {
     "</div><div class=\"et-cx\" id=\"et-cx\">" + etCxHtml(q) + "</div>" + (notes ? "</div>" + cnSide(q) : "");
 }
 /** The row under everything: what was just done (with Undo), the cancel question, or the red Cancel enquiry link. */
+const laSaidHtml = s => "<div class=\"et-said\" role=\"status\">" + etSvg("check", "et-sc", 18) + "<span" + (s.kind === "cancel" ? " class=\"et-cut\"" : "") + ">" + esc(s.text) + "</span>" +
+  (s.undo ? "<button type=\"button\" class=\"la-undo\" data-do=\"la-undo\" data-fid=\"la-undo\">Undo</button>" : "") + "<u aria-hidden=\"true\"></u></div>";
 function etCxHtml(q) {
   const id = "q" + q.row, s = laSaid && laSaid.id === id ? laSaid : null, k = eqKind(q);
-  if (s) return "<div class=\"et-said\" role=\"status\">" + etSvg("check", "et-sc", 18) + "<span" + (s.kind === "cancel" ? " class=\"et-cut\"" : "") + ">" + esc(s.text) + "</span>" +
-    (s.undo ? "<button type=\"button\" class=\"la-undo\" data-do=\"la-undo\" data-fid=\"la-undo\">Undo</button>" : "") + "<u aria-hidden=\"true\"></u></div>";
+  if (s) return laSaidHtml(s);
   if (laAsk === q.row) return "<div class=\"la-ask\" id=\"la-ask\" role=\"alertdialog\" aria-labelledby=\"la-ask-h\" aria-describedby=\"la-ask-p\"><p class=\"la-ask-h\" id=\"la-ask-h\">Cancel " + esc(laFirst(q)) + "’s enquiry?</p>" +
     "<p class=\"la-ask-p\" id=\"la-ask-p\">It leaves the Timeline and goes into Cancelled. You can set it back to New any time.</p>" + laWhyHtml() +
     "<div class=\"la-ask-b\"><button type=\"button\" class=\"btn la-keep\" data-do=\"la-keep\" data-fid=\"la-keep\">Keep it</button><button type=\"button\" class=\"la-yes\" data-do=\"la-yes\" data-fid=\"la-yes\">Yes, cancel</button></div></div>";
@@ -458,7 +487,8 @@ function etCxHtml(q) {
    with a booking's facts: the same head, Steps | Details (Details is the client card), and four steps on one rail: New,
    Waiting on response, Waiting on deposit, Booked. The step it is at is open, and each tap in it saves at once by Confirm's
    save (bkSave, client.js): Deposit in and Log payment the amount in the box, the bond tick, Remove once the row has asked.
-   Ticked steps aren't buttons: a booking isn't set back. Cancel booking opens the cancel sheet, for an event still to come. */
+   Ticked steps aren't buttons: a booking isn't set back. Cancel booking opens the cancel sheet, for an event still to come.
+   Version 67: a cancelled booking gets the page too, with its rail off (bkCxHtml below). */
 /** Something still to finish on a booking: a balance owing, a bond held or a bond not paid. */
 const bkLeft = f => f.owing > 0 || f.bond === "held" || f.bond === "due";
 /** The pill by where the money is: [key, words]. Done once the event has been and nothing is left. */
@@ -473,10 +503,11 @@ const bkMail = (x, day) => x.sent ? "Booking email sent " + day(x.sent) + ", " +
 /** "Priya is booked.", or "Ella and Noah are booked." for two people or a business. */
 const bkWho = b => { const w = bookWho({ name: txt(b.client), type: b.type }); return w === "them" ? withoutBrackets(txt(b.client)) + " are booked." : w + " is booked."; };
 function bkPage(b) {
-  const f = moneyOf(b), inv = txt(b.invoice), sent = /^\d{4}-\d{2}-\d{2}$/.test(txt(b.invoiceSent)) ? b.invoiceSent : "", x = { b, f, sent }, busy = held.saving;
+  const f = moneyOf(b), off = f.cancelled, inv = txt(b.invoice), sent = /^\d{4}-\d{2}-\d{2}$/.test(txt(b.invoiceSent)) ? b.invoiceSent : "", x = { b, f, sent }, busy = held.saving;
   const q = txt(b.id) && (S.data.enquiries || []).find(e => txt(e.bookingId) === txt(b.id)), came = q && (isoDay(q.received) || parseLoose(q.received));
   const first = ((S.payBy || {})[inv] || []).filter(p => p.what === "Hire" && isoDay(p.date)).map(p => isoDay(p.date)).sort()[0];
-  const dep = f.free || f.stage !== "waiting", total = f.total > 0, pill = bkPill(f), at = !dep ? 2 : f.past && !bkLeft(f) ? 4 : 3, st = i => i < at ? "done" : i === at ? "now" : "next";
+  const dep = f.free || (off ? bkLive(b) : f).stage !== "waiting", total = f.total > 0, pill = off ? ["cancelled", "Cancelled"] : bkPill(f), at = !dep ? 2 : f.past && !bkLeft(f) ? 4 : 3;
+  const st = i => off ? "off" : i < at ? "done" : i === at ? "now" : "next";
   const dp = bkDeposit(x), pd = bkPaid(x, true), hold = holdState("b" + b.row), pays = hirePays(b), c = contactRows(b, false)[0], tag = sourceTag(sourceOf(b, false));
   const what = [txt(b.type), venueUnknown(b.venue) ? "" : txt(b.venue)].filter(Boolean).join(", ");
   const key = (cls, fid, words, arrow) => "<button class=\"k " + cls + " wide et-book\" type=\"button\" data-do=\"bk-pay\" data-fid=\"" + fid + "\"" + (busy ? " disabled" : "") + "><span>" + (busy ? "Saving…" : words) + "</span>" + (arrow && !busy ? etSvg("arrow", "et-ar") : "") + "</button>";
@@ -487,18 +518,66 @@ function bkPage(b) {
   const bookBody = f.free ? "" : (total ? payPart(b) + (f.owing > 0 ? key("k-ivory", "bk-log", "Log payment") : "") : "") + bondPart(b) +
     "<h3 class=\"sh\" id=\"bk-pays\" tabindex=\"-1\">Payments so far</h3>" + (pays.length ? "<div class=\"hrows\">" + pays.map(p => historyRow(p, true)).join("") + "</div>" : "<p class=\"none\">Nothing logged yet.</p>");
   const lines = [came ? "Came in " + fmt(came) : q ? "Came in" : "Added as a booking", "Said yes",
-    !dep ? (total ? dp[0] : "No total yet") : f.free ? "No deposit: a free event" : "Deposit in" + (first ? " " + fmt(first) : ""),
-    !dep ? "When the deposit is in" : (f.past ? "Event was " + fmt(f.date) + ". " : "") + pd[0]];
+    !dep ? (off ? "No deposit paid" : total ? dp[0] : "No total yet") : f.free ? "No deposit: a free event" : "Deposit in" + (first ? " " + fmt(first) : ""),
+    !dep ? "When the deposit is in" : (f.past ? "Event was " + fmt(f.date) + ". " : "") + (!off ? pd[0] : f.free ? "No hire fee" : money(f.received) + " paid")];
   return "<div class=\"pk-k et-k\">" + esc(inv || "Booking") + " <span class=\"eq-pill\" data-s=\"" + pill[0] + "\"><i aria-hidden=\"true\"></i>" + pill[1] + "</span></div>" +
     "<h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">" + esc(b.client) + "</h2>" + (what ? "<p class=\"sub\">" + esc(what) + "</p>" : "") +
-    laDates({ day: f.date, month: null, asked: "" }, dep ? "" : " <span class=\"la-d in\">" + BK_MAIL + "<span>" + esc(bkMail(x, fmt)) + "</span></span>") +
+    laDates({ day: f.date, month: null, asked: "" }, off ? cxLine(cxWords(isoDay(b.cancelledOn), txt(b.cancelReason)), "la-d") : dep ? "" : " <span class=\"la-d in\">" + BK_MAIL + "<span>" + esc(bkMail(x, fmt)) + "</span></span>") +
     (tag || c ? "<div class=\"la-how\">" + tag + (c ? " <span class=\"la-c\">" + esc(c[1]) + "</span>" : "") + "</div>" : "") +      /* how they got in touch: words here, changed in Details */
-    cnSwitch(b, true) + "<div id=\"la-steps\"" + (laSide ? " hidden" : "") + "><div class=\"et\" id=\"et\" role=\"group\" aria-label=\"Where this booking is up to\">" +
-      etStep("new", "New", "inbox", "done", lines[0]) + etStep("waiting", "Waiting on response", "clock", "done", lines[1]) +
-      etStep("book", "Waiting on deposit", "money", st(2), lines[2], depBody, "", { late: !dep && (dp[1] === "late" || (dp[1] === "over" && "over")) }) +
-      etStep("booked", "Booked", "book", st(3), lines[3], bookBody, "", { late: dep && pd[1] === "late" }) + "</div>" +
-      (f.past ? "" : "<div class=\"et-cx\"><button type=\"button\" class=\"et-cancel\" data-do=\"bk-cancel\" data-fid=\"bk-cancel\" aria-haspopup=\"dialog\">" + etSvg("cross", "et-x", 18) + "<span>Cancel booking</span></button></div>") + "</div>" +
+    cnSwitch(b, true) + "<div id=\"la-steps\"" + (laSide ? " hidden" : "") + "><div class=\"et" + (off ? " off" : "") + "\" id=\"et\" role=\"group\" aria-label=\"Where this booking is up to\">" +
+      etStep("new", "New", "inbox", st(0), lines[0]) + etStep("waiting", "Waiting on response", "clock", st(1), lines[1]) +
+      etStep("book", "Waiting on deposit", "money", st(2), lines[2], depBody, "", { late: !off && !dep && (dp[1] === "late" || (dp[1] === "over" && "over")) }) +
+      etStep("booked", "Booked", "book", st(3), lines[3], bookBody, "", { late: !off && dep && pd[1] === "late" }) + "</div>" +
+      "<div class=\"et-cx bk-cx\" id=\"et-cx\">" + bkCxHtml(b) + "</div></div>" +
     "<div id=\"bk-det\"" + (laSide ? "" : " hidden") + "><div class=\"bk-edit\">" + ciEdit + "</div>" + infoView(b, true) + "</div>";
+}
+/* ---------- version 67: a cancelled booking, set back ----------
+   Its page has the rail off, the refund under it, and in Cancel booking's place "Set back to …": the list it will be on, from
+   its money and date as if it weren't cancelled. Set back saves at once; it asks first, in the row, when another live booking
+   now has its date or the refund was ticked as sent. The page says what was done in the said row, with Undo for 10 seconds, as
+   the enquiry's does: Undo of a set back cancels it again as it was (the reason, the refund and both days), and Undo of a
+   cancel made from the page sets it back. Its Money sheet and client sheet have the same link and question, and say it in
+   their message line. */
+const BK_LIVE = { cancelled: "", cancelReason: "", refund: "", refundSent: "", cancelledOn: "", status: "" };
+const bkLive = b => moneyOf(Object.assign({}, b, BK_LIVE));
+const bkBackTo = b => { const g = bkLive(b); return listName(g.past ? "past" : g.stage === "waiting" ? "waiting" : "booked"); };
+/** The row under the rail (and under Cancelled on the Money and client sheets): what was just done (the page only), the set back
+    question, the refund (the page only) and Set back, or Cancel booking for a live event still to come. */
+function bkCxHtml(b) {
+  const id = "b" + b.row, page = sheetPart === "steps", f = moneyOf(b);
+  if (page && laSaid && laSaid.id === id) return laSaidHtml(laSaid);
+  if (!f.cancelled) return page && !f.past ? "<button type=\"button\" class=\"et-cancel\" data-do=\"bk-cancel\" data-fid=\"bk-cancel\" aria-haspopup=\"dialog\">" + etSvg("cross", "et-x", 18) + "<span>Cancel booking</span></button>" : "";
+  const r = num(b.refund), sent = txt(b.refundSent), on = isoDay(sent);
+  const refund = !page ? "" : f.free ? "A free event: nothing was paid." : !(r > 0) ? "No refund to send." : "Refund " + money(r) + (sent ? " sent" + (on ? " " + fmt(on) : "") : " to send");
+  return (refund ? "<p class=\"bk-rf\">" + esc(refund) + "</p>" : "") + (page && !f.free && r > 0 && !sent ? "<button type=\"button\" class=\"k k-ivory wide et-book\" data-do=\"bk-refund\" data-fid=\"bk-refund\">Refund sent</button>" : "") +
+    (laAsk === id ? bkAskHtml(b) : "<button type=\"button\" class=\"linkbtn et-restore\" data-do=\"bk-restore\" data-fid=\"bk-restore\">Set back to " + bkBackTo(b) + "</button>");
+}
+/** Set back asks first with another live booking on its date now (the words newWarn has for it), or the refund ticked as sent. */
+const bkClash = b => newWarn(txt(b.date), "b" + b.row, invNo(b));
+function bkAskHtml(b) {
+  const clash = bkClash(b), r = num(b.refund), sent = txt(b.refundSent), on = isoDay(sent);
+  const lines = (clash ? [clash.words] : []).concat(sent ? [esc("The " + (r > 0 ? money(r) + " " : "") + "refund was ticked as sent" + (on ? " on " + fmt(on) : "") + ". Setting it back clears that. Their payments stay as they are logged, so check the money after.")] : []);
+  return "<div class=\"la-ask\" id=\"la-ask\" role=\"alertdialog\" aria-labelledby=\"la-ask-h\" aria-describedby=\"la-ask-p\"><p class=\"la-ask-h\" id=\"la-ask-h\">Set it back to " + bkBackTo(b) + "?</p>" +
+    "<div id=\"la-ask-p\">" + lines.map(l => "<p class=\"la-ask-p\">" + l + "</p>").join("") + "</div>" +
+    "<div class=\"la-ask-b\"><button type=\"button\" class=\"btn la-keep\" data-do=\"la-keep\" data-fid=\"bk-keep\">Keep it cancelled</button><button type=\"button\" class=\"la-yes\" data-do=\"bk-yes\" data-fid=\"bk-yes\">Yes, set it back</button></div></div>";
+}
+/** One change from the row, saved at once: part = {restore: true}, {refundSent} or an Undo's {cancel} with keep. On the page the
+    said row says it (undo = the part that puts it back); on the Money and client sheets, their message line once it has saved. */
+function bkCxSave(id, part, words, undo) {
+  const b = whoOf(id); if (!b) return;
+  const arg = Object.assign({ kind: "booking", row: b.row, id: b.id, invoice: b.invoice }, part), c = part.cancel;
+  const now = part.restore ? BK_LIVE : c ? { cancelled: "Yes", cancelReason: c.reason, refund: c.refund, refundSent: c.keep.refundSent, cancelledOn: c.keep.cancelledOn } : { refundSent: part.refundSent ? todayIso() : "" };
+  const change = data => { const m = data.bookings.find(x => x.row === b.row); if (m) { Object.assign(m, now); recount(data, m.invoice); } };
+  if (sheetPart !== "steps") { save("saveClient", arg, change).then(res => { if (res && laOpen(id)) { openSheet(id, true, words); focusQuietly($("#dlg-title", dlg)); } }); return; }
+  laSay(id, words, undo, "");
+  const done = laNow(id, () => save("saveClient", arg, change).then(res => !!res));
+  if (undo) laFocusSaid(); else done.then(() => { if (laOpen(id)) focusQuietly($("#dlg-title", dlg)); });      /* after the answer's redraw */
+}
+function bkRestore(id) {
+  const b = whoOf(id); if (!b || !moneyOf(b).cancelled) return;
+  laAsk = 0;
+  if (held && held.id === id) held.refundSent = null;          /* a Refund sent tick held on the Money sheet isn't for a live booking */
+  bkCxSave(id, { restore: true }, "Set back to " + bkBackTo(b) + ".", { cancel: { reason: txt(b.cancelReason), refund: txt(b.refund) === "" ? "" : num(b.refund), keep: { refundSent: txt(b.refundSent), cancelledOn: isoDay(b.cancelledOn) } } });
 }
 /** Version 55: "Why didn't it go ahead?" with the tracker's Lost reason list. Without the list it isn't asked (as before). */
 function laWhyHtml() {
@@ -528,8 +607,8 @@ const laRedraw = id => { if (laOpen(id)) openSheet(id, true); };
 function etCxRedraw(id, focus) {
   const box = laOpen(id) && $("#et-cx", dlg), q = whoOf(id); if (!box || !q) return;
   const had = box.contains(document.activeElement);
-  box.innerHTML = etCxHtml(q);
-  if (focus || had) { const el = $(focus || "[data-fid=et-cancel], [data-fid=et-restore], [data-fid=la-undo]", box) || $("#dlg-title", dlg); if (el) focusQuietly(el); }
+  box.innerHTML = id[0] === "b" ? bkCxHtml(q) : etCxHtml(q);
+  if (focus || had) { const el = $(focus || "[data-fid=et-cancel], [data-fid=et-restore], [data-fid=la-undo], [data-fid=bk-cancel], [data-fid=bk-restore]", box) || $("#dlg-title", dlg); if (el) focusQuietly(el); }
 }
 function laSay(id, text, undo, kind) {
   laSaid = { id, text, undo: undo || null, kind };
@@ -589,10 +668,16 @@ function laStatus(row, status, keep, lost) {
 const laBefore = q => ({ status: txt(q.status) || "New", lastReached: isoDay(q.lastReached), lost: { reason: txt(q.lostReason), closedOn: isoDay(q.closedOn), note: txt(q.lostNote) } });
 /** After a tap: focus on Undo (so a key user can take it back at once), or on the title. */
 const laFocusSaid = () => { const u = $("#dlg [data-fid=la-undo]"); if (u) focusQuietly(u); };
-/** Closes the question; focus goes back to Cancel enquiry. */
+/** Opens the question in the row (at: the enquiry's row, or the booking's id); focus goes to its first key. */
+function laAskOpen(id, at, focus) {
+  laAsk = at; laSaid = null; clearTimeout(laUndoTimer);
+  etCxRedraw(id, focus);
+  const box = $("#dlg .la-ask"); if (box) box.scrollIntoView({ block: "nearest", behavior: !lessMotion() ? "smooth" : "auto" });
+}
+/** Closes the question; focus goes back to Cancel enquiry (or Set back). */
 function laKeep() {
   const id = sheetFor; if (!laAsk) return;
-  laAsk = 0; laNote = ""; etCxRedraw(id, "[data-fid=et-cancel]");
+  laAsk = 0; laNote = ""; etCxRedraw(id, "[data-fid=et-cancel], [data-fid=bk-restore]");
 }
 /* Escape (or the back gesture) closes the question first, not the sheet */
 dlg.addEventListener("keydown", e => { if (e.key === "Escape" && laAsk && sheetKind === "client") { e.preventDefault(); e.stopPropagation(); laKeep(); } }, true);
@@ -799,6 +884,7 @@ Object.assign(TAPS, {
   },
   "la-undo": () => {
     const s = laSaid; if (!s || !s.undo) return;
+    if (s.id[0] === "b") { bkCxSave(s.id, s.undo, "Put back as it was.", null); return; }      /* version 67: a booking's page */
     const row = +s.id.slice(1), q = enquiryAt(row), u = s.undo; if (!q) return;
     const now = laBefore(q); delete laHow[row];
     laSay(s.id, "Put back as it was.", null, "undo");
@@ -809,9 +895,17 @@ Object.assign(TAPS, {
   /* Cancel enquiry: the row becomes the question (version 46's), nothing changes until Yes, cancel */
   "et-cancel": () => {
     const q = whoOf(sheetFor); if (!q || sheetFor[0] !== "q") return;
-    laAsk = q.row; laWhy = ""; laNote = ""; laSaid = null; clearTimeout(laUndoTimer);
-    etCxRedraw(sheetFor, "[data-fid=la-keep]");
-    const box = $("#dlg .la-ask"); if (box) box.scrollIntoView({ block: "nearest", behavior: !lessMotion() ? "smooth" : "auto" });
+    laWhy = ""; laNote = ""; laAskOpen(sheetFor, q.row, "[data-fid=la-keep]");
+  },
+  /* version 67: a cancelled booking set back; asked first when its date is taken now or its refund was ticked as sent */
+  "bk-restore": () => {
+    const id = sheetFor, b = whoOf(id); if (!b || id[0] !== "b" || !moneyOf(b).cancelled) return;
+    if (bkClash(b) || txt(b.refundSent)) laAskOpen(id, id, "[data-fid=bk-keep]"); else bkRestore(id);
+  },
+  "bk-yes": () => { if (laAsk === sheetFor) bkRestore(sheetFor); },
+  "bk-refund": () => {
+    const id = sheetFor, b = whoOf(id), r = num(b && b.refund); if (!b || id[0] !== "b" || !(r > 0) || txt(b.refundSent)) return;
+    bkCxSave(id, { refundSent: true }, "Refund " + money(r) + " sent " + fmt(todayIso()) + ".", { refundSent: false });
   },
   "la-keep": () => laKeep(),
   /* version 55: a reason picked; it alone is picked, and any "pick one" line goes. Version 66: Other shows the box and puts the

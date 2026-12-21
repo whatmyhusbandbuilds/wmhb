@@ -44,7 +44,8 @@ function infoHead(b, f) {
   return "<div class=\"ci-h\"><div class=\"t\"><h2 id=\"dlg-title\" tabindex=\"-1\">" + esc(b.client) + "</h2><p class=\"ci-s\">" + (what ? "<span>" + what + "</span>" : "") +
     "<span class=\"pill2" + (st[0] ? " " + st[0] : "") + "\">" + st[1] + "</span></p></div>" +
     ciEdit + "</div>" +
-    (f.cancelled && txt(b.cancelReason) ? "<p class=\"ci-why\">" + esc(b.cancelReason) + "</p>" : "");
+    (f.cancelled && txt(b.cancelReason) ? "<p class=\"ci-why\">" + esc(b.cancelReason) + "</p>" : "") +
+    (f.cancelled ? "<div class=\"et-cx\" id=\"et-cx\">" + bkCxHtml(b) + "</div>" : "");      /* version 67: Set back */
 }
 /** Every way to reach them, first and small: one slim line each, in the order contactRows gives (how they got in touch first). */
 function infoContact(b) {

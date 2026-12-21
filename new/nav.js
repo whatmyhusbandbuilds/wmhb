@@ -158,7 +158,7 @@ function findLeave() {
 }
 function findPick(id) {
   const it = findList().find(x => x.id === id); closeFind(true); if (!it) return;
-  if (S.tab === "enquiries") { openSheet(it.id, false, "", it.id[0] === "b" && it.kind !== "cancelled" ? "steps" : ""); return; }      /* version 65: their page, over the Enquiries tab */
+  if (S.tab === "enquiries") { openSheet(it.id, false, "", it.id[0] === "b" ? "steps" : ""); return; }      /* version 65: their page, over the Enquiries tab (version 67: a cancelled one's too) */
   if (S.tab !== "clients") { S.backTo = null; go("clients"); }
   if (it.date && it.kind !== "cancelled") {                                /* to their month, and their card opens */
     const p = dParts(it.date), item = itemOf(it.id);
