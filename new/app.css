@@ -2058,6 +2058,10 @@ button.et-h:active .et-n{transform:scale(.92)}
 .et-cancel{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;border:0;background:none;color:#F0857A;font:800 16px var(--font);cursor:pointer}
 .et-cancel svg,.et-sc{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;flex:none}
 .et-restore{display:block;margin:0 auto}
+/* version 67: a cancelled booking's row: the refund, then Set back; empty (a past event, nothing said) it takes no room */
+.bk-cx:empty{display:none}
+.bk-rf{margin:0 0 6px;text-align:center;font-size:15px;font-weight:700;line-height:1.35;color:var(--mute)}
+.bk-cx .et-book{margin:8px 0 10px}
 .et-said{position:relative;display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 8px 6px 16px;border:1.5px solid var(--line);border-radius:16px;background:#1E1F22;overflow:hidden}
 .et-said .et-sc{color:#7FD3A2}
 .et-said span{flex:1;font-size:15px;font-weight:800;line-height:1.3}

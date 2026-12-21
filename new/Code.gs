@@ -142,6 +142,9 @@ const FREE_EVENT = 'Free event';
 const isFree_ = value => String(value == null ? '' : value).trim().toLowerCase() === FREE_EVENT.toLowerCase();
 /* Cancelling a booking from the app (version 20): the Cancelled tick, why, the refund the app worked out, and the day it was sent. */
 const CANCEL_FIELDS = { 'Cancelled': 'yes', 'Cancel reason': 'text', 'Refund': 'num', 'Refund sent': 'tick' };
+/* Version 67: the day a booking was cancelled (a date). A cancel writes today; without the heading it saves the rest and says so
+   (skipped). The read gives it as cancelledOn, '' without the heading. */
+const CANCELLED_ON = 'Cancelled on';
 /* Adding an enquiry from the app (version 28): the Enquiries columns its sheet may fill on a new row, and what each accepts.
    Received and Status are set by addEnquiry itself. */
 const ENQUIRY_FIELDS = {
@@ -256,6 +259,9 @@ function checkTracker() {
     if (!expenses.col[PRODUCT]) found.push('The Expenses tab is missing its "' + PRODUCT + '" heading (needed to keep which product an expense is for).');
     ['Lost reason', 'Product', 'How they found us', 'Review'].forEach(name => { if (!(lists[name] && lists[name].length)) found.push('The Settings tab has no "' + name + '" list, so the app doesn’t ask for it.'); });
   } catch (err) { /* those tabs are reported above */ }
+  try {                                       // version 67: the day a booking was cancelled; a cancel saves without it
+    if (!bookingTab_(TAB.clients).col[CANCELLED_ON]) found.push('The Clients tab is missing its "' + CANCELLED_ON + '" heading (needed to keep the day a booking was cancelled).');
+  } catch (err) { /* the Clients tab itself is reported above */ }
   if (!found.length) console.log('The tracker has every tab and heading the app needs.');
   found.forEach(line => console.log('Check: ' + line));
   return found;
@@ -918,6 +924,7 @@ function readBookings_(day, problems) {
       cancelReason: text(cell('Cancel reason')),
       refund: cell('Refund') === '' ? '' : number(cell('Refund')),
       refundSent: tick(cell('Refund sent')),
+      cancelledOn: day(cell(CANCELLED_ON)),
 
       invoice: text(money.cell(i, 'Invoice no.')),
       total: number(money.cell(i, 'Total')),
@@ -2017,7 +2024,11 @@ function enquiryRow_(arg) {
  *   remove: [{tab, row, amount, invoice, what}]   rows of Payments to mark removed, as removeEntries
  *   source: {source, handle}     how they got in touch, as setContact
  *   date: 'yyyy-mm-dd'           a new event date (Change the date); the due dates follow it in the tracker
- *   cancel: {reason, refund}     ticks Cancelled, and keeps the reason and the refund to send
+ *   cancel: {reason, refund}     ticks Cancelled, and keeps the reason and the refund to send; version 67: and Cancelled on,
+ *                                today. With keep: {refundSent, cancelledOn} (the Undo of a set back) both days go in as given
+ *                                ('' for none), and the reason and refund as given, empty allowed
+ *   restore: true                version 67: sets a cancelled booking back, emptying Cancelled, Cancel reason, Refund, Refund
+ *                                sent and Cancelled on. Not with cancel; a booking that isn't cancelled is refused
  *   refundSent: true or false    the day the refund was sent, or empty
  *   details: {heading: value}    from the info sheet's Edit (version 30): any of DETAIL_FIELDS, only the ones that changed; an
  *                                empty value clears the cell, but the name can't be emptied
@@ -2035,19 +2046,29 @@ function saveClient_(arg) {
   const invoice = String(money.sheet.getRange(row, need_(money, 'Invoice no.')).getDisplayValue()).trim();
   if (invoice !== String(arg.invoice == null ? '' : arg.invoice).trim()) throw new Error('The bookings have moved. Press Refresh and try again.');
 
-  const onClients = [];
+  const onClients = [], skipped = [];
   if (arg.source) onClients.push.apply(onClients, contactItems_(arg.source));
   if (has_(arg, 'date')) {
     const date = String(arg.date == null ? '' : arg.date).trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Pick the new event date.');
     onClients.push({ heading: 'Event date', type: 'date', text: date });
   }
+  if (arg.cancel && arg.restore) throw new Error('A booking can be cancelled or set back, not both at once.');
   if (arg.cancel) {
-    const reason = tidy_(arg.cancel.reason, 330), refund = Number(arg.cancel.refund);      /* version 55: room for a picked Lost reason and the box's 300 */
-    if (!reason) throw new Error('Say why the booking is cancelled.');
-    if (!isFinite(refund) || refund < 0) throw new Error('The refund needs to be an amount, zero or more.');
+    const keep = arg.cancel.keep && typeof arg.cancel.keep === 'object' ? arg.cancel.keep : null, given = v => String(v == null ? '' : v).trim();
+    const reason = tidy_(arg.cancel.reason, 330), none = !!keep && given(arg.cancel.refund) === '', refund = Number(arg.cancel.refund);      /* version 55: room for a picked Lost reason and the box's 300 */
+    if (!reason && !keep) throw new Error('Say why the booking is cancelled.');
+    if (!none && (!isFinite(refund) || refund < 0)) throw new Error('The refund needs to be an amount, zero or more.');
+    const sent = keep ? given(keep.refundSent) : '', on = keep ? given(keep.cancelledOn) : today_();
+    if ((sent && !realDay_(sent) && !options_(lists, 'Yes').includes(sent)) || (on && !realDay_(on))) throw new Error('The days to put back aren’t real days.');
     onClients.push({ heading: 'Cancelled', type: 'yes', text: options_(lists, 'Yes')[0] }, { heading: 'Cancel reason', type: 'text', text: reason },
-      { heading: 'Refund', type: 'num', text: String(Math.round(refund * 100) / 100) }, { heading: 'Refund sent', type: 'tick', text: '' });
+      { heading: 'Refund', type: 'num', text: none ? '' : String(Math.round(refund * 100) / 100) }, { heading: 'Refund sent', type: 'tick', text: sent });
+    onClients.push.apply(onClients, newerItems_(clients, [{ heading: CANCELLED_ON, type: 'date', text: on }], skipped));
+  }
+  if (arg.restore) {
+    if (!/^yes$/i.test(String(clients.sheet.getRange(row, need_(clients, 'Cancelled')).getDisplayValue()).trim())) throw new Error('It isn’t cancelled.');
+    Object.keys(CANCEL_FIELDS).forEach(heading => onClients.push({ heading: heading, type: CANCEL_FIELDS[heading], text: '' }));
+    onClients.push.apply(onClients, newerItems_(clients, [{ heading: CANCELLED_ON, type: 'date', text: '' }], skipped));
   }
   if (has_(arg, 'refundSent')) onClients.push({ heading: 'Refund sent', type: 'tick', text: arg.refundSent ? today_() : '' });
   if (arg.details) {
@@ -2068,7 +2089,6 @@ function saveClient_(arg) {
     });
     if (items.length) writes = writes.concat(checked_(sideTab_(TAB.eventDay), row, items, lists));
   }
-  const skipped = [];
   if (has_(arg, 'review')) {                     // version 55: did a review come in, on the Videos tab
     const videos = sideTab_(TAB.videos), items = newerItems_(videos, [{ heading: REVIEW, type: 'list:Review', text: typed_(arg.review, 120) }], skipped);
     if (items.length) writes = writes.concat(checked_(videos, row, items, lists));

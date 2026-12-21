@@ -56,8 +56,8 @@ function openSheet(id, keep, said, part) {
   const slotSaid = again && $("#said", dlg) ? $("#said", dlg).textContent : "", slotErr = again && $("#err", dlg) ? $("#err", dlg).textContent : "";
   sheetFor = id;
   const booking = id[0] === "b", f = booking ? moneyOf(x) : null;
-  const money = booking && sheetPart === "money", info = booking && !money, editing = info && !!held.edit, steps = info && !editing && sheetPart === "steps" && !f.cancelled;
-  if (steps && !held.pay && !held.prefill && !held.saving) { const fill = f.stage === "waiting" ? f.next && f.next.amount : f.owing; if (fill > 0) held.pay = held.prefill = String(Math.round(fill * 100) / 100); }      /* version 65: the box opens with what is left of the deposit, or what is owing */
+  const money = booking && sheetPart === "money", info = booking && !money, editing = info && !!held.edit, steps = info && !editing && sheetPart === "steps";      /* version 67: a cancelled one too */
+  if (steps && !f.cancelled && !held.pay && !held.prefill && !held.saving) { const fill = f.stage === "waiting" ? f.next && f.next.amount : f.owing; if (fill > 0) held.pay = held.prefill = String(Math.round(fill * 100) / 100); }      /* version 65: the box opens with what is left of the deposit, or what is owing */
   const view = id + (money ? "m" : editing ? "e" : "v");
   if (dlg.open && sheetKind === "client" && clientView !== view) swapNext = true;      /* version 52: another view of it (Money, Edit details, another client) cross-fades in place */
   clientView = view;
@@ -233,6 +233,7 @@ function historyRow(p, page) {
 function cancelledPart(b) {
   const h = holding(), sentNow = h.refundSent == null ? !!txt(b.refundSent) : h.refundSent, refund = txt(b.refund) === "" ? null : num(b.refund), sentOn = txt(b.refundSent);
   return "<h3 class=\"sh\">Status</h3><p class=\"csdone\"><span class=\"skey st-done\">Cancelled</span>" + (txt(b.cancelReason) ? "<span>" + esc(b.cancelReason) + "</span>" : "") + "</p>" +
+    "<div class=\"et-cx\" id=\"et-cx\">" + bkCxHtml(b) + "</div>" +      /* version 67: Set back */
     (refund == null ? "" : refund > 0 ? "<h3 class=\"sh\">Refund</h3><div class=\"refundbox\"><p class=\"rv\">" + (sentOn ? "Refund " + money(refund) + " sent" + (/^\d{4}-/.test(sentOn) ? " " + dayMon(sentOn) : "") : "Refund " + money(refund) + " to send") + "</p>" +
       "<button class=\"tickf\" type=\"button\" data-do=\"cs-refund\" data-fid=\"cs-refund\" aria-pressed=\"" + sentNow + "\"><span class=\"box\" aria-hidden=\"true\">" + CHECK + "</span>Refund sent</button></div>" : "<p class=\"none\">No refund to send.</p>");
 }
@@ -454,7 +455,7 @@ Object.assign(TAPS, {
   },
   "bk-cancel": () => {
     const id = sheetFor, b = whoOf(id); if (!b || id[0] !== "b") return;
-    openCancel(b.row); sheetReturn = () => { openSheet(id, true); focusQuietly($("[data-fid=bk-cancel]", dlg)); };
+    openCancel(b.row); cx.page = true; sheetReturn = () => { openSheet(id, true); focusQuietly($("[data-fid=bk-cancel]", dlg)); };
   },
   "src-open": el => openSource(el.dataset.who),
   "src-pick": el => { srcPick = el.dataset.src; $$(".srcchip", dlg).forEach(c => c.setAttribute("aria-pressed", c === el)); $("#src-handle", dlg).placeholder = HANDLE_HINT[srcPick] || ""; },
@@ -485,8 +486,9 @@ dlg.addEventListener("input", e => {
 /* ---------- Cancel or change the date: Cancel behind a booking's row opens it ----------
    Cancel the booking: a reason, and the refund worked out line by line. Confirm ticks Cancelled and keeps the reason and the
    refund; it writes no refund payment. Change the date: a month that shows the days already taken, warning of a clash.
-   Both are held until Confirm, and closing with a reason typed or a date picked asks first. */
-let cx = null;                             /* {row, mode: "cancel" or "date", reason, why, date, ym: [year, month], saving}; why = the Lost reason picked (version 55) */
+   Both are held until Confirm, and closing with a reason typed or a date picked asks first. Version 67: the key says what it
+   will do (Yes, cancel the booking; Save the new date), and a cancel from the booking's page comes back to it, with Undo. */
+let cx = null;                             /* {row, mode: "cancel" or "date", reason, why, date, ym: [year, month], saving, page}; why = the Lost reason picked (version 55); page = from the booking's page (version 67) */
 function openCancel(row, keep) {
   const b = bookingAt(row); if (!b) { hide(); return; }
   if (!keep || !cx || cx.row !== row) { const base = moneyOf(b).date || todayIso(); cx = { row, mode: "", reason: "", why: "", date: "", ym: [+base.slice(0, 4), +base.slice(5, 7) - 1], saving: false }; }
@@ -495,7 +497,7 @@ function openCancel(row, keep) {
   show("cancel", "<h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">cancel or change the date</h2><p class=\"sub\">" + esc([b.client, f.date ? dayOf(f.date) : "No date yet", txt(b.invoice)].filter(Boolean).join(", ")) + "</p>" +
     "<div class=\"cxopts\" role=\"group\" aria-label=\"What to do\">" + opt("cancel", "Cancel the booking", "Works out the refund") + opt("date", "Change the date", "Moves the booking to another day") + "</div>" +
     (cx.mode === "cancel" ? cancelPane(b) : cx.mode === "date" ? datePane(b) : "") +
-    sheetFoot("<button class=\"btn big confirm\" type=\"button\" data-do=\"cx-confirm\" data-fid=\"cx-confirm\"" + (cx.saving ? " disabled" : "") + ">" + (cx.saving ? "Saving…" : "Confirm") + "</button>", "", slotErr));
+    sheetFoot("<button class=\"btn big confirm\" type=\"button\" data-do=\"cx-confirm\" data-fid=\"cx-confirm\"" + (cx.saving ? " disabled" : "") + ">" + (cx.saving ? "Saving…" : { cancel: "Yes, cancel the booking", date: "Save the new date" }[cx.mode] || "Confirm") + "</button>", "", slotErr));
   dlg.setAttribute("aria-label", "Cancel or change the date");
 }
 SHEETS.cancel = {
@@ -520,13 +522,14 @@ function cancelPane(b) {
   const list = settingsList("Lost reason");
   const reason = (list.length ? "<div class=\"fld cxfld cx-why\"><p class=\"flh\" id=\"cx-why-h\">Why didn’t it go ahead?</p>" + pickChips("cx-why", list, cx.why, "Why didn’t it go ahead?", "cx-why") + "</div>" : "") +
     "<div class=\"fld cxfld\"><label for=\"cx-reason\">" + cxLabel() + "</label><textarea class=\"inp long wm-card\" id=\"cx-reason\" rows=\"3\" maxlength=\"300\" data-fid=\"cx-reason\">" + esc(cx.reason) + "</textarea></div>";
-  if (isFree(b)) return reason + "<p class=\"cxnote\">A free event: nothing was paid, so there is nothing to refund. Confirm marks it cancelled.</p>";      /* version 46 */
+  const off = "It leaves the Calendar and goes into Cancelled, on the Enquiries tab. You can set it back any time.";      /* version 67 */
+  if (isFree(b)) return reason + "<p class=\"cxnote\">A free event: nothing was paid, so there is nothing to refund. " + off + "</p>";      /* version 46 */
   return reason +
     "<h3 class=\"sh\">The refund</h3><div class=\"rlines\">" + line("Hire paid so far", money(r.paid)) +
     (r.late ? line("Kept: it’s past the balance due date", r.kept ? "−" + money(r.kept) : money(0)) : line("Minus the deposit (non-refundable)", r.kept ? "−" + money(r.kept) : money(0))) +
     (r.bond ? line("Plus the bond", money(r.bond)) : "") + line("Refund", money(r.total), "sum") + "</div>" +
     (r.late ? "<p class=\"cxnote\">It’s on or after the balance due date" + (r.due ? " (" + fmt(r.due) + ")" : "") + ", so the balance is kept unless the date is rebooked. The refund is the bond only.</p>" : "") +
-    "<p class=\"cxnote\">Confirm marks the booking cancelled. The refund isn’t sent or logged by the app: it stays under Refunds to send on the Calendar until you tick Refund sent on their sheet.</p>";
+    "<p class=\"cxnote\">" + off + " The refund isn’t sent or logged by the app: it stays under Refunds to send on the Calendar until you tick Refund sent on their sheet.</p>";
 }
 function datePane(b) {
   const [y, m] = cx.ym, today = todayIso(), lead = (new Date(Date.UTC(y, m, 1)).getUTCDay() + 6) % 7, days = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
@@ -549,7 +552,7 @@ function datePane(b) {
 }
 async function confirmCancel() {
   const b = cx && bookingAt(cx.row); if (!b || cx.saving) return;
-  const id = "b" + b.row, row = b.row, err = $("#err", dlg);
+  const id = "b" + b.row, row = b.row, err = $("#err", dlg), page = cx.page;
   if (!cx.mode) { err.textContent = "Pick Cancel the booking or Change the date."; return; }
   let arg = { kind: "booking", row, id: b.id, invoice: b.invoice }, change, said;
   if (cx.mode === "cancel") {
@@ -559,7 +562,7 @@ async function confirmCancel() {
       : !reason ? (settingsList("Lost reason").length ? "Pick why it didn’t go ahead, or write the reason for cancelling." : "Write the reason for cancelling.") : "";
     if (wrong) { err.textContent = wrong; const box = $("#cx-reason", dlg); if (box) box.focus(); return; }
     arg.cancel = { reason, refund };
-    change = data => { const m = data.bookings.find(x => x.row === row); if (!m) return; m.cancelled = "Yes"; m.cancelReason = reason; m.refund = refund; m.refundSent = ""; recount(data, m.invoice); };
+    change = data => { const m = data.bookings.find(x => x.row === row); if (!m) return; m.cancelled = "Yes"; m.cancelReason = reason; m.refund = refund; m.refundSent = ""; m.cancelledOn = todayIso(); recount(data, m.invoice); };
     said = "Saved: cancelled. " + (refund > 0 ? "Refund " + money(refund) + " to send." : "No refund to send.");
   } else {
     if (!cx.date || cx.date === b.date) { err.textContent = "Pick the new day."; return; }
@@ -574,7 +577,9 @@ async function confirmCancel() {
   cx.saving = false;
   if (!res) { if (sheetKind === "cancel") SHEETS.cancel.sync(); return; }          /* it didn't save: the sheet stays, with what was typed and why */
   cx = null;
-  if (sheetKind === "cancel") openSheet(id, false, said, arg.cancel ? "money" : "");      /* the Money sheet with the refund, or the client sheet with the new date */
+  if (sheetKind !== "cancel") return;
+  if (page && arg.cancel) { openSheet(id, false, "", "steps"); laSay(id, "Booking cancelled.", { restore: true }, "cancel"); etCxRedraw(id, "[data-fid=la-undo]"); laInView(".et-said"); return; }      /* version 67: back to the page, with Undo */
+  openSheet(id, false, said, arg.cancel ? "money" : "");      /* the Money sheet with the refund, or the client sheet with the new date */
 }
 Object.assign(TAPS, {
   "cx-mode": el => { if (!cx || cx.saving) return; if (cx.mode !== el.dataset.mode) swapNext = true; cx.mode = el.dataset.mode; SHEETS.cancel.sync(); const focus = cx.mode === "cancel" ? $("#cx-reason", dlg) : null; if (focus) focus.focus({ preventScroll: true }); },

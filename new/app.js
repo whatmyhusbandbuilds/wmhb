@@ -52,7 +52,7 @@ const RULER = (() => { let p = "M0 0h500v6H0zM0 0h6v57h-6z"; for (let x = 22, k 
 const LOGO = "<div class=\"logo\" role=\"img\" aria-label=\"wmhb\"><div>wmhb</div><svg aria-hidden=\"true\" width=\"76\" height=\"9\" viewBox=\"0 0 500 57\"><path d=\"" + RULER + "\"/></svg></div>";
 
 /* ---------- what the app knows ---------- */
-const S = { tab: "dashboard", data: null, readAt: 0, trouble: "", T: null, payBy: {}, payAll: {} }; /* version 53: opens on the Dashboard */
+const S = { tab: "clients", data: null, readAt: 0, trouble: "", T: null, payBy: {}, payAll: {} }; /* version 67: opens on the Calendar (the Dashboard from version 53) */
 
 /* ---------- names ---------- */
 /* "Glow Studio (Mia)" is a business with its contact in brackets. */
@@ -329,7 +329,7 @@ const ICON = {
 };
 /* next = a tab that is not designed yet (Partners and Settings): it shows what it will have. Every other tab has its screen in SCREENS. */
 const TABS = [
-  { id: "dashboard", label: "Dashboard" },                 /* version 53: first, and the screen the app opens on (dashboard.js) */
+  { id: "dashboard", label: "Dashboard" },                 /* version 53: first (dashboard.js); the app opens on the Calendar from version 67 */
   { id: "clients", label: "Calendar" },                    /* "Clients" until version 26; the id stays */
   { id: "enquiries", label: "Enquiries" },                 /* version 44: its own tab, second (enquiries.js) */
   { id: "money", label: "Money" },
