@@ -578,7 +578,7 @@ async function confirmCancel() {
   if (!res) { if (sheetKind === "cancel") SHEETS.cancel.sync(); return; }          /* it didn't save: the sheet stays, with what was typed and why */
   cx = null;
   if (sheetKind !== "cancel") return;
-  if (page && arg.cancel) { openSheet(id, false, "", "steps"); laSay(id, "Booking cancelled.", { restore: true }, "cancel"); etCxRedraw(id, "[data-fid=la-undo]"); return; }      /* version 67: back to the page, with Undo */
+  if (page && arg.cancel) { openSheet(id, false, "", "steps"); laSay(id, "Booking cancelled.", { restore: true }, "cancel"); etCxRedraw(id, "[data-fid=la-undo]"); laInView(".et-said"); return; }      /* version 67: back to the page, with Undo */
   openSheet(id, false, said, arg.cancel ? "money" : "");      /* the Money sheet with the refund, or the client sheet with the new date */
 }
 Object.assign(TAPS, {

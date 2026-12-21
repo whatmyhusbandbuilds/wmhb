@@ -1,6 +1,6 @@
 "use strict";
-/* wmhb app: the Dashboard (version 53, the "wmhb dashboard design" Aadil approved on 11 Dec 2026). The middle toolbar icon and
-   the screen the app opens on. Top to bottom: one sentence of how much is booked and the profit so far, the picked month's
+/* wmhb app: the Dashboard (version 53, the "wmhb dashboard design" Aadil approved on 11 Dec 2026). The middle toolbar icon (the
+   app opens on the Calendar from version 67). Top to bottom: one sentence of how much is booked and the profit so far, the picked month's
    figures over twelve months of booked value by the month of the event (version 56), up to three ideas to grow, and what to do today.
    Everything is worked out from what the app already has from the tracker (S.data), afresh each time the screen is drawn, so
    opening the app in the morning gives that day's list. Nothing here writes to the tracker: a tick on a Today row is kept on

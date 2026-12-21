@@ -571,6 +571,7 @@ function bkCxSave(id, part, words, undo) {
   if (sheetPart !== "steps") { save("saveClient", arg, change).then(res => { if (res && laOpen(id)) { openSheet(id, true, words); focusQuietly($("#dlg-title", dlg)); } }); return; }
   laSay(id, words, undo, "");
   const done = laNow(id, () => save("saveClient", arg, change).then(res => !!res));
+  laInView(".et-said");      /* the page grows when it goes live again, so the row (and its Undo) is brought into view */
   if (undo) laFocusSaid(); else done.then(() => { if (laOpen(id)) focusQuietly($("#dlg-title", dlg)); });      /* after the answer's redraw */
 }
 function bkRestore(id) {
@@ -668,11 +669,15 @@ function laStatus(row, status, keep, lost) {
 const laBefore = q => ({ status: txt(q.status) || "New", lastReached: isoDay(q.lastReached), lost: { reason: txt(q.lostReason), closedOn: isoDay(q.closedOn), note: txt(q.lostNote) } });
 /** After a tap: focus on Undo (so a key user can take it back at once), or on the title. */
 const laFocusSaid = () => { const u = $("#dlg [data-fid=la-undo]"); if (u) focusQuietly(u); };
+/** Scrolls the sheet just enough to show part of it (the question, or a booking page's said row), smoothly unless Reduce Motion,
+    once a step growing in (laMove) has its full height. */
+const laInView = sel => Promise.all($$("#dlg .et-anim").flatMap(x => x.getAnimations().map(a => a.finished.catch(() => {})))).then(() => {
+  const el = dlg.open && $("#dlg " + sel); if (el) el.scrollIntoView({ block: "nearest", behavior: !lessMotion() ? "smooth" : "auto" });
+});
 /** Opens the question in the row (at: the enquiry's row, or the booking's id); focus goes to its first key. */
 function laAskOpen(id, at, focus) {
   laAsk = at; laSaid = null; clearTimeout(laUndoTimer);
-  etCxRedraw(id, focus);
-  const box = $("#dlg .la-ask"); if (box) box.scrollIntoView({ block: "nearest", behavior: !lessMotion() ? "smooth" : "auto" });
+  etCxRedraw(id, focus); laInView(".la-ask");
 }
 /** Closes the question; focus goes back to Cancel enquiry (or Set back). */
 function laKeep() {
