@@ -473,6 +473,7 @@ function troubleHtml() {
 function stamp() {
   const el = $("#fresh"); if (!el) return;
   el.textContent = DEMO ? "Sample data, made up for testing the screens. Nothing is saved." : S.getting ? "Getting the latest from the tracker…" : "Read from the tracker at " + readWhen(S.readAt) + ".";
+  const at = $("#readat"); if (at && S.readAt) at.textContent = "Read from the tracker at " + readWhen(S.readAt);      /* Settings says it too */
 }
 
 /* ---------- sheets: one <dialog>, a bottom sheet on the phone and a centred box on a laptop ---------- */
@@ -749,7 +750,8 @@ function downDone() {
    is read only when Refresh is tapped, on the very first open on a device (no copy yet), and when brief words are waiting
    to save once the internet is back. Version 63: also quietly each time the app opens or comes back to the front (below). Every change still saves to the tracker as before, and the copy follows the screen:
    a change is in it at once, and goes back out of it if the save fails; a read replaces it. Changes made straight in the
-   tracker, or on another device, show after a Refresh. Demo mode keeps no copy. */
+   tracker, or on another device, show within a minute while the app is open (version 68), or after a Refresh. Demo mode
+   keeps no copy. */
 const COPY = "wmhb2.copy";
 let copyTimer = 0;
 /** The data changed: the copy is written a moment later (once, however many changes come together). */
@@ -785,7 +787,11 @@ async function fromScript(fn, arg) {
 /** Why something failed, in plain words. The back end's own reasons are kept. A dropped connection gets the usual line. */
 const why = x => x && x.told && x.message ? x.message.replace(/^Error:\s*/, "") : "Check your internet and try again.";
 
-function apply(data) {
+/** What a read gave, as text, leaving out when it was read and the tracker's date: the same text means nothing changed (version 68).
+    Taken before build() adds the app's own workings (such as a booking's status) to it. */
+const seenOf = data => JSON.stringify(Object.assign({}, data, { readAt: 0, today: "" }));
+function apply(data, seen) {
+  S.seen = seen || seenOf(data);
   S.data = data; S.readAt = data.readAt || Date.now(); S.trouble = ""; refresh();
   /* version 63: an open search and an opened month show fresh data too (not while a card is out of the month) */
   if (typeof findOpen === "function" && findOpen()) drawFind();
@@ -798,17 +804,20 @@ let busy = false;
  * Gives back true once it has read, false if it couldn't (and said so), or null when it didn't read now (one is already on
  * its way, or a change is still saving and it reads once that has landed). The phone's pull down shows its own "Up to date".
  */
-async function load(asked, quiet) {
+async function load(asked, quiet) {      /* quiet: "silent" says nothing at all, even when it fails (version 68) */
   if (!DEMO && !KEY) { S.trouble = "This device doesn’t have the key yet. Open the full private link you were sent, then add that page to your home screen."; go(S.tab); return false; }
   if (saving) { mixed = true; wanted = wanted || !!asked; return null; }        /* a change is still saving: read the tracker once it has landed */
-  if (busy) return null; busy = true; $("#app").classList.add("reading");
+  if (busy) return null; busy = true; if (quiet !== "silent") $("#app").classList.add("reading");
   try {
     const data = (await server("getData")).data;
     if (saving) { mixed = true; wanted = wanted || !!asked; return null; }      /* something changed while this was being read, so it is already out of date */
-    apply(data);
+    const seen = seenOf(data);
+    if (seen === S.seen && !S.trouble) { S.readAt = data.readAt || Date.now(); keepCopy(); stamp(); if (typeof dzFresh === "function") setTimeout(dzFresh, 0); }      /* version 68: nothing changed, so nothing is drawn again but the time read */
+    else apply(data, seen);
     if (asked) toast(DEMO ? "Up to date." : "Up to date. Read from the tracker at " + clock(S.readAt) + ".");
     return true;
   } catch (x) {
+    if (quiet === "silent") return false;
     if (S.data) toast(quiet ? "Couldn’t get the latest from the tracker, so this is what was read at " + readWhen(S.readAt) + "." : "Couldn’t read the tracker. " + why(x));
     else { S.trouble = "Couldn’t read the tracker. " + why(x); go(S.tab); }
     return false;
@@ -953,15 +962,20 @@ matchMedia("(min-width:1000px)").addEventListener("change", () => {
    The app still opens straight from the copy (version 23), then reads the tracker quietly whenever it opens or comes back to
    the front, not again within 30 seconds of a read. "Getting the latest…" shows under the top bar while it reads, once it
    takes more than a moment, and the line at the foot of each screen says it too. It waits while something is being typed or
-   a sheet holds changes, and reads once that is done. Refresh and the pull down work as before. */
-const FRESH_GAP = 30000;
+   a sheet holds changes, and reads once that is done. Refresh and the pull down work as before.
+   Version 68, Aadil, 22 Dec 2026: a booking cancelled on one device still showed on Sara's phone two hours later, because an app
+   left open never asked again. So it also reads on pageshow and focus, and every minute while it is visible, with the same
+   waits. The minute's read is silent (no "Getting the latest", nothing said if it fails), and a read that brings back what is
+   shown only changes the time read (load). A minute's read that has to wait is simply tried at the next minute. */
+const FRESH_GAP = 30000, FRESH_EVERY = 60000;
 let freshWanted = false, gettingTimer = 0;
 const sheetHeld = () => dlg.open && !!SHEETS[sheetKind] && typeof SHEETS[sheetKind].dirty === "function" && !!SHEETS[sheetKind].dirty();
-async function freshen() {
+async function freshen(silent) {
   if (DEMO || !KEY || !S.data) return;
-  if (busyTyping() || sheetHeld()) { freshWanted = true; return; }
-  freshWanted = false;
+  if (busyTyping() || sheetHeld()) { if (!silent) freshWanted = true; return; }
+  if (!silent) freshWanted = false;
   if (busy || saving || Date.now() - (S.readAt || 0) < FRESH_GAP) return;
+  if (silent) { await load(false, "silent"); return; }
   getting(true);
   try { await load(false, true); } finally { getting(false); }
 }
@@ -973,6 +987,9 @@ function getting(on) {
   else { el.classList.remove("on"); gettingTimer = setTimeout(() => { if (!S.getting) el.textContent = ""; }, 250); }      /* empty once it has faded, so nothing is read out */
 }
 dlg.addEventListener("close", () => setTimeout(() => { if (freshWanted) freshen(); }, 0));
+addEventListener("pageshow", () => freshen());
+addEventListener("focus", () => freshen());
+setInterval(() => { if (document.visibilityState === "visible") freshen(true); }, FRESH_EVERY);
 document.addEventListener("focusout", () => setTimeout(() => { if (freshWanted && !busyTyping()) freshen(); }, 400));
 
 /* ---------- start ---------- */
