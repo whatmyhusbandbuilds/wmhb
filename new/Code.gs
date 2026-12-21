@@ -37,7 +37,8 @@
  *   - leave a change half made (version 47): every change is checked first, against the app's rules and each cell's own
  *     data validation, and if a write still fails part way, every cell it changed is put back (see inSave_).
  *   - send an email, other than the new-enquiry alert to ourselves; delete or bin anything in Gmail other than a draft it made
- *     that is replaced, and testEnquiryReply's own test email; or mark anything as read (version 68).
+ *     that is replaced, and testEnquiryReply's own test email; mark anything as read; or archive a thread with an unread message
+ *     (version 68).
  *
  * The key is NOT in this file. Run setUp once from the editor. It makes a key and
  * keeps it in Project Settings > Script properties, under KEY.
@@ -883,15 +884,16 @@ function fileInvoices_(row, message) {
 
 /*
  * Each client's threads carry one stage label, as the app has them (Clients/1 Enquiries to Clients/6 Enquiries that booked).
- * Moving a thread takes the other five off; it is archived once, when it moves to 4, 5 or 6, and comes back to the inbox when
- * it is set back to 1, 2 or 3. Every booking's thread also gets the plain "Clients" label, which stays. Open clients (1 to 3)
- * get two flags while they apply: Needs a reply, and Says they've paid. No other label is touched, and nothing is sent, deleted
- * or marked as read. Which thread is whose, in order: (1) the tracker's ids, (2) for a booking, threads to or from its Email,
- * not older than its enquiry, never one labelled Outreach, (3) for an enquiry from before version 68 with no id, its alert, by
- * subject, name and time. One thread is one client's: an id the tracker gives two clients, or an address two bookings share,
- * leaves the thread alone. labelGmail runs every hour (setUpLabels), followGmail after a save that changes a stage, for that
- * client, and previewLabels shows what labelGmail would change, as counts. Script properties keep, for each client, the stage
- * last labelled and the threads found ("gm " and its key), and when the last whole run began ("gm last").
+ * Moving a thread takes the other five off; it is archived once, when it moves to 4, 5 or 6 (or, while it has an unread
+ * message, at the first hourly run after it has been read), and comes back to the inbox when it is set back to 1, 2 or 3. Every
+ * booking's thread also gets the plain "Clients" label, which stays. Open clients (1 to 3) get two flags while they apply:
+ * Needs a reply, and Says they've paid. No other label is touched, and nothing is sent, deleted or marked as read. Which thread
+ * is whose, in order: (1) the tracker's ids, (2) for a booking, threads to or from its Email, not older than its enquiry, never
+ * one labelled Outreach, (3) for an enquiry from before version 68 with no id, its alert, by subject, name and time. One thread
+ * is one client's: an id the tracker gives two clients, or an address two bookings share, leaves the thread alone. labelGmail
+ * runs every hour (setUpLabels), followGmail after a save that changes a stage, for that client, and previewLabels shows what
+ * labelGmail would change, as counts. Script properties keep, for each client, the stage last labelled, the threads found and
+ * those waiting to be read before they are archived ("gm " and its key), and when the last whole run began ("gm last").
  */
 const GMAIL = {
   thread: 'Gmail thread',                       // the Enquiries heading: the alert's thread
@@ -1054,7 +1056,9 @@ function labelMembers_(label) {
  * The work of labelGmail, followGmail and previewLabels. how = {only: a client's key (that client alone, everything looked at), dry:
  * true (change nothing, count)}. Otherwise: the clients whose stage or Email changed since the last run are looked at whole, and
  * for the open ones, only threads with mail since then. Stops at 4 minutes; whoever is left waits for the next hour.
- * Gives back the counts: {label: {add, off}}, archive, inbox, cut.
+ * A thread with an unread message is never archived: it gets its label and stays in the inbox, kept under its client ("w"), and
+ * a later run archives it once it has been read, once only (a thread moved back to the inbox by hand stays there).
+ * Gives back the counts: {label: {add, off}}, archive, inbox, unread (left in the inbox until read), cut.
  */
 function labelRun_(how) {
   const dry = !!how.dry, only = how.only || '', started = Date.now(), stop = started + GMAIL.minutes * 60000;
@@ -1083,7 +1087,7 @@ function labelRun_(how) {
     if (!t) try { t = GmailApp.getThreadById(id); } catch (err) { if (gmailRefused_(err)) throw err; }      // a thread since deleted
     if (!t) return;
     const stage = stageOf(c, id);
-    plan.set(id, { thread: t, stage: stage, booking: c.booking, flags: GMAIL.open.includes(stage) ? flagsOf_(t, stage, us) : { reply: false, paid: false } });
+    plan.set(id, { thread: t, stage: stage, booking: c.booking, key: c.key, flags: GMAIL.open.includes(stage) ? flagsOf_(t, stage, us) : { reply: false, paid: false } });
   };
   const whole = c => {                                       // everything of one client: its ids, then rules 2 and 3
     const add = found[c.key] = { t: (c.state && c.state.t || []).slice(), q: c.state && c.state.q ? c.state.q.slice() : null };
@@ -1129,7 +1133,8 @@ function labelRun_(how) {
   }
 
   /* what changes: each looked at thread gets its stage, and loses the other five; flags on or off; Clients on a booking's */
-  const counts = {}, adds = {}, offs = {}, archive = [], inbox = [];
+  const counts = {}, adds = {}, offs = {}, archive = [], inbox = [], wait = {}, decided = new Set();
+  const archiveOnceRead = (key, id, t) => { decided.add(id); if (t.isUnread()) (wait[key] = wait[key] || []).push(id); else archive.push(t); };
   names.forEach(name => { counts[name] = { add: 0, off: 0 }; adds[name] = []; offs[name] = []; });
   plan.forEach((p, id) => {
     const now = only ? new Set(p.thread.getLabels().map(l => l.getName().toLowerCase().replace(/’/g, '\''))) : null;
@@ -1142,21 +1147,29 @@ function labelRun_(how) {
     Object.keys(GMAIL.stages).forEach(k => want(GMAIL.stages[k], k === p.stage));
     if (p.booking) want(GMAIL.client, true);
     want(GMAIL.reply, p.flags.reply); want(GMAIL.paid, p.flags.paid);
-    if (GMAIL.archived.includes(p.stage) && !was.includes(p.stage)) archive.push(p.thread);
+    if (GMAIL.archived.includes(p.stage) && !was.includes(p.stage)) archiveOnceRead(p.key, id, p.thread);
     else if (GMAIL.open.includes(p.stage) && was.length && was.every(k => GMAIL.archived.includes(k))) inbox.push(p.thread);
   });
+  /* threads an earlier run left in the inbox while unread: archived now if read, still waiting if not; let go once the stage opens again */
+  list.forEach(c => (only && c.key !== only ? [] : c.state && c.state.w || []).forEach(id => {
+    if (decided.has(id) || owner.get(id) !== c || !GMAIL.archived.includes(stageOf(c, id))) return;
+    let t = threads.get(id);
+    if (!t) try { t = GmailApp.getThreadById(id); } catch (err) { if (gmailRefused_(err)) throw err; }
+    if (t) archiveOnceRead(c.key, id, t);
+  }));
   if (!dry) {
     const batches = (items, work) => { for (let i = 0; i < items.length; i += 100) work(items.slice(i, i + 100)); };
     names.forEach(name => { batches(offs[name], b => labels[name].removeFromThreads(b)); batches(adds[name], b => labels[name].addToThreads(b)); });
     batches(archive, b => GmailApp.moveThreadsToArchive(b));
     batches(inbox, b => GmailApp.moveThreadsToInbox(b));
-    const keep = {};
-    looked.forEach(c => { keep['gm ' + c.key] = JSON.stringify({ s: c.stage, a: c.email, t: found[c.key].t.slice(-GMAIL.most), q: found[c.key].q || [] }); });
+    const keep = {}, waiting = (state, key) => { delete state.w; if (wait[key]) state.w = wait[key]; return JSON.stringify(state); };
+    looked.forEach(c => { keep['gm ' + c.key] = waiting({ s: c.stage, a: c.email, t: found[c.key].t.slice(-GMAIL.most), q: found[c.key].q || [] }, c.key); });
     Object.keys(found).forEach(key => {
       if (keep['gm ' + key]) return;
       const c = list.find(x => x.key === key);
-      keep['gm ' + key] = JSON.stringify(Object.assign({}, c.state, { t: found[key].t.slice(-GMAIL.most) }));
+      keep['gm ' + key] = waiting(Object.assign({}, c.state, { t: found[key].t.slice(-GMAIL.most) }), key);
     });
+    list.forEach(c => { if (!keep['gm ' + c.key] && c.state && (c.state.w || wait[c.key]) && (!only || c.key === only)) keep['gm ' + c.key] = waiting(Object.assign({}, c.state), c.key); });
     if (!only && !cut) keep['gm last'] = String(started);
     store.setProperties(keep);
     if (!only && !cut) {                                     // clients no longer there (an enquiry now its booking's) are forgotten
@@ -1165,7 +1178,7 @@ function labelRun_(how) {
       Object.keys(saved).forEach(k => { if (/^gm /.test(k) && k !== 'gm last' && !keys[k]) store.deleteProperty(k); });
     }
   }
-  return { counts: counts, archive: archive.length, inbox: inbox.length, cut: cut };
+  return { counts: counts, archive: archive.length, inbox: inbox.length, unread: Object.keys(wait).reduce((n, key) => n + wait[key].length, 0), cut: cut };
 }
 
 /** The hourly run (setUpLabels): every client's labels, then "Invoice sent" for booking emails that have gone. Logs counts only. */
@@ -1173,7 +1186,7 @@ function labelGmail() {
   try {
     const done = labelRun_({});
     const changes = Object.keys(done.counts).reduce((n, name) => n + done.counts[name].add + done.counts[name].off, 0);
-    console.log('Gmail labels: ' + changes + ' label changes, ' + done.archive + ' archived, ' + done.inbox + ' back to the inbox.' + (done.cut ? ' Stopped at 4 minutes; the rest carries on next hour.' : ''));
+    console.log('Gmail labels: ' + changes + ' label changes, ' + done.archive + ' archived, ' + done.unread + ' left in the inbox until read, ' + done.inbox + ' back to the inbox.' + (done.cut ? ' Stopped at 4 minutes; the rest carries on next hour.' : ''));
     if (!done.cut) checkSentEmails_(true);
   } catch (err) {
     console.error('Gmail labels stopped: ' + (gmailRefused_(err) ? 'Gmail isn’t approved.' : 'something went wrong (' + String((err && err.name) || 'error') + ').'));
@@ -1185,7 +1198,7 @@ function previewLabels() {
     const n = done.counts[name];
     return name.replace(/^Clients\//, '') + ': ' + n.add + ' to add, ' + n.off + ' to take off';
   });
-  lines.push('To archive: ' + done.archive, 'Back to the inbox: ' + done.inbox);
+  lines.push('To archive: ' + done.archive, 'Left in the inbox until read: ' + done.unread, 'Back to the inbox: ' + done.inbox);
   if (done.cut) lines.push('It would stop at 4 minutes and carry on the next hour.');
   console.log(lines.join('\n'));
   return lines.join('\n');
