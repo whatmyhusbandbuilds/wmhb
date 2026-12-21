@@ -297,6 +297,8 @@ function demoAnswer(fn, arg) {
     const res = now === text ? { notes: text } : now !== String(arg.was == null ? "" : arg.was) ? { conflict: true, notes: now } : (q.notes = text, { notes: text });
     return new Promise(done => setTimeout(() => done(res), 350));
   }
+  /* version 68: Gmail's labels follow a save that changes a stage; the demo only notes it was asked */
+  if (fn === "followGmail") { (db.followed = db.followed || []).push(arg); return new Promise(done => setTimeout(() => done({ ok: true }), 200)); }
   let id = "", invoice = "", row = 0, more = {};
   const SOURCES = db.lists["Got in touch by"];
   const enquirySource = q => { if (q.gotInTouch) return { source: q.gotInTouch, handle: q.handle };

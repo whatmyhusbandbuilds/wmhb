@@ -828,6 +828,7 @@ async function save(fn, arg, change) {
   try {
     const res = await server(fn, arg);
     if (res && res.data) newest = res.data;
+    gmailFollow(fn, arg, res);
     return res || {};
   } catch (x) {
     if (saving > 1) mixed = true; else { S.data = before; refresh(); }
@@ -836,6 +837,14 @@ async function save(fn, arg, change) {
   } finally {
     saving--; answers--; settle();
   }
+}
+/** Version 68: once a save that moves a client to another stage is answered, their Gmail labels follow. Never waited on and never
+    said: if Gmail fails, the hourly run catches up. */
+function gmailFollow(fn, arg, res) {
+  const a = arg || {}, to = fn === "addBooking" ? res && res.id && { row: res.row, id: res.id }
+    : fn === "setEnquiryStatus" || (fn === "saveClient" && a.kind === "enquiry" && a.status) ? { enquiry: { row: a.row, name: a.name } }
+    : fn === "saveClient" && (a.payments || a.remove || a.cancel || a.restore) ? { row: a.row, id: a.id } : null;
+  if (to) server("followGmail", to).catch(() => {});
 }
 /** Once every save has come back, show what the tracker now says. */
 function settle() {
@@ -861,7 +870,7 @@ async function saveLatest(key, fn, arg, value, get, set) {
   let job = { arg, value }, failed = null;
   while (job) {
     lane.next = null;
-    try { await server(fn, job.arg); lane.saved = job.value; if (newest || answers) mixed = true; }      /* an answer read before this landed would undo it: read the tracker again instead */
+    try { await server(fn, job.arg); lane.saved = job.value; if (newest || answers) mixed = true; gmailFollow(fn, job.arg); }      /* an answer read before this landed would undo it: read the tracker again instead */
     catch (x) { failed = x; break; }
     job = lane.next;
   }

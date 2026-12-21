@@ -7,7 +7,6 @@
 
 const EMAIL_WORDS = {
   sheet: "Booking email",
-  subject: "Your wmhb video guestbook: invoice and hire agreement",
   button: "Put it in Gmail drafts",
   under: "You check it in Gmail and press send. The app never sends.",
   noEmail: who => "Add " + who + "’s email in Details first.",
@@ -24,6 +23,10 @@ const EMAIL_WORDS = {
 /* what the email calls each kind of event: "Thanks for choosing us for your birthday" */
 const EMAIL_EVENT = { "Wedding": "wedding", "Engagement party": "engagement party", "Birthday": "birthday", "Anniversary": "anniversary", "Baby shower": "baby shower",
   "Other celebration": "celebration", "Brand / corporate": "event", "Expo / show": "show", "Market / fair": "market" };
+/** Version 68: the enquiry alert's subject, which the client sees on our reply in its chain; a new email gets it too.
+    "Ella Smith: video guestbook for your wedding, 10 April 2027", without the day when there is none. */
+const emailSubject = b => { const p = /^\d{4}-\d{2}-\d{2}$/.test(txt(b.date)) ? dParts(b.date) : null;
+  return txt(b.client) + ": video guestbook for your " + (EMAIL_EVENT[txt(b.type)] || "event") + (p ? ", " + p.d + " " + MONTHS[p.m] + " " + p.y : ""); };
 /** The card's pill: where the booking email is up to (card-pill.png). */
 const emailPill = b => isFree(b) ? "" : bookedOffered(b) ? (/^\d{4}-\d{2}-\d{2}$/.test(txt(b.bookedSent)) ? BOOKED_WORDS.pillSent(b.bookedSent) : txt(b.bookedDraft) ? BOOKED_WORDS.pillDraft : BOOKED_WORDS.pillReady)      /* version 41 */
   : /^\d{4}-\d{2}-\d{2}$/.test(txt(b.invoiceSent)) ? EMAIL_WORDS.pillSent(b.invoiceSent) : txt(b.emailDraft) ? EMAIL_WORDS.pillDraft : txt(b.invoice) && !moneyOf(b).cancelled ? EMAIL_WORDS.pillNone : "";      /* version 50: says so when there is none */
@@ -78,7 +81,7 @@ function bookingEmail(b) {
   blocks.push({ p: ["I’ve attached your invoice (" + inv + ") and the hire agreement."] });
   blocks.push({ p: ["Any questions at all, just reply here."] });
   const out = emailRender(blocks, pay);
-  return { to: txt(b.email), subject: EMAIL_WORDS.subject, html: out.html, plain: out.plain, first };
+  return { to: txt(b.email), subject: emailSubject(b), html: out.html, plain: out.plain, first };
 }
 /** The hours line: "6:30 pm to 9:30 pm, starting when your guests arrive", or "Up to 6 hours, …" with no start time. The hours are
     the booking's own (Event day Hours, extra hours counted), or the package's when the tracker has none yet. */
@@ -149,7 +152,7 @@ function emailRender(blocks, pay) {
    makes a new draft with its own subject instead. Never sent: Aadil sends it from Gmail. */
 const BOOKED_WORDS = {
   sheet: "You’re booked", action: "You’re booked email",
-  subjectNew: "You’re booked: your wmhb video guestbook", subjectReply: "Re: " + EMAIL_WORDS.subject,
+  subjectNew: "You’re booked: your wmhb video guestbook", subjectReply: b => "Re: " + emailSubject(b),
   again: who => "There’s already a You’re booked draft for " + who + " in Gmail. Make another?",
   done: who => "The You’re booked email for " + who + " is in Gmail drafts. Check it there and press send.",
   pillReady: "You’re booked: ready to make", pillDraft: "You’re booked: draft in Gmail",
@@ -168,7 +171,7 @@ function bookedEmail(b) {
   const list = (owed.length ? [["Still to pay: "].concat(owed, due ? [", by ", [pdfDay(due, true)]] : [], [" (use the bank details on the invoice with the reference ", [txt(b.invoice)], ")"])] : [])
     .concat([["Your updated invoice is attached."]]);
   const out = emailRender(paras.map(l => ({ p: l })).concat([{ ul: list }, { p: ["Sara will be in touch about your board design."] }]), pay);      /* version 50: the same signature as the booking email */
-  return { to: txt(b.email), subject: txt(b.emailThread) && txt(b.invoiceSent) ? BOOKED_WORDS.subjectReply : BOOKED_WORDS.subjectNew, html: out.html, plain: out.plain, first };
+  return { to: txt(b.email), subject: txt(b.emailThread) && txt(b.invoiceSent) ? BOOKED_WORDS.subjectReply(b) : BOOKED_WORDS.subjectNew, html: out.html, plain: out.plain, first };
 }
 
 /* ---------- the sheet (booking-email.png): the email, its two PDFs (pdf.js's rows, with Open and Share), and the button ---------- */
