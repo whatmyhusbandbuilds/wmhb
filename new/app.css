@@ -2714,6 +2714,6 @@ div.en-c{display:block;padding:0}
 .toast button:focus-visible{outline:2px solid #1C1B15;outline-offset:-4px}
 @media (prefers-reduced-motion:reduce){.en-sw i,.en-sw i::after{transition:none}}
 /* the title, the number and Details on one row from 375 up; the number under the title below that. The four spans two by two on the smallest */
-@media (max-width:389px){.tl-head:has(.en-sw){column-gap:4px}.tl-head .en-sw{gap:5px}}
+@media (max-width:389px){.tl-head:has(.en-sw){column-gap:4px}.tl-head:has(.en-sw) .tl-pt{font-size:31px}.tl-head .en-sw{gap:5px}}      /* 31: fits with a stand-in font too, before Inter Tight arrives */
 @media (max-width:374px){.tl-head .tl-open:has(+.en-sw){order:1;flex-basis:100%}}
 @media (max-width:359px){.dt-4{grid-template-columns:repeat(2,minmax(0,1fr))}}
