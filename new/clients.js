@@ -25,11 +25,11 @@ function groupOf(type) {
 
 /* ---------- the data ---------- */
 /* The filter's three groups. Booked takes in every booking with its deposit in: Deposit received, Booked and Done. */
-const STATUS_KEYS = [["booked", "Booked", "Deposit in. Paid, or balance to pay"], ["waiting", "Waiting on deposit", "Invoice sent, deposit not in yet"], ["enquiry", "Enquiry", "New, or waiting on their reply"]];
+const STATUS_KEYS = [["booked", "Booked", "Deposit in. Paid, or balance to pay"], ["waiting", "Waiting on deposit", "Invoice sent, deposit not in yet"], ["enquiry", "Enquiry", "Open, or closed until later"]];
 /* How urgent each stage is, for a day with more than one booking: red over yellow over green, then grey. */
 const URGENT = { waiting: 0, deposit: 1, booked: 2, done: 3 };
 const TYPE_KEYS = ["Celebrations", "Weddings", "Corporate", "Markets"];
-Object.assign(S, { ym: null, f: {}, acc: "status", items: [], refunds: [], gb: new Map(), toAnswer: 0, toFollow: 0 });      /* toFollow: follow-ups due (version 44) */      /* ym: the month picked on the wall (version 51) */
+Object.assign(S, { ym: null, f: {}, acc: "status", items: [], refunds: [], gb: new Map(), noAction: 0, openAgain: 0 });      /* the enquiries the yellow count is made of (version 72) */      /* ym: the month picked on the wall (version 51) */
 STATUS_KEYS.forEach(k => S.f[k[0]] = true); TYPE_KEYS.forEach(k => S.f[k] = true);
 { const t = todayIso(); S.ym = [+t.slice(0, 4), +t.slice(5, 7) - 1]; }
 
@@ -41,7 +41,7 @@ const VENUE_UNKNOWN = ["", "notsure", "notsureyet", "unsure", "tobeconfirmed", "
 const venueUnknown = v => VENUE_UNKNOWN.includes(txt(v).toLowerCase().replace(/\s+/g, "").replace(/’/g, "'").replace(/\.$/, ""));
 /** Turns what the tracker sent into the items the calendar and the list show, and counts the menu badges. */
 function build(data) {
-  const items = [], refunds = [], today = todayIso(); let toAnswer = 0, toFollow = 0;
+  const items = [], refunds = [], today = todayIso(); let noAction = 0, openAgain = 0;
   for (const b of data.bookings || []) {
     const name = txt(b.client); if (!name) continue;
     const f = moneyOf(b), date = f.date;
@@ -53,18 +53,17 @@ function build(data) {
       type: txt(b.type), group: groupOf(b.type), venue: [txt(b.venue), txt(b.suburb)].filter(Boolean).join(", "), contact: "", owing, ref: b });
   }
   for (const q of data.enquiries || []) {
-    const name = txt(q.name), st = txt(q.status) || "New"; if (!name || txt(q.what)) continue;        /* anything in "What happened" is closed */
-    if (st !== "New" && st !== "Waiting on response") continue;
-    if (st === "New") toAnswer++;
-    const fu = followOf(q), due = !!(fu && fu.due); if (due) toFollow++;          /* version 44: waiting 3 days or more since they were last reached out to */
+    const name = txt(q.name), kind = eqKind(q), shut = kind === "closed", todo = eqTodo(q);
+    if (!name || txt(q.what) || !shut && kind !== "open") continue;               /* anything in "What happened" is done with */
+    if (todo === "none") noAction++; else if (todo) openAgain++;
     const venue = venueIn(q.message);
-    items.push({ id: "q" + q.row, booking: false, kind: "enquiry", fkey: "enquiry", live: true, status: st, name, short: calendarName(name), date: parseLoose(q.date), dateText: txt(q.date),
-      type: txt(q.type), group: groupOf(q.type), venue: venue.trim(), contact: txt(q.contact), owing: 0, due, ref: q });
+    items.push({ id: "q" + q.row, booking: false, kind: "enquiry", fkey: "enquiry", live: true, shut, status: "Enquiry: " + (shut ? enWords({ kind, until: isoDay(q.closedUntil) }, dayMon).replace("C", "c") : "open"), name, short: calendarName(name), date: parseLoose(q.date), dateText: txt(q.date),
+      type: txt(q.type), group: groupOf(q.type), venue: venue.trim(), contact: txt(q.contact), owing: 0, ref: q });
   }
   const rank = { booked: 0, done: 0, deposit: 1, waiting: 2, enquiry: 3 };
   items.sort((a, b) => (a.date || "9") < (b.date || "9") ? -1 : (a.date || "9") > (b.date || "9") ? 1 : rank[a.kind] - rank[b.kind]);
   S.gb = guestbooks(items, today);
-  S.items = items; S.refunds = refunds; S.toAnswer = toAnswer; S.toFollow = toFollow;
+  S.items = items; S.refunds = refunds; S.noAction = noAction; S.openAgain = openAgain;
 }
 /* ---------- two guestbooks (version 37, Aadil) ----------
    There are two guestbooks, so two bookings on a day are fine, whatever their times. On a day with more than one booking
@@ -82,7 +81,7 @@ const byInvoice = (a, b) => (invNo(a.ref) - invNo(b.ref)) || (a.ref.row - b.ref.
  */
 function guestbooks(items, today) {
   const days = new Map(), out = new Map();
-  items.forEach(i => { if (!i.date) return; const d = days.get(i.date) || { books: [], enq: [] }; (i.booking ? d.books : d.enq).push(i); days.set(i.date, d); });
+  items.forEach(i => { if (!i.date || i.shut) return; const d = days.get(i.date) || { books: [], enq: [] }; (i.booking ? d.books : d.enq).push(i); days.set(i.date, d); });
   days.forEach((d, iso) => {
     if (d.books.length < 2) return;
     d.books.sort(byInvoice).forEach((i, k) => { i.gb = GB_LETTERS[k] || ""; });
@@ -112,11 +111,11 @@ const gbNotesHtml = key => [...S.gb].filter(e => e[1].live && e[0].slice(0, 7) =
 const match = i => S.f[i.fkey] && S.f[i.group];
 const ymKey = () => isoOf(S.ym[0], S.ym[1], 1).slice(0, 7);
 /* on a day whose guestbooks are short, the booking without one and the enquiry are the ones to sort out */
-const clashes = i => !!gbWarn(i.date) && (i.booking ? i.gb === "" : true);
+const clashes = i => !!gbWarn(i.date) && (i.booking ? i.gb === "" : !i.shut);
 const itemOf = id => S.items.find(i => i.id === id);
 /** Where a booking or an enquiry is up to, in words. */
 const statusWords = i => i.kind === "booked" ? "Booked (paid)" : i.kind === "deposit" ? "Deposit received (" + money(i.owing) + " to pay)" : i.kind === "done" ? "Done" + (i.owing > 0 ? " (" + money(i.owing) + " to pay)" : "")
-  : i.kind === "waiting" ? "Waiting on deposit" : i.status === "New" ? "Enquiry: new" : "Enquiry: waiting on response";
+  : i.kind === "waiting" ? "Waiting on deposit" : i.status;
 function badges(i) {
   /* version 52: what is due next, and when (wall.js dueNext), as the wall's rows say it: first and bold yellow with a clock
      when it is soon, red once late. Deposit in with the balance's words beside it, the status drops its "($450 to pay)" */
@@ -129,7 +128,7 @@ function badges(i) {
 /* In a sentence a name loses any note in brackets: "Jess (example)" reads as "Jess". */
 const plain = i => withoutBrackets(i.name);
 const said = i => plain(i) + (i.kind === "booked" || i.kind === "done" ? " is booked" : i.kind === "deposit" ? " has paid the deposit" : i.kind === "waiting" ? " is waiting on deposit" : " has enquired");
-const word = i => i.kind === "booked" ? "booked" : i.kind === "deposit" ? "deposit received" : i.kind === "done" ? "done" : i.kind === "waiting" ? "waiting on deposit" : "enquiry";
+const word = i => i.kind === "booked" ? "booked" : i.kind === "deposit" ? "deposit received" : i.kind === "done" ? "done" : i.kind === "waiting" ? "waiting on deposit" : i.shut ? i.status.replace("E", "e") : "enquiry";
 
 /* ---------- the screen ---------- */
 SCREENS.clients = {
@@ -255,7 +254,7 @@ function urgentEnquiry(q) {
 /** The day's late tag: the latest booking on it, or an urgent enquiry ("now"). */
 function dayLate(its) {
   const late = its.filter(i => i.booking).map(i => lateOf(i.ref)).filter(Boolean).sort((a, b) => b.days - a.days)[0];
-  return late || (its.some(i => !i.booking && urgentEnquiry(i.ref)) ? { now: true } : null);
+  return late || (its.some(i => !i.booking && !i.shut && urgentEnquiry(i.ref)) ? { now: true } : null);
 }
 /**
  * The marks on a tile: the deposit's fill (clipped to the tile), the bond's shield (always top right), the clash mark
@@ -332,7 +331,7 @@ function monthGrid(y, m) {
     const iso = addDays(start, c), p = dParts(iso), out = p.m !== m;
     const its = (!out && byDay.get(iso)) || [], clash = !out && gbWarn(iso);
     /* the whole tile takes the colour of its booking, the most urgent one if there are more; a day with only enquiries keeps the dashed look */
-    const bk = its.filter(i => i.booking).sort((a, b) => URGENT[a.kind] - URGENT[b.kind])[0], tone = bk ? " st-" + bk.kind : its.length ? " st-enquiry" + (its.some(i => i.due) ? " fu" : "") : "";      /* fu: a follow-up is due (version 44), its circle red */
+    const bk = its.filter(i => i.booking).sort((a, b) => URGENT[a.kind] - URGENT[b.kind])[0], tone = bk ? " st-" + bk.kind : its.length ? " st-enquiry" + (its.every(i => i.shut) ? " shut" : "") : "";      /* shut: only closed ones, quieter (version 72) */
     /* two bookings or more (version 37): the plain day, the date, and a chip for each guestbook in its booking's colour */
     const gbs = its.filter(i => i.booking && i.gb).sort((a, b) => a.gb < b.gb ? -1 : 1), gbDay = gbs.length > 1;
     const cls = (out ? " out" : "") + (iso === today ? " today" : "") + (!out && iso < today ? " past" : "") + (gbDay ? " gbday" : tone);      /* days already gone are dulled, with whatever is on them */
@@ -350,7 +349,7 @@ function monthGrid(y, m) {
       const plus = its.length && !out && iso >= today ? "<button type=\"button\" class=\"lcadd\" data-do=\"add-day\" data-fid=\"add-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"Add another booking or enquiry on " + fmt(iso) + "\">" + ADD_PLUS + "</button>" : "";
       h += "<div class=\"lc" + cls + (its.length ? " has" : "") + "\"" + (out ? "" : " data-iso=\"" + iso + "\"") + ">" + deco + "<div class=\"dn\">" + p.d + "</div>" +
         (!its.length && freeDay(iso, out) ? "<button type=\"button\" class=\"lce\" data-do=\"empty\" data-fid=\"c-" + iso + "\" aria-haspopup=\"dialog\" aria-label=\"" + fmt(iso) + ", nothing booked. Add a booking\"></button>" : "") + its.slice().sort((a, b) => (a.booking ? URGENT[a.kind] : 9) - (b.booking ? URGENT[b.kind] : 9)).map(i =>
-        "<button type=\"button\" class=\"pill " + i.kind + (i.due ? " fu" : "") + (i.booking && its.filter(o => o.booking).length > 1 ? " multi" : "") + "\" data-do=\"item\" data-item=\"" + i.id + "\" data-fid=\"c-" + i.id + "\" aria-haspopup=\"dialog\" aria-label=\"Open " + esc(i.name) + (gbDay && i.booking ? ", " + gbSaid(i) : "") + ", " + word(i) + ", " + fmt(iso) + "\">" + (gbDay && i.gb ? "<b class=\"gbl\" aria-hidden=\"true\">" + i.gb + "</b>" : "") + esc(i.short) + "</button>").join("") + plus + "</div>";      /* the + after the names, so Tab reaches it after them */
+        "<button type=\"button\" class=\"pill " + i.kind + (i.shut ? " shut" : "") + (i.booking && its.filter(o => o.booking).length > 1 ? " multi" : "") + "\" data-do=\"item\" data-item=\"" + i.id + "\" data-fid=\"c-" + i.id + "\" aria-haspopup=\"dialog\" aria-label=\"Open " + esc(i.name) + (gbDay && i.booking ? ", " + gbSaid(i) : "") + ", " + word(i) + ", " + fmt(iso) + "\">" + (gbDay && i.gb ? "<b class=\"gbl\" aria-hidden=\"true\">" + i.gb + "</b>" : "") + esc(i.short) + "</button>").join("") + plus + "</div>";      /* the + after the names, so Tab reaches it after them */
     }
   }
   return h;
@@ -606,7 +605,7 @@ dlg.addEventListener("submit", async e => {
   hide();
   const res = await save("addEnquiry", { fields: out, once }, data => {
     data.enquiries.push({ row: -Date.now(), received: todayIso(), name: out["Name"], contact: "", type: out["Event type"] || "", date: out["Event date"] || "", message: out["Message"] || "",
-      status: "New", what: "", bookingId: "", gotInTouch: out["Got in touch by"] || "", handle: out["Handle or number"] || "" });
+      status: "Open", what: "", bookingId: "", gotInTouch: out["Got in touch by"] || "", handle: out["Handle or number"] || "" });
   });
   if (res) toast("Added " + out["Name"] + " as an enquiry.");
   else if (!dlg.open) { const said_ = $("#toast").textContent; openAddEnquiry(out, said_, once); }

@@ -11,11 +11,11 @@ const DB_DONE = "wmhb2.dash.done.";                  /* + the day: the rows tick
 const dbIsTest = name => /^test$/i.test(txt(name));     /* the enquiry called "Test" is never counted */
 /** Every booking that isn't cancelled, with its money (moneyOf). */
 const dbBooked = () => (S.data.bookings || []).filter(b => txt(b.client)).map(b => ({ b, f: moneyOf(b) })).filter(x => !x.f.cancelled);
-/** The enquiries still open, as the Enquiries tab counts them (New and Waiting on response), "Test" left out. */
-const dbOpenEnquiries = () => eqAll().filter(e => (e.kind === "new" || e.kind === "waiting") && !dbIsTest(e.name));
+/** The enquiries the Enquiries tab's yellow count is made of (eqTodo), "Test" left out. */
+const dbEnquiries = () => eqAll().filter(e => eqTodo(e.q) && !dbIsTest(e.name));
 
 /* ---------- what to do, most urgent first ----------
-   The same checks as Aadil's morning brief, in its order: events in the next two days, enquiries to answer or follow up,
+   The same checks as Aadil's morning brief, in its order: events in the next two days, enquiries with no action or opened again,
    deposits not in, bonds to give back. Sending the videos and asking for a review aren't rows: Aadil and Sara know when
    (version 69). One row for each client, so each opens that client and ticks off by itself. A tick hides a row for the rest
    of that day on this device. */
@@ -36,11 +36,11 @@ function dbTasks() {
     const hours = firstNumber(x.b.eventDay && x.b.eventDay.hours), where = [txt(x.b.venue), txt(x.b.suburb)].filter(Boolean).join(", "), w = dbWall(x.b), left = w && todoLeft(w);
     add("event", id(x), "Pack and test the board for " + x.b.client, [dbDayWords(x.f.date, today), where, hours ? moCount(hours, "hour") : "", x.f.free ? "free event" : "", left ? left + "\u00a0to\u00a0do" : ""      /* the wall's chip, kept on one line */].filter(Boolean).join(", "), "b" + x.b.row);
   });
-  dbOpenEnquiries().filter(e => e.kind === "new" || (e.follow && e.follow.due)).sort((a, b) => (a.key || "9") < (b.key || "9") ? -1 : (a.key || "9") > (b.key || "9") ? 1 : a.q.row - b.q.row).forEach(e => {
+  dbEnquiries().sort((a, b) => (a.key || "9") < (b.key || "9") ? -1 : (a.key || "9") > (b.key || "9") ? 1 : a.q.row - b.q.row).forEach(e => {
     const type = txt(e.q.type), when = e.day ? "on " + fmt(e.day) : e.month ? "in " + MONTHS[+e.month.slice(5, 7) - 1] : "";
     const what = type ? type + (when ? " " + when : ", no date yet") : when ? when.charAt(0).toUpperCase() + when.slice(1) : "No date yet";
-    if (e.kind === "new") add("enquiry", "q" + e.q.row, "Reply to " + e.name, what + ", not answered yet", "q" + e.q.row);
-    else add("enquiry", "q" + e.q.row, "Follow up " + e.name, what + ", " + (e.follow.last ? "last reached out " + fmt(e.follow.last) : "never reached out"), "q" + e.q.row);
+    const last = !e.again && isoDay(e.q.lastReached);
+    add("enquiry", "q" + e.q.row, (e.again ? "Follow up " : last ? "Add an action for " : "Reply to ") + e.name, what + ", " + (e.again ? enWords(e).replace("O", "o") : (last ? "last reached out " + fmt(last) + ", " : "") + "no action written yet"), "q" + e.q.row);
   });
   booked.filter(x => x.f.stage === "waiting" && !x.f.free && x.f.total > 0).forEach(x =>
     add("deposit", id(x), "Remind " + x.b.client + " about their deposit", dbDepositWords(x) + (x.f.date ? ", event " + fmt(x.f.date) : ""), "m" + x.b.row));

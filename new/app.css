@@ -1644,15 +1644,15 @@ body.hq-on input,body.hq-on textarea{-webkit-user-select:text;user-select:text} 
 .fpillrow{display:block;margin-top:4px}
 
 /* ======================================================================
-   Version 44 (Aadil, 7 Dec 2026): the Enquiries tab (the Timeline), look A, the 3-day follow-up, past events
+   Version 44 (Aadil, 7 Dec 2026): the Enquiries tab (the Timeline), look A, past events
    ====================================================================== */
 
 /* the Timeline */
 .tlw{padding:0 20px}
 .tl-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:6px}
 .tl-title{margin:0;font-size:34px;font-weight:900;letter-spacing:-.03em;color:var(--text)}
-.tl-open{font-size:16px;font-weight:800;color:var(--mute);white-space:nowrap}
-.titlerow .tl-open{align-self:center}
+.tl-open{font-size:14px;font-weight:800;color:var(--mute);white-space:nowrap}
+.titlerow .tl-side{display:flex;align-items:center;gap:20px;align-self:center}
 .tl-key{display:flex;flex-wrap:wrap;gap:6px 18px;margin:8px 0 0 34px;font-size:14px;font-weight:800}
 .tl-key span{display:inline-flex;align-items:center;gap:6px}
 .tl-key .ev,.tl-month h3{color:#F1C22D}
@@ -1689,16 +1689,13 @@ body.hq-on input,body.hq-on textarea{-webkit-user-select:text;user-select:text} 
 .tl-d.in{color:var(--mute);font-weight:700}
 .tl-st{position:absolute;top:12px;right:12px;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:800;line-height:18px;white-space:nowrap}
 .eqc .tl-st{position:static;flex-shrink:0}
-.tl-st.tl-new{background:#FAFAF7;color:#1C1B15}
-.tl-st.tl-waiting{border:2px dashed #FAFAF7;padding:1px 8px;color:var(--text)}
 .tl-st.tl-cancelled{border:1.5px solid rgba(250,250,247,.25);color:var(--mute)}
 .tl-st.tl-booked{background:var(--st-green-w);color:#fff}
-/* a follow-up that is due: obviously red, with a red label */
+/* a booking that is late: obviously red, with a red label */
 .tl-card.due{border:1.5px solid #E35346;background:linear-gradient(180deg,#7A2620,#5E1D19)}
 .tl-card.due .tl-s,.tl-card.due .tl-d.in,.tl-card.due .tl-box span{color:#F4D3CF}
 .tl-card.due .tl-box{border-color:rgba(255,236,233,.6)}
 .tl-due{align-self:flex-start;margin-top:5px;padding:4px 10px;border-radius:9px;background:#E8483A;color:#fff;font-size:13.5px;font-weight:900;line-height:1.3}
-.tl-ok{margin-top:4px;color:#7FD3A2;font-size:13.5px;font-weight:800;line-height:1.35}
 .tl-closed{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:48px;margin-top:22px;border:1.5px solid rgba(250,250,247,.25);border-radius:14px;background:none;box-shadow:none;color:var(--text);font:800 15px var(--font);text-shadow:none}
 /* the plain list of cancelled and booked ones */
 .eqc{display:flex;flex-direction:column}
@@ -1715,7 +1712,6 @@ body.hq-on input,body.hq-on textarea{-webkit-user-select:text;user-select:text} 
 .la-d.in{color:var(--mute);font-weight:700}
 .la-how{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:10px}
 .la-c{font-size:15px;font-weight:700;color:var(--text);overflow-wrap:anywhere}
-.la-follow{display:block;width:100%;min-height:48px;margin-top:12px;border:0;border-radius:12px;background:linear-gradient(180deg,#F0675A,#E0483A);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 2px 0 #8A2219;color:#fff;font:900 16px var(--font);text-shadow:0 -1px 0 rgba(0,0,0,.25)}
 .la-acts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}
 .la-acts.n1{grid-template-columns:1fr}
 .la-acts.n2{grid-template-columns:repeat(2,1fr)}
@@ -1749,9 +1745,11 @@ body.hq-on input,body.hq-on textarea{-webkit-user-select:text;user-select:text} 
 .tl-cnt{flex-shrink:0;font-size:15px;font-weight:800;color:var(--mute)}
 .la-undo{min-height:32px;margin-left:6px;padding:0 12px;border:1.5px solid rgba(250,250,247,.5);border-radius:999px;background:none;box-shadow:none;color:var(--text);font:800 14px var(--font);text-shadow:none}
 
-/* the calendar: an enquiry whose follow-up is due has a red dashed circle (phone) or outline (laptop) */
-.pc.st-enquiry.fu .num{border-color:#FF6B5E}
-.lc .pill.enquiry.fu{border-color:#FF6B5E;color:#FFB4AC}
+/* the calendar: a closed enquiry stays on it, quieter (version 72) */
+.pc.st-enquiry.shut .num,.ydy.st-enquiry.shut .num{border-color:rgba(250,250,247,.3);color:#A3A7AD}
+.pc.st-enquiry.shut .nm{color:#A3A7AD}
+.lc .pill.enquiry.shut{border-color:rgba(250,250,247,.3);color:#BEC2C7}
+.sx-dot.k-enquiry.shut,.wtd i.enquiry.shut,.yd.enquiry.shut{border-color:rgba(250,250,247,.4)}
 /* past events: dull green at full strength, not the dimmed grey of any past day (plain past days stay dim) */
 :root{--st-past:linear-gradient(180deg,#5F7E69,#46604F)}
 .pc.past.st-done,.lc.past.st-done{opacity:1;filter:none;background:var(--st-glint) padding-box,var(--st-past) padding-box,var(--st-rim) border-box}
@@ -1874,9 +1872,7 @@ body.hq-on input,body.hq-on textarea{-webkit-user-select:text;user-select:text} 
 .et-k{display:flex;align-items:center;gap:10px}
 .eq-pill{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 12px;border:1.5px solid var(--strong);border-radius:999px;color:var(--text);font-size:14.5px;font-weight:800}
 .eq-pill i{width:9px;height:9px;border-radius:50%;background:#F1C22D}
-.eq-pill[data-s=waiting] i{background:#F6A623}
-.eq-pill[data-s=due] i{background:#E35346;box-shadow:0 0 0 4px rgba(227,83,70,.25)}
-.eq-pill[data-s=cancelled] i,.eq-pill[data-s=done] i{background:#8B8E94}
+.eq-pill[data-s=cancelled] i,.eq-pill[data-s=closed] i,.eq-pill[data-s=done] i{background:#8B8E94}
 .eq-pill[data-s=booked] i,.eq-pill[data-s=paid] i,.eq-pill[data-s=free] i{background:#3E8961}
 .eq-pill[data-s=dep] i{background:#E35346}
 .eq-pill[data-s=part] i{background:#F6A623}
@@ -1905,23 +1901,13 @@ button.et-h:active .et-n{transform:scale(.92)}
 .et-s[data-late=true] .et-m{color:#F4A198}
 .et-s[data-late=over] .et-n{background:#F6A623;border-color:#FFD978;color:#1C1B15;box-shadow:0 0 0 7px rgba(246,166,35,.22),0 8px 18px rgba(0,0,0,.6)}
 .et-s[data-late=over] .et-m{color:#FFD24F}
+.et-s[data-late=shut] .et-n{background:#3A3C41;border-color:rgba(250,250,247,.35);color:#FAFAF7;box-shadow:none}
 .et.off .et-n{opacity:.55}
 .et.off .et-t,.et.off .et-m{color:#80838A}
 .et-b{margin-left:52px}
 .et-b.et-anim{overflow:hidden}
 .et-pad{padding:6px 0 14px}
 .et-pad .la-acts{margin-top:0}
-.et-replied{display:block;margin:6px auto 0;color:var(--mute);font-size:15px;text-decoration-color:rgba(250,250,247,.35)}
-.et-pips{display:flex;align-items:center;gap:6px;margin:2px 0 14px}
-.et-pips i{width:24px;height:6px;border-radius:3px;background:#3A3D42}
-.et-pips i.on{background:#F1C22D}
-.et-pips.due i{background:#E35346}
-.et-pips span{margin-left:8px;font-size:14px;font-weight:800;color:var(--mute)}
-.et-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.et-two.one{grid-template-columns:1fr}
-.et-two .k{min-height:50px;font-size:16px}
-.et-again{display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
-.et-again svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .et-book{display:flex;align-items:center;justify-content:center;gap:10px;min-height:56px;font-size:17px}
 .et-book svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .et-s[data-k=book] .et-pad{padding-bottom:4px}
@@ -2143,7 +2129,7 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
    (one dot per day), the picked month's panel, and the month opened as a sheet of its own. The status colours are the app's
    (green, amber, red, white dashed, grey), each set at a lightness that reads on the dark tile at 3:1 or better, and the solid
    ones differ in lightness, not only in hue: Booked #4FA273, Deposit in #FFD24F, Done #727479; Waiting on deposit is a ring
-   and an enquiry a dashed ring (red when its follow-up is due).
+   and an enquiry a dashed ring (quieter when it is closed).
    ====================================================================== */
 .wall{margin:0 16px}
 .wkeys{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px;padding:4px;border-radius:16px}
@@ -2186,9 +2172,8 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 .wtd i.done,.yd.done{background:#727479}
 .wtd i.waiting,.yd.waiting{background:none;border:2px solid #E8705F}
 .wtd i.enquiry,.yd.enquiry{background:none;border:1.5px dashed #FAFAF7}
-.wtd i.fu,.yd.fu{background:none;border:1.5px dashed #E8705F}
 .yd{display:inline-block;flex:none;width:10px;height:10px;margin:0;box-sizing:border-box;border-radius:50%}      /* margin 0: the old form's .done{margin-top:8px} pushed the key's Done dot down (version 52) */
-.yd.enquiry,.yd.fu{border-width:2px}
+.yd.enquiry{border-width:2px}
 .wring{position:absolute;left:0;top:0;z-index:2;border-radius:14px;box-shadow:0 0 0 3px #F1C22D;pointer-events:none}
 .wring.moving{transition:transform 200ms cubic-bezier(.23,1,.32,1),width 200ms cubic-bezier(.23,1,.32,1),height 200ms cubic-bezier(.23,1,.32,1)}
 .wring[hidden]{display:none}
@@ -2254,7 +2239,6 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 .ydy.st-done .num{background:#727479;border-color:#727479;color:#fff}
 .ydy.st-waiting .num{border-color:#E8705F}
 .ydy.st-enquiry .num{border:2px dashed #FAFAF7}
-.ydy.st-fu .num{border:2px dashed #E8705F}
 .ydy.today[class*=st-] .num{box-shadow:0 0 0 2px #17181A,0 0 0 4px #FAFAF7}
 .ytwo{position:absolute;right:-3px;top:-3px;width:18px;height:18px;border-radius:50%;background:#FAFAF7;color:#1C1B15;font:900 11px/18px var(--font);text-align:center;pointer-events:none}
 .ymrows{margin:14px 0 0}
@@ -2617,3 +2601,119 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 .hrow.ask .hq{flex-basis:110px}      /* Remove's ask: the day, the question and the amount stay on one line at 320; Keep 44 px wide */
 .hrow.ask .hx{min-width:44px}
 .sfoot:not(.asking):has(.sfmain:empty):has(#said:empty):has(#err:empty){display:none}
+
+/* ---------- version 72: the action line, Open and Closed, and Details (Aadil, 22 Dec 2026) ---------- */
+.tl-head.ph{align-items:center}
+.tl-head:has(.en-sw){column-gap:8px}
+.tl-head:has(.en-sw) .tl-pick{padding-right:0}
+.tl-head .en-sw{margin-left:auto}
+.en-sw{flex:none;display:flex;align-items:center;gap:7px;min-height:44px;padding:0;border:0;border-radius:12px;background:none;box-shadow:none;color:var(--mute);font:800 14px var(--font);white-space:nowrap;text-shadow:none}
+.en-sw[aria-checked=true]{color:var(--text)}
+.en-sw i{position:relative;flex:none;width:46px;height:28px;border-radius:14px;background:#2C2E33;box-shadow:inset 0 1px 3px rgba(0,0,0,.55),0 0 0 1px rgba(250,250,247,.24);transition:background-color 180ms ease}
+.en-sw i::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:linear-gradient(180deg,#FFFFFF,#D3D6DC);box-shadow:0 1px 3px rgba(0,0,0,.6);transition:transform 180ms cubic-bezier(.23,1,.32,1)}
+.en-sw[aria-checked=true] i{background:#F1C22D;box-shadow:inset 0 1px 3px rgba(0,0,0,.55),0 0 0 1px rgba(241,194,45,.5)}
+.en-sw[aria-checked=true] i::after{transform:translateX(18px)}
+/* the cards sit closer than the other lists', with no dot beside each */
+.tl.en .tl-it{margin-top:9px}
+.tl.en .tl-it::before{display:none}
+.tl.en .tl-month{margin:14px 0 0}
+.tl.en .tl-month+.tl-it{margin-top:8px}
+.tl.en .tl-day:first-child{margin-top:0}
+.tl.en.short .tl-it{margin-top:7px}
+.tl.en.short .tl-month{margin-top:11px}
+.tl.en.short .tl-month+.tl-it{margin-top:6px}
+/* a card: its top (their page), the label over its corner, the action line along the bottom */
+div.en-c{display:block;padding:0}
+.en-top{display:flex;align-items:flex-start;gap:12px;width:100%;padding:10px 12px 8px;border:0;border-radius:17px;background:none;box-shadow:none;color:inherit;font:inherit;text-align:left;text-shadow:none}
+.en-top .tl-mid{gap:1px}
+.en-top .tl-s{line-height:18px}
+.en-top .tl-d{line-height:20px}
+.en-c.shut{background:#131315;color:#A3A7AD}
+.en-c.shut .tl-box{border-color:rgba(250,250,247,.24)}
+.en-c.shut .tl-box small{color:#A3A7AD}
+.en-c.shut .tl-s,.en-c.shut .tl-d.in,.en-c.shut .tl-box span{color:#8D9198}
+.tl-d.en-w{font-size:14px;color:#A3A7AD}
+.tl-d.en-w .tl-i{margin:3px 1px 0}
+.tl-d.en-w.again{color:#F1C22D}
+/* the short one, with Details off */
+.en-s{align-items:center;gap:10px;min-height:54px;padding:7px 12px 8px 8px;border-radius:14px}
+.en-s .tl-box{flex-basis:40px;padding:3px 0;border-width:1.5px;border-radius:9px}
+.en-s .tl-box b{font-size:16px}
+.en-s .tl-box span{font-size:11.5px;line-height:12px;white-space:nowrap}
+.en-s .tl-box .en-7{font-size:10px;letter-spacing:-.02em}      /* "no date", "May ’28": seven letters stay on one line */
+.en-s .tl-mid{gap:0}
+.en-n{display:flex;align-items:baseline;gap:8px}
+.en-s .tl-n{flex:1;min-width:0;min-height:0;padding:0;font-size:16px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.en-r{flex:none;font-size:13px;font-weight:800;color:#F1C22D}
+.shut .en-r{color:#A3A7AD}
+.en-l{padding:0;font-size:14.5px;font-weight:600;line-height:19px;color:#E3E4E6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.en-l.none{color:#F1C22D}
+.shut .en-l{color:#A3A7AD}
+/* the label and its menu */
+.lb{position:absolute;top:0;right:3px}
+.lb-b{display:flex;align-items:center;min-width:44px;height:45px;padding:0 8px;border:0;border-radius:14px;background:none;box-shadow:none;color:inherit;font:inherit;text-shadow:none}
+.en-p{display:flex;align-items:center;gap:2px;height:26px;padding:0 6px 0 10px;border-radius:13px;background:#FAFAF7;color:#1C1B15;font-size:13px;font-weight:800}
+.shut .en-p{background:#3A3C41;color:#FAFAF7}
+.lb-c{flex:none;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+.lb.page{position:static;display:flex}
+.lb.page .lb-b{height:44px;margin:-7px 0;padding:0}
+.et-k{position:relative}
+.eq-pill .lb-c{margin-right:-4px;color:#F1C22D}
+.lb-m{position:absolute;z-index:20;top:42px;right:5px;width:226px;padding:5px;box-sizing:border-box;border:1px solid rgba(250,250,247,.2);border-radius:17px;background:#26272B;box-shadow:0 18px 40px rgba(0,0,0,.7),0 2px 8px rgba(0,0,0,.5);transform-origin:top right}
+.lb.page .lb-m{top:calc(100% + 6px);right:auto;left:0;transform-origin:top left}
+.lb-m button{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;padding:7px 10px 7px 14px;border:0;border-radius:12px;background:none;box-shadow:none;color:var(--text);font:800 16px/20px var(--font);letter-spacing:0;text-align:left;text-shadow:none}
+.lb-m button>span{flex:1}
+.lb-m small{display:block;font-size:13px;font-weight:600;line-height:17px;color:var(--mute)}
+.lb-m [aria-checked=true]{background:rgba(250,250,247,.08)}
+.lb-m [aria-checked=true] .tl-ot{visibility:visible}
+/* the action line, and the box it turns into: the same height for the same words */
+.act{position:relative;padding:0 8px 8px}
+.et-pad .act{margin-top:10px;padding:0}
+.act-b,.act-e{display:flex;align-items:flex-start;gap:8px;width:100%;min-height:44px;padding:11px;box-sizing:border-box;border:1px solid rgba(250,250,247,.14);border-radius:12px;background:#121214;box-shadow:none;color:var(--text);font:800 15px/20px var(--font);text-align:left;text-shadow:none}
+.act-b.none{border-color:rgba(241,194,45,.55);color:#F1C22D}
+.shut .act-b,.act-b.shut{border-color:rgba(250,250,247,.09);color:#A3A7AD}
+.act-b span{flex:1;min-width:0;overflow-wrap:anywhere}
+.act-i{flex:none;margin-top:2px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.act-e{padding:10.5px;border:1.5px solid #F1C22D;background:#0B0B0C;cursor:text}
+.act-e textarea{display:block;flex:1;min-width:0;height:20px;margin:0;padding:0;box-sizing:border-box;border:0;border-radius:0;outline:0;background:none;color:var(--text);font:700 16px/20px var(--font);resize:none;overflow:hidden}
+.act-e textarea::placeholder{color:#8D9198}
+.act-s{margin:0;font-size:13px;font-weight:800;line-height:18px;color:#7FD3A2}
+.act-s:empty{display:none}
+.act-s.ok{position:absolute;right:20px;top:-9px;display:flex;align-items:center;gap:3px;padding:0 4px;border-radius:6px;background:#0B0B0C;pointer-events:none}
+.act-s.ok.in{top:13px;padding:0}
+.et-pad .act-s.ok{right:12px}
+.act-s.not{padding:6px 4px 0;font-size:13.5px;font-weight:700;color:#F6B44A}
+.act-ck{flex:none;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.act-h{margin:22px 0 6px;font-size:15px;font-weight:800;color:var(--mute)}
+.act-l{margin:0;padding:0;list-style:none;font-size:15px;font-weight:600;line-height:1.4;color:var(--mute)}
+.act-l li{padding:5px 0;overflow-wrap:anywhere}
+/* Closed until */
+.dt-s{display:flex;flex-direction:column;gap:5px;padding:2px 10px 11px;color:var(--text)}
+.et-pad .dt-s{padding:10px 0 0}
+.dt-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0;font-size:14px;font-weight:800}
+.dt-h span+span{font-size:13px;color:var(--mute)}
+.dt-4,.dt-2{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.dt-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.dt-b{min-height:44px;padding:0 2px;border:1px solid rgba(250,250,247,.22);border-radius:12px;background:#141416;box-shadow:none;color:var(--text);font:800 13px var(--font);letter-spacing:-.01em;white-space:nowrap;text-shadow:none}
+.dt-b[aria-pressed=true],.dt-b[data-on]{border-color:#FAFAF7;background:#FAFAF7;color:#1C1B15}
+.dt-b:disabled{border-color:rgba(250,250,247,.1);color:#777B82;opacity:1;cursor:default}
+.dt-c{margin-top:2px;padding:4px 6px 8px;border:1px solid rgba(255,255,255,.16);border-radius:14px;background:#0B0B0C}
+.dt-m{display:flex;align-items:center;justify-content:space-between}
+.dt-m b{font-size:15px;font-weight:900}
+.dt-m button{display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border:0;border-radius:12px;background:none;box-shadow:none;color:#F1C22D}
+.dt-m button:disabled{color:#4A4D53;opacity:1}
+.dt-t{fill:none;stroke:currentColor;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+.dt-g{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.dt-g span{font-size:11.5px;font-weight:800;line-height:20px;color:var(--mute);text-align:center}
+.dt-g button{height:44px;padding:0;border:0;border-radius:10px;background:none;box-shadow:none;color:var(--text);font:800 14.5px var(--font);text-shadow:none}
+.dt-g button[aria-pressed=true]{background:#FAFAF7;color:#1C1B15}
+.dt-g button:disabled{color:#6A6E75;opacity:1;cursor:default}
+/* a message with Undo: its own shape, and it can be tapped */
+.toast.undo:popover-open{display:flex;align-items:center;justify-content:space-between;gap:10px;box-sizing:border-box;width:calc(100% - 40px);max-width:480px;min-height:48px;padding:0 6px 0 16px;border-radius:12px;font-size:15px;font-weight:800;line-height:1.3;box-shadow:0 10px 26px rgba(0,0,0,.6);pointer-events:auto}
+.toast button{flex:none;min-height:44px;margin:0;padding:0 10px;border:0;border-radius:8px;background:none;box-shadow:none;color:#1C1B15;font:900 15px var(--font);text-decoration:underline;text-shadow:none}
+.toast button:focus-visible{outline:2px solid #1C1B15;outline-offset:-4px}
+@media (prefers-reduced-motion:reduce){.en-sw i,.en-sw i::after{transition:none}}
+/* the title, the number and Details on one row from 375 up; the number under the title below that. The four spans two by two on the smallest */
+@media (max-width:389px){.tl-head:has(.en-sw){column-gap:4px}.tl-head:has(.en-sw) .tl-pt{font-size:31px}.tl-head .en-sw{gap:5px}}      /* 31: fits with a stand-in font too, before Inter Tight arrives */
+@media (max-width:374px){.tl-head .tl-open:has(+.en-sw){order:1;flex-basis:100%}}
+@media (max-width:359px){.dt-4{grid-template-columns:repeat(2,minmax(0,1fr))}}

@@ -76,7 +76,10 @@ const DESIGN_VIEWS = { front: 'Board front', angle: 'Board angle' };     // the 
 const DESIGN_MAX_CHARS = 14000000;            // a design picture: about 10 MB once decoded (the app shrinks anything bigger first)
 const DESIGN_NOTE = 'wmhb design';            // starts the Drive description of every file the Design sheet saves: the brief photos skip them
 
-const ENQUIRY_STATUSES = ['New', 'Waiting on response', 'Waiting on deposit', 'Cancelled'];
+/* Version 72 (Aadil, 22 Dec 2026): Open and Closed took the place of New and Waiting on response, which still read as Open, as an empty
+   Status does. Closed is a client who'll decide later: from its Closed until day (NZ) it reads as Open again. */
+const ENQUIRY_STATUSES = ['Open', 'Closed', 'Waiting on deposit', 'Cancelled'];
+const OPEN_BEFORE = ['New', 'Waiting on response'];
 /* How a client got in touch. The Settings tab may hold its own list, called "Got in touch by". */
 const SOURCES = ['Instagram', 'Messenger', 'WhatsApp', 'TikTok', 'Text or call', 'Email', 'Website form'];
 const PACKING = ['Top board', 'Bottom board', 'Base', 'Laptop and charger', 'Camera', 'Monitor', 'Light',
@@ -139,6 +142,11 @@ const LOST = { reason: 'Lost reason', closed: 'Closed on', note: 'Lost reason no
 /* Version 59: an enquiry's call notes (Enquiries "Notes"), typed in the app during a call. Read and saved only when the heading
    is on the tracker; without it the read sends no notes and the app shows no notes. The text is never logged. */
 const CALL_NOTES = 'Notes';
+/* Version 72: the one line that says where an enquiry is up to, the day a closed one opens again, and the lines it had before. Read and
+   saved only when all three headings are on the tracker (setUpActions adds them); without them the app has no action line and no Closed.
+   The words are never logged. */
+const ACTION = { action: 'Action', until: 'Closed until', earlier: 'Earlier actions', most: 140, lines: 20 };
+const hasActions_ = tab => !!(tab.col[ACTION.action] && tab.col[ACTION.until] && tab.col[ACTION.earlier]);
 const PRODUCT = 'Product';
 const REVIEW = 'Review';
 /* Version 46: a free event. On the calendar like any booking, with its Booking ID and its rows on every booking tab, but no
@@ -262,6 +270,108 @@ function setUpWatch() {
   console.log(said);
   return said;
 }
+/* Version 72: has the version the app talks to answered it yet? Only then may setUpActions take the two old words away, as version 71
+   writes New for every public enquiry. One property read each time the app opens. */
+const LIVE = { key: 'LIVE_VERSION', version: '72' };
+function live_() {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty(LIVE.key) !== LIVE.version) props.setProperty(LIVE.key, LIVE.version);
+}
+/** The Settings "Enquiry status" list: its sheet, first row, column and words, and the rows it may take (up to anything under it). */
+function statusList_() {
+  const sheet = tab_(TAB.settings), cells = sheet.getDataRange().getValues(), head = cells.findIndex(row => String(row[1]).trim() === 'Event type');
+  const at = head < 0 ? -1 : cells[head].findIndex(heading => String(heading).trim() === 'Enquiry status');
+  if (at < 0) throw new Error('The Settings tab has no "Enquiry status" list. Nothing was changed.');
+  const under = cells.slice(head + 1, head + 14).map(row => String(row[at]).trim()), end = under.concat('').indexOf(''), next = under.findIndex((word, i) => i > end && word);
+  return { sheet: sheet, row: head + 2, column: at + 1, words: under.slice(0, end), room: next < 0 ? 13 : next };
+}
+/**
+ * Version 72: the tracker's side of the action line, Open and Closed. Run from the editor twice; running it again does no harm.
+ * 1. Before the deploy, with version 71 live: adds Action, Closed until and Earlier actions at the right edge of Enquiries, and puts Open
+ *    and Closed at the top of the Settings "Enquiry status" list, above the words version 71 saves.
+ * 2. After the deploy and the merge, once the app has been opened: New and Waiting on response become Open on the rows with nothing in What
+ *    happened, both words leave the list, and the Status sentence on How it works and the yellow rule for New follow.
+ * It checks first and changes nothing if the Status dropdown wouldn't take the new words. Logs counts, never names.
+ */
+function setUpActions() {
+  const said = withLock_(() => inSave_(() => {
+    const tab = enquiryTab_(), sheet = tab.sheet, first = tab.headRow + 1, count = sheet.getMaxRows() - tab.headRow, status = tab.col['Status'];
+    const list = statusList_(), second = list.words.includes('Open') && PropertiesService.getScriptProperties().getProperty(LIVE.key) === LIVE.version;
+    const words = ['Open', 'Closed'].concat(list.words.filter(word => !['Open', 'Closed'].concat(second ? OPEN_BEFORE : []).includes(word))), out = [];
+    const C = SpreadsheetApp.DataValidationCriteria, most = Math.max(words.length, list.words.length), last = list.row + words.length - 1;
+    if (words.length > list.room) throw new Error('There is no room for Open and Closed on the Settings "Enquiry status" list. Nothing was changed.');
+    const short = sheet.getRange(first, status, count, 1).getDataValidations().filter(line => {
+      const rule = line[0], range = rule && rule.getCriteriaType() === C.VALUE_IN_RANGE && rule.getCriteriaValues()[0];
+      if (!range) return !!dropdown_(rule) && !['Open', 'Closed'].every(word => dropdown_(rule).includes(word));
+      return !rule.getAllowInvalid() && !(range.getSheet().getName() === TAB.settings && range.getColumn() <= list.column && range.getLastColumn() >= list.column && range.getRow() <= list.row && range.getLastRow() >= last);
+    }).length;
+    if (short) throw new Error('The Status dropdown on Enquiries doesn’t read rows ' + list.row + ' to ' + last + ' of the Settings list (' + short + ' cells). Nothing was changed.');
+
+    const missing = [ACTION.action, ACTION.until, ACTION.earlier].filter(heading => !tab.col[heading]), edge = sheet.getLastColumn(), more = edge + missing.length - sheet.getMaxColumns();
+    if (more > 0) {
+      sheet.insertColumnsAfter(sheet.getMaxColumns(), more);
+      onUndo_(() => sheet.deleteColumns(sheet.getMaxColumns() - more + 1, more));
+    }
+    missing.forEach((heading, i) => {                     // a new column takes after the one beside it, so its look and its cells are set here
+      const cells = sheet.getRange(first, edge + 1 + i, count, 1);
+      sheet.getRange(tab.headRow, tab.col[GMAIL.thread] || edge).copyTo(sheet.getRange(tab.headRow, edge + 1 + i), SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+      sheet.getRange(tab.headRow, edge + 1 + i, count + 1, 1).clearDataValidations();
+      cells.setNumberFormat(heading === ACTION.until ? 'ddd d mmm yyyy' : '@').setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);      // cut, not wrapped: 20 lines would make the row tall
+    });
+    writeAll_(missing.map((heading, i) => ({ sheet: sheet, row: tab.headRow, column: edge + 1 + i, type: 'value', text: heading })));
+    delete headRows[TAB.enquiries];
+    out.push(missing.length ? 'Headings added: ' + missing.length + '.' : 'The three headings were already there.');
+
+    if (second) {                                         // the rows first, while the list still has every word
+      const rows = sheet.getRange(first, 1, count, tab.width).getValues(), formulas = sheet.getRange(first, status, count, 1).getFormulas(), letter = sheet.getRange(1, status).getA1Notation().replace(/\d+/, '');
+      const old = rows.map((line, i) => i).filter(i => OPEN_BEFORE.includes(String(rows[i][status - 1]).trim()) && !String(rows[i][tab.col['What happened'] - 1]).trim() && !formulas[i][0]);
+      if (old.length) sheet.getRangeList(old.map(i => letter + (first + i))).setValue('Open');
+      out.push('Enquiries set to Open: ' + old.length + '.');
+    }
+    if (words.join('|') !== list.words.join('|')) {
+      writeAll_(Array.from({ length: most }, (_, i) => ({ sheet: list.sheet, row: list.row + i, column: list.column, type: 'value', text: words[i] || '' })));
+      out.push('Settings list: ' + words.length + ' statuses now.');
+    } else out.push('The Settings list is as it should be.');
+    moveStamp_();
+    if (second) out.push(statusSentence_(), yellowRule_(sheet, enquiryTab_()));
+    else if (list.words.includes('Open')) out.push('The rest waits until version 72 is deployed and the app has been opened once. Then run setUpActions again.');
+    return out;
+  })).join('\n');
+  console.log(said);
+  return said;
+}
+/** The Status sentence on How it works: the one that names Waiting on response. Changed only when there is just one. Says what it did. */
+function statusSentence_() {
+  const now = 'Status is Open, Closed (they’ll decide later, and Closed until is the day it opens again), Waiting on deposit or Cancelled.', by = ' Change it by hand to: ' + now;
+  try {
+    const sheet = book_().getSheetByName('How it works'), found = [];
+    if (!sheet) return 'There is no How it works tab.' + by;
+    const range = sheet.getDataRange(), formulas = range.getFormulas();
+    range.getValues().forEach((line, r) => line.forEach((cell, c) => {
+      if (typeof cell === 'string' && !formulas[r][c]) cell.split(/(?<=[.!?])\s+|\n/).filter(part => /waiting on response/i.test(part)).forEach(part => found.push({ row: r + 1, column: c + 1, cell: cell, part: part }));
+    }));
+    if (found.length !== 1) return 'How it works: ' + found.length + ' sentences name Waiting on response, so none was changed.' + (found.length ? by : '');
+    sheet.getRange(found[0].row, found[0].column).setValue(found[0].cell.replace(found[0].part, () => now));
+    moveStamp_();
+    return 'How it works: the Status sentence is changed.';
+  } catch (err) { return 'How it works couldn’t be changed.' + by; }
+}
+/** The yellow rule for a New enquiry: now for an Open one with no action. Says what it did; the rest stands if it can't be changed. */
+function yellowRule_(sheet, tab) {
+  const letter = heading => '$' + sheet.getRange(1, tab.col[heading]).getA1Notation().replace(/\d+/, ''), status = letter('Status');
+  try {
+    let changed = 0;
+    const rules = sheet.getConditionalFormatRules().map(rule => {
+      const when = rule.getBooleanCondition(), custom = when && when.getCriteriaType() === SpreadsheetApp.BooleanCriteria.CUSTOM_FORMULA, was = custom ? String(when.getCriteriaValues()[0]) : '';
+      const next = was.replace(/(\$[A-Z]+)(\d+)\s*=\s*"New"/g, (all, column, row) => column === status ? 'AND(' + status + row + '="Open",' + letter(ACTION.action) + row + '="")' : all);
+      if (next === was) return rule;
+      changed++;
+      return rule.copy().whenFormulaSatisfied(next).build();
+    });
+    if (changed) { sheet.setConditionalFormatRules(rules); moveStamp_(); }
+    return 'Yellow rules changed: ' + changed + '.';
+  } catch (err) { return 'The yellow rule couldn’t be changed. Set it by hand to: =AND(' + status + '2="Open",' + letter(ACTION.action) + '2="")'; }
+}
 /** The tracker was edited by hand (Google doesn't run this for the script's own writes). */
 function trackerChanged() {
   moveStamp_();
@@ -297,6 +407,9 @@ function checkTracker() {
   try {                                       // version 68: an enquiry's alert thread; enquiries save without it
     if (!enquiryTab_().col[GMAIL.thread]) found.push('The Enquiries tab is missing its "' + GMAIL.thread + '" heading (needed to keep each enquiry’s email chain).');
   } catch (err) { /* the Enquiries tab itself is reported above */ }
+  try {                                       // version 72: the action line, Open and Closed; without them the app shows neither
+    if (!hasActions_(enquiryTab_()) || !(lists_()['Enquiry status'] || []).includes('Open')) found.push('The action line, Open and Closed aren’t on the tracker yet. Run setUpActions.');
+  } catch (err) { /* those tabs are reported above */ }
   if (!found.length) console.log('The tracker has every tab and heading the app needs.');
   found.forEach(line => console.log('Check: ' + line));
   return found;
@@ -323,6 +436,7 @@ const CHANGES = {
   setEnquiryStatus: arg => setEnquiryStatus_(arg),
   reachedOut: arg => reachedOut_(arg),                      // version 44
   saveEnquiryNotes: arg => saveEnquiryNotes_(arg),          // version 59
+  saveAction: arg => saveAction_(arg),                      // version 72
   addBooking: arg => addBooking_(arg),
   addEnquiry: arg => addEnquiry_(arg),
   addPayment: arg => addPayment_(arg),
@@ -355,6 +469,7 @@ function doPost(e) {
     requireKey_(request.k);
     if (fn === 'followGmail') return json_({ ok: true, result: followGmail_(arg) });      // version 68: Gmail labels only, no lock
     if (fn === 'lookSent') { checkSentEmails_(0, [].concat(arg.rows || [])); return json_({ ok: true, result: {} }); }      // version 71: no lock while Gmail is asked
+    if (fn === 'getData') live_();                               // version 72
     if (has_(READS, fn)) return json_({ ok: true, result: READS[fn](arg) });
     if (has_(CHANGES, fn)) return json_({ ok: true, result: withLock_(() => once_(arg, () => inSave_(() => CHANGES[fn](arg)))) });
     throw new Error('Unknown request.');
@@ -496,6 +611,14 @@ function runsOf_(writes, whole) {
   return runs;
 }
 
+/** The words a cell's dropdown takes (a list, or a range of cells), or null when it has none, or one that only warns. */
+function dropdown_(rule) {
+  if (!rule || rule.getAllowInvalid()) return null;
+  const C = SpreadsheetApp.DataValidationCriteria, kind = rule.getCriteriaType(), args = rule.getCriteriaValues() || [];
+  if (kind === C.VALUE_IN_LIST) return (args[0] || []).map(String);
+  if (kind === C.VALUE_IN_RANGE && args[0] && args[0].getDisplayValues) return [].concat.apply([], args[0].getDisplayValues()).map(String).filter(Boolean);
+  return null;
+}
 /**
  * Checks every write against its cell's own data validation, before anything is written. A rule that only warns lets anything
  * in. A dropdown (a list, or a range of cells) and a tick box are checked here, and a number rule for a number; any other rule
@@ -510,10 +633,8 @@ function checkRules_(writes) {
       if (!rule || rule.getAllowInvalid()) return;
       const kind = rule.getCriteriaType(), args = rule.getCriteriaValues() || [], text = String(write.text).trim();
       const where = (write.heading || 'That cell') + ' (row ' + write.row + ' of the ' + write.tab + ' tab)';
-      let allowed = null;
-      if (kind === C.VALUE_IN_LIST) allowed = (args[0] || []).map(String);
-      else if (kind === C.VALUE_IN_RANGE && args[0] && args[0].getDisplayValues) allowed = [].concat.apply([], args[0].getDisplayValues()).map(String).filter(Boolean);
-      else if (kind === C.CHECKBOX) throw new Error(where + ' is a tick box, so "' + text + '" can’t go in it. Nothing was changed. Tell Aadil.');
+      const allowed = dropdown_(rule);
+      if (kind === C.CHECKBOX) throw new Error(where + ' is a tick box, so "' + text + '" can’t go in it. Nothing was changed. Tell Aadil.');
       if (allowed && !allowed.some(option => option.trim().toLowerCase() === text.toLowerCase())) {
         throw new Error('"' + text + '" isn’t an option for ' + where + '. Nothing was changed. Tell Aadil.');
       }
@@ -1095,7 +1216,7 @@ function gmailEnquiries_() {
   if (last < 2) return [];
   const at = (line, heading) => tab.col[heading] ? line[tab.col[heading] - 1] : '';
   return tab.sheet.getRange(2, 1, last - 1, tab.width).getValues().map((line, i) => ({ row: i + 2, name: String(at(line, 'Name')).trim(),
-    received: isDate_(at(line, 'Received')) ? at(line, 'Received') : null, status: String(at(line, 'Status')).trim(),
+    received: isDate_(at(line, 'Received')) ? at(line, 'Received') : null, status: String(at(line, 'Status')).trim() || (String(at(line, 'What happened')).trim() ? '' : 'Open'),
     bookingId: String(at(line, 'Booking ID')).trim(), thread: String(at(line, GMAIL.thread)).trim() })).filter(q => q.name);
 }
 /** Rule 3: an enquiry's alert from before version 68: subject "New enquiry: " and its name, sent within 10 minutes of its Received.
@@ -1143,7 +1264,7 @@ function gmailClients_() {
   });
   asks.forEach(q => {
     if (q.bookingId && ids[q.bookingId]) return;                          // it is its booking's
-    const stage = q.status === 'New' || q.status === 'Waiting on response' ? 'enquiry' : q.status === 'Cancelled' ? 'cancelled' : '';
+    const stage = ['Open', 'Closed'].concat(OPEN_BEFORE).includes(q.status) ? 'enquiry' : q.status === 'Cancelled' ? 'cancelled' : '';      // version 72: a closed one is still an enquiry
     if (stage) list.push({ key: 'q' + q.row, row: q.row, booking: false, email: '', stage: stage, own: [], asked: [q.thread].filter(Boolean), enquiries: [q] });
   });
   return { list: list, asks: asks };
@@ -1312,6 +1433,7 @@ function labelRun_(how) {
  */
 function labelGmail() {
   const stop = Date.now() + GMAIL.minutes * 60000;
+  tidyClosed_();
   freshCopy_();
   try {
     const done = labelRun_({ stop: stop });
@@ -1323,6 +1445,21 @@ function labelGmail() {
     console.error('Gmail labels stopped: ' + (gmailRefused_(err) ? 'Gmail isn’t approved.' : 'something went wrong (' + String((err && err.name) || 'error') + ').'));
   }
   makeMissingFolders_(stop);
+}
+/** Version 72: an enquiry whose Closed until day has come says Open on the tracker too. The app reads it as open without this, and the
+    date stays, for its "Opened again". Logs a count. */
+function tidyClosed_() {
+  try {
+    const done = withLock_(() => inSave_(() => {
+      const tab = enquiryTab_(), last = tab.sheet.getLastRow();
+      if (!hasActions_(tab) || last < 2) return 0;
+      const rows = tab.sheet.getRange(2, 1, last - 1, tab.width).getValues().map((line, i) => ({ row: i + 2, at: heading => line[tab.col[heading] - 1] }))
+        .filter(q => String(q.at('Status')).trim() === 'Closed' && !String(q.at('What happened')).trim() && !isShut_('Closed', dayOf_(q.at(ACTION.until))));
+      writeAll_([].concat.apply([], rows.map(q => checked_(tab, q.row, [{ heading: 'Status', type: 'value', text: 'Open' }], {}))));
+      return rows.length;
+    }));
+    if (done) console.log('Enquiries opened again: ' + done + '.');
+  } catch (err) { /* the next hour tries again */ }
 }
 /** Run from the editor before the first real run: what labelGmail would change, as counts by label. Changes nothing. */
 function previewLabels() {
@@ -1594,7 +1731,8 @@ function readEnquiries_(day, problems) {
       lostReason: String(cell(LOST.reason)).trim(),         // version 55: '' when empty, or the heading isn't there yet
       closedOn: day(cell(LOST.closed)),
       lostNote: String(cell(LOST.note)).trim()              // version 66: '' when empty, or the heading isn't there
-    }, tab.col[CALL_NOTES] ? { notes: String(cell(CALL_NOTES)) } : {}));      // version 59: only with the heading, line breaks kept
+    }, tab.col[CALL_NOTES] ? { notes: String(cell(CALL_NOTES)) } : {},        // version 59: only with the heading, line breaks kept
+    hasActions_(tab) ? { action: String(cell(ACTION.action)), closedUntil: day(cell(ACTION.until)), earlier: String(cell(ACTION.earlier)) } : {}));      // version 72
   });
   return enquiries;
 }
@@ -1699,7 +1837,7 @@ function enquire_(arg) {
     const place = (heading, value, format) => { values[tab.col[heading] - firstCol] = value; formats[tab.col[heading] - firstCol] = format; };
     place('Received', now, 'd mmm yyyy h:mm');
     Object.keys(enquiry).forEach(heading => place(heading, enquiry[heading], '@'));
-    place('Status', 'New', 'General');
+    place('Status', openWord_(tab, row), 'General');
     if (tab.col['Got in touch by']) place('Got in touch by', 'Website form', 'General');
     sheet.getRange(row, firstCol, 1, width).setNumberFormats([formats]).setValues([values]);
     try { moveStamp_(); } catch (err) { /* the enquiry is in; the hourly run moves it on */ }      // version 71: no ready copy is made here, as the visitor would wait for it
@@ -1769,19 +1907,55 @@ function emailAlert_(enquiry) {
 
 /* ---------- enquiries: the one-tap status picker ---------- */
 
-/** arg = {row, name, status, eventDate, keep, reason, closedOn, note}. Waiting on deposit also creates the booking. keep = true (version 46:
+/** The tracker's word for an open enquiry in this row's Status cell: Open once its dropdown takes it (setUpActions), New before that.
+    The app reads either as Open. Asked of the cell, as a word it refuses would lose a public enquiry without a sound. */
+function openWord_(tab, row) {
+  const takes = dropdown_(tab.sheet.getRange(row, tab.col['Status']).getDataValidation());
+  return !takes ? 'Open' : ['Open', 'New'].find(word => takes.includes(word)) || '';
+}
+/** The status a page asked for: New and Waiting on response, from a page still on version 71, are Open. Throws for one that isn't. */
+function askedStatus_(value, lists) {
+  const asked = String(value || '').trim(), status = OPEN_BEFORE.includes(asked) ? 'Open' : asked;
+  const onSettings = lists['Enquiry status'] && lists['Enquiry status'].length ? lists['Enquiry status'] : ENQUIRY_STATUSES;
+  if (!ENQUIRY_STATUSES.includes(status) || !(status === 'Open' || onSettings.includes(status))) throw new Error('"' + asked + '" is not an enquiry status on the Settings tab.');
+  return status;
+}
+/** Is it closed today? Its Status says Closed and its Closed until day, if it has one, is still to come. */
+const isShut_ = (status, until) => String(status == null ? '' : status).trim() === 'Closed' && !(until && until <= today_());
+/** "Already closed until Mon 22 Mar.", with the year when it is 330 days or more away, as the page says it. */
+function shutWords_(until) {
+  const day = until && new Date(until + 'T00:00:00Z');
+  return 'Already closed' + (!until ? ', no date' : ' until ' + ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][day.getUTCDay()] + ' ' + day.getUTCDate() + ' ' + MONTH_NAMES[day.getUTCMonth()].slice(0, 3) +
+    (day - new Date(today_() + 'T00:00:00Z') >= 330 * 864e5 ? ' ' + day.getUTCFullYear() : '')) + '.';
+}
+/** The day of an enquiry's event: a month with no day ("February 2027") is its last day, '' when there is none. */
+function eventDay_(value) {
+  const month = isDate_(value) ? null : /^([A-Za-z]{3})[a-z]*\.?,?\s+(\d{4})$/.exec(String(value).trim());
+  const at = month ? MONTH_NAMES.findIndex(name => name.slice(0, 3).toLowerCase() === month[1].toLowerCase()) : -1;
+  return isDate_(value) ? dayOf_(value) : at < 0 ? looseDate_(value) : new Date(Date.UTC(Number(month[2]), at + 1, 0)).toISOString().slice(0, 10);
+}
+/** The Closed until day to write: '' for Not sure yet, and for any status but Closed. It has to be a real day after today, and before
+    their event when there is one. An Undo (keep) puts back the day there was, on one opened again too. */
+function untilDay_(arg, status, cell) {
+  const day = String(arg.until || '').trim(), back = arg.keep === true, event = eventDay_(cell('Event date'));
+  if (!day || !(status === 'Closed' || (status === 'Open' && back))) return '';
+  if (!realDay_(day)) throw new Error('Closed until needs a real day.');
+  if (!back && day <= today_()) throw new Error('Closed until has to be after today.');
+  if (!back && event && day >= event) throw new Error('Closed until has to be before their event.');
+  return day;
+}
+
+/** arg = {row, name, status, eventDate, keep, reason, closedOn, note, until, was, wasUntil}. Waiting on deposit also creates the booking. keep = true (version 46:
     an Undo putting a status back) leaves Last reached out as it was. reason (version 55): why a cancelled enquiry didn't go ahead,
     one of the Settings "Lost reason" list; closedOn: with keep, the Closed on day an Undo puts back. note (version 66): the words
-    typed with Other. Call with the lock held. */
+    typed with Other. until (version 72): with Closed, the day it opens again, '' for none; was and wasUntil: the label and the day as the
+    page had them (openEnquiry_). Call with the lock held. */
 function setEnquiryStatus_(arg) {
-  const status = String(arg.status || '').trim(), lists = lists_();
-  const onSettings = lists['Enquiry status'] && lists['Enquiry status'].length ? lists['Enquiry status'] : ENQUIRY_STATUSES;
-  if (!ENQUIRY_STATUSES.includes(status) || !onSettings.includes(status)) throw new Error('"' + status + '" is not an enquiry status on the Settings tab.');
-
+  const lists = lists_(), status = askedStatus_(arg.status, lists);
   const open = openEnquiry_(arg, status), tab = open.tab, cell = open.cell, row = open.row;
   const booking = status === 'Waiting on deposit' ? planBooking_(bookingFromEnquiry_(cell, arg.eventDate, lists), lists) : { id: '', row: 0, invoice: '', writes: [] };
   const skipped = [], chain = booking.row && tab.col[GMAIL.thread] ? String(cell(GMAIL.thread)).trim() : '';      // version 68: the enquiry's chain goes with it
-  writeAll_(booking.writes.concat(closeWrites_(tab, row, status, booking.id, { keep: arg.keep === true, reason: arg.reason, closedOn: arg.closedOn, note: arg.note, lists: lists, skipped: skipped }),
+  writeAll_(booking.writes.concat(closeWrites_(tab, row, status, booking.id, { keep: arg.keep === true, reason: arg.reason, closedOn: arg.closedOn, note: arg.note, until: untilDay_(arg, status, cell), reached: arg.status === 'Waiting on response', lists: lists, skipped: skipped }),
     booking.row ? chainWrites_(booking.row, chain, lists) : []));      // version 47: the booking and the enquiry, all or nothing
   return { id: booking.id, row: booking.row, invoice: booking.invoice, skipped: skipped, data: read_(lists) };
 }
@@ -1826,6 +2000,35 @@ function saveEnquiryNotes_(arg) {
   writeValue_({ cell: sheet.getRange(row, column), type: 'lines', text: text, heading: CALL_NOTES });
   return { notes: text };
 }
+/**
+ * Version 72: an enquiry's action line: arg = {row, name, action, was, start, mine}. start = the line when this visit to its box began,
+ * was = as the page last had it from the tracker, mine = what it has sent since without an answer. The words typed last are the ones
+ * kept; what they took the place of goes on top of Earlier actions, "22 Dec: Call again", 20 lines at most: the visit's start, once a
+ * visit (not once a pause), and anything the page hadn't seen (the other phone's, or typed by hand), which the answer gives back as other.
+ * Typed back to how it was, the visit leaves no line. A save sent again after its answer was lost finds its own words, and adds nothing.
+ * One that had opened again is dealt with: its Closed until is emptied. Gives back {action, earlier, status, closedUntil, other}.
+ * The words are never logged. Call with the lock held.
+ */
+function saveAction_(arg) {
+  const tab = enquiryTab_(), sheet = tab.sheet, row = Number(arg.row);
+  [ACTION.action, ACTION.until, ACTION.earlier].forEach(heading => need_(tab, heading));
+  if (!(row > 1 && row <= sheet.getLastRow())) throw new Error('That enquiry is no longer there. Press Refresh.');
+  const values = sheet.getRange(row, 1, 1, tab.width).getValues()[0], cell = heading => values[tab.col[heading] - 1], words = value => typed_(value, 500);
+  if (String(cell('Name')).trim() !== String(arg.name).trim()) throw new Error('The enquiries have moved. Press Refresh and try again.');
+
+  const text = typed_(arg.action, ACTION.most), start = words(arg.start), now = words(cell(ACTION.action));
+  const other = [text, words(arg.was)].concat([].concat(arg.mine || []).map(words)).includes(now) ? '' : now;
+  const today = today_(), line = said => Number(today.slice(8)) + ' ' + MONTH_NAMES[Number(today.slice(5, 7)) - 1].slice(0, 3) + ': ' + said;
+  const lines = String(cell(ACTION.earlier)).split('\n').map(one => one.trim()).filter(Boolean), had = lines.join('\n');
+  if (text === start && lines[0] === line(start)) lines.shift();
+  [start, other].forEach(said => { if (said && said !== text && !lines.includes(line(said))) lines.unshift(line(said)); });
+  const earlier = lines.slice(0, ACTION.lines).join('\n'), until = dayOf_(cell(ACTION.until)), status = String(cell('Status')).trim();
+  const again = !!until && until <= today && !isShut_(status, until) && !String(cell('What happened')).trim(), open = again ? openWord_(tab, row) : status;
+  writeAll_(checked_(tab, row, [].concat(text === now ? [] : { heading: ACTION.action, type: 'text', text: text },
+    earlier === had ? [] : { heading: ACTION.earlier, type: 'lines', text: earlier },
+    again ? [{ heading: 'Status', type: 'value', text: open }, { heading: ACTION.until, type: 'date', text: '' }] : []), {}));
+  return { action: text, earlier: earlier, status: open, closedUntil: again ? '' : until, other: other };
+}
 /** Version 59: call notes as the cell keeps them: line endings made "\n", no control characters but new lines and tabs, nothing
     blank at the end. Everything else stays as typed (a leading "+", "@" or "-" too). */
 function callNotes_(value) {
@@ -1834,7 +2037,7 @@ function callNotes_(value) {
 
 /**
  * From the app's add-an-enquiry sheet (version 28): arg = {fields: {heading: value}}, headings from ENQUIRY_FIELDS. A new row
- * at the bottom of the Enquiries tab, as the public form adds one: Received = now, Status = New, the rest as typed. Only the
+ * at the bottom of the Enquiries tab, as the public form adds one: Received = now, Status = Open, the rest as typed. Only the
  * name is needed. Every value is checked first, with the same checks as a new booking's, and nothing is written unless they
  * all pass. No email goes out: Aadil is the one adding it. Call with the lock held.
  */
@@ -1864,29 +2067,31 @@ function addEnquiry_(arg) {
   const typed = Object.keys(ENQUIRY_FIELDS).filter(heading => String(fields[heading] == null ? '' : fields[heading]).trim() !== '')
     .map(heading => ({ heading: heading, type: ENQUIRY_FIELDS[heading], text: String(fields[heading]).trim() }));
   /* Received = now, in the same format as the public form's rows; the whole row goes in as one save (version 47) */
-  const writes = checked_(tab, row, typed.concat(contact, [{ heading: 'Status', type: 'text', text: 'New' }, { heading: 'Received', type: 'now', text: 'now' }]), lists);
+  const writes = checked_(tab, row, typed.concat(contact, [{ heading: 'Status', type: 'text', text: openWord_(tab, row) }, { heading: 'Received', type: 'now', text: 'now' }]), lists);
   writeAll_(writes);
   return { row: row, data: read_(lists) };
 }
 
 /**
  * The writes that set an enquiry's Status, What happened and Booking ID cells (version 47: for writeAll_, with the rest of the
- * save). more = {keep, reason, closedOn, note, lists, skipped}: keep = an Undo (Last reached out stays as it was).
+ * save). more = {keep, reason, closedOn, note, until, reached, lists, skipped}: keep = an Undo (Last reached out stays as it was).
  */
 function closeWrites_(tab, row, status, bookingId, more) {
   const given = more || {}, lists = given.lists || {};
   const what = status === 'Waiting on deposit' ? 'Moved to bookings' : status === 'Cancelled' ? 'Cancelled' : '';
-  const items = [{ heading: 'Status', type: 'value', text: status }, { heading: 'What happened', type: 'value', text: what }, { heading: 'Booking ID', type: 'text', text: bookingId }];
-  /* version 44: Waiting on response means a reply went out, so today is the day they were last reached out to */
-  if (status === 'Waiting on response' && tab.col[REACHED] && !given.keep) items.push({ heading: REACHED, type: 'date', text: today_() });
+  const items = [{ heading: 'Status', type: 'value', text: status === 'Open' ? openWord_(tab, row) : status }, { heading: 'What happened', type: 'value', text: what }, { heading: 'Booking ID', type: 'text', text: bookingId }];
+  /* a page still on version 71: its Waiting on response means a reply went out, so today is the day they were last reached out to */
+  if (given.reached && tab.col[REACHED] && !given.keep) items.push({ heading: REACHED, type: 'date', text: today_() });
   /* version 55: a cancel keeps why (when the app says) and the day: today, or with an Undo the day it had before ('' for one
-     cancelled before there was a Closed on). Any other status empties both, so an enquiry set back to New isn't counted as lost.
-     Version 66: the Lost reason note the same way (a cancel without one empties it). */
+     cancelled before there was a Closed on). Any other status empties both, so an enquiry set back to Open isn't counted as lost.
+     Version 66: the Lost reason note the same way (a cancel without one empties it). Version 72: Closed until is only ever kept by Closed
+     (or an Undo), so a booking, a cancel and Open empty it. */
   const cancelled = status === 'Cancelled', back = given.keep && typeof given.closedOn === 'string' && (given.closedOn === '' || realDay_(given.closedOn));
   return checked_(tab, row, items.concat(newerItems_(tab, [
     { heading: LOST.reason, type: 'list:Lost reason', text: cancelled ? typed_(given.reason, 120) : '' },
     { heading: LOST.closed, type: 'date', text: cancelled ? (back ? given.closedOn : today_()) : '' },
-    { heading: LOST.note, type: 'text', text: cancelled ? typed_(given.note, 200) : '' }], given.skipped)), lists);
+    { heading: LOST.note, type: 'text', text: cancelled ? typed_(given.note, 200) : '' },
+    { heading: ACTION.until, type: 'date', text: given.until || '' }], given.skipped)), lists);
 }
 
 /** Version 55: of these items, the ones whose heading is on the tab. A missing one with something to write goes in skipped (the
@@ -1902,7 +2107,8 @@ function newerItems_(tab, items, skipped) {
 /**
  * The enquiry row that a booking is being made from (Keen on the client sheet) or whose status changes, checked: still there, the same
  * name, no formulas in the cells that close it, not booked already, and not cancelled since the page read it (version 71: given.was =
- * the status it had there). Gives back {tab, row, cell}.
+ * the status it had there). Version 72: Open or Closed isn't written over a label the other phone has changed since (given.was and
+ * given.wasUntil, its Closed until day). Gives back {tab, row, cell}.
  */
 function openEnquiry_(given, status) {
   const tab = enquiryTab_(), row = Number(given && given.row);
@@ -1918,6 +2124,10 @@ function openEnquiry_(given, status) {
   }
   if (String(cell('Status')).trim() === 'Cancelled' && (status === 'Cancelled' || (status && has_(given, 'was') && given.was !== 'Cancelled'))) {
     throw taken_('Already cancelled' + dayWords_(dayOf_(cell(LOST.closed))) + '.');
+  }
+  if (['Open', 'Closed'].includes(status) && has_(given, 'was')) {
+    const until = dayOf_(cell(ACTION.until)), shut = isShut_(cell('Status'), until), had = String(given.wasUntil || '');
+    if (shut ? !isShut_(given.was, had) || until !== had : isShut_(given.was, had)) throw taken_(shut ? shutWords_(until) : 'Already open again.');
   }
   return { tab: tab, row: row, cell: cell };
 }
@@ -2711,11 +2921,9 @@ function unchanged_(writes, was) {
 
 /** Confirm on an enquiry's sheet: how they got in touch, and its status. Call with the lock held. */
 function saveEnquiry_(arg, lists) {
-  const status = String(arg.status || '').trim(), tab = enquiryTab_();
+  const status = arg.status ? askedStatus_(arg.status, lists) : '', tab = enquiryTab_();
   let row, cell = null;
   if (status) {
-    const onSettings = lists['Enquiry status'] && lists['Enquiry status'].length ? lists['Enquiry status'] : ENQUIRY_STATUSES;
-    if (!ENQUIRY_STATUSES.includes(status) || !onSettings.includes(status)) throw new Error('"' + status + '" is not an enquiry status on the Settings tab.');
     const open = openEnquiry_(arg, status);
     row = open.row; cell = open.cell;
   } else {
@@ -2733,7 +2941,7 @@ function saveEnquiry_(arg, lists) {
     booking = planBooking_(fields, lists);         // checks every value; nothing is written yet
   }
   const skipped = [];
-  writeAll_(writes.concat(booking.writes || [], status ? closeWrites_(tab, row, status, booking.id, { reason: arg.reason, lists: lists, skipped: skipped }) : []));      // version 47: all or nothing
+  writeAll_(writes.concat(booking.writes || [], status ? closeWrites_(tab, row, status, booking.id, { reason: arg.reason, until: untilDay_(arg, status, cell), reached: arg.status === 'Waiting on response', lists: lists, skipped: skipped }) : []));      // version 47: all or nothing
   return { id: booking.id, row: booking.row, invoice: booking.invoice, skipped: skipped, data: read_(lists) };
 }
 

@@ -70,7 +70,8 @@ function demoAnswer(fn, arg) {
       phone: "", email: "", insta: "", source: "", referredBy: "", hostHours: 0, noPowerPoint: "", eventDay: Object.assign({}, day), videos: {}, designs: Object.assign({}, design, { files: { screen: "", sticker: "", top: "", bottom: "" } })      /* each its own: the design's file ids (version 33: the screen and the sticker page; version 32's top and bottom empty) */
     }, more || {});
     const on = (b, eventDay, designs) => { Object.assign(b.eventDay, eventDay || {}); Object.assign(b.designs, designs || {}); return b; };
-    const eq = (row, name, contact, type, date, message, status, what, bookingId, gotInTouch, handle, lastReached) => ({ row, received: at(-row), name, contact, type, date, message, status, what: what || "", bookingId: bookingId || "", gotInTouch: gotInTouch || "", handle: handle || "", lastReached: lastReached || "", lostReason: "", closedOn: "", lostNote: "" });
+    const eq = (row, name, contact, type, date, message, status, what, bookingId, gotInTouch, handle, lastReached) => ({ row, received: at(-row), name, contact, type, date, message, status, what: what || "", bookingId: bookingId || "", gotInTouch: gotInTouch || "", handle: handle || "", lastReached: lastReached || "", lostReason: "", closedOn: "", lostNote: "", action: "", closedUntil: "", earlier: "" });
+    const line = (days, said) => dParts(at(days)).d + " " + dParts(at(days)).mo + ": " + said;      /* version 72: one of the Earlier actions */
     const pay = (days, inv, amount, what) => ({ date: at(days), invoice: ref("INV", inv), amount, what, note: "", removed: "" });
     const cost = (days, what, type, amount, inv, more) => Object.assign({ date: at(days), what, type, amount, invoice: inv ? ref("INV", inv) : "", notes: "", removed: "", receipt: "", items: [], product: "" }, more || {});
     demoDb = {
@@ -126,26 +127,32 @@ function demoAnswer(fn, arg) {
       enquiries: [
         eq(2, "Rangi", "Instagram @sample.rangi", "Wedding", "", "", "Cancelled", "Cancelled"),
         /* version 59: call notes on two open enquiries (Tane and Lani), the rest without, so both show */
-        Object.assign(eq(3, "Tane", "Phone 021 555 0142", "Birthday", MONTHS[far.m] + " " + far.y, "Venue: Henderson", "New"),
-          { notes: "Date: Month only, " + MONTHS[far.m] + " " + far.y + "\nTime: afternoon, about 2 to 5\nVenue: Henderson\nPackage: \nSetup/Power: in the garage, power point by the door\nOther notes: a surprise 40th. Text, don’t call." }),
-        eq(4, "Daniel Marsh", "Phone 022 555 0177", "Birthday", long(at(4)), "Venue: Rooftop Bar", "New", "", "", "Website form"),
-        /* version 44: Lani was last reached out to 5 days ago, so her follow-up is due (red); Sione yesterday, so his isn't */
-        Object.assign(eq(5, "Lani Tuala", "Phone 021 555 0190", "Wedding", long(at(10)), "Venue: Garden Venue", "Waiting on response", "", "", "", "", at(-5)),
-          { notes: "Date: " + fmt(at(10)) + " " + dParts(at(10)).y + "\nTime: ceremony 10 to 11:30, then reception 1 to 4. Same day.\nVenue: Garden Venue. Reception in the marquee next door.\nPackage: leaning Keepsake, wants the highlight reel\nSetup/Power: \nOther notes: Mum is paying. Send prices tonight." }),
-        eq(6, "Jess", "Instagram, example only", "Birthday", long(at(17)), "", "New"),
-        /* version 42: two far out, so the Enquiries list shows months apart: one waiting on response, one with a month and no day */
-        eq(8, "Sione Fifita", "Phone 021 555 0133", "Wedding", long(at(125)), "Venue: Sample Lodge", "Waiting on response", "", "", "", "", at(-1)),
-        eq(9, "Ella Morgan", "Instagram @sample.ella", "Birthday", MONTHS[dParts(at(245)).m] + " " + dParts(at(245)).y, "", "New"),
+        Object.assign(eq(3, "Tane", "Phone 021 555 0142", "Birthday", MONTHS[far.m] + " " + far.y, "Venue: Henderson", "Open"),
+          { action: "Still picking a venue. Text him", notes: "Date: Month only, " + MONTHS[far.m] + " " + far.y + "\nTime: afternoon, about 2 to 5\nVenue: Henderson\nPackage: \nSetup/Power: in the garage, power point by the door\nOther notes: a surprise 40th. Text, don’t call." }),
+        /* version 72, the action line: Jess, and Maia and Leo, have none; Lani's is a long one, with two before it; Ella Morgan (a month
+           and no day) is closed with no date, Theo until a day; and Hana, closed until today, opened again by herself */
+        Object.assign(eq(4, "Daniel Marsh", "Phone 022 555 0177", "Birthday", long(at(4)), "Venue: Rooftop Bar", "Open", "", "", "Website form"), { action: "Wants Forever. Send the invoice" }),
+        Object.assign(eq(5, "Lani Tuala", "Phone 021 555 0190", "Wedding", long(at(10)), "Venue: Garden Venue", "Open", "", "", "", "", at(-5)),
+          { action: "Call again, no answer Thursday. Her mum is paying, so send the prices to them both and ask about the marquee", earlier: line(-2, "Send prices tonight") + "\n" + line(-5, "Call after 5pm"),
+            notes: "Date: " + fmt(at(10)) + " " + dParts(at(10)).y + "\nTime: ceremony 10 to 11:30, then reception 1 to 4. Same day.\nVenue: Garden Venue. Reception in the marquee next door.\nPackage: leaning Keepsake, wants the highlight reel\nSetup/Power: \nOther notes: Mum is paying. Send prices tonight." }),
+        eq(6, "Jess", "Instagram, example only", "Birthday", long(at(17)), "", "Open"),
+        /* version 42: two far out, so the Enquiries list shows months apart: one with a month and no day */
+        Object.assign(eq(8, "Sione Fifita", "Phone 021 555 0133", "Wedding", long(at(125)), "Venue: Sample Lodge", "Open", "", "", "", "", at(-1)), { action: "Asking his partner. Call him back" }),
+        Object.assign(eq(9, "Ella Morgan", "Instagram @sample.ella", "Birthday", MONTHS[dParts(at(245)).m] + " " + dParts(at(245)).y, "", "Closed"), { action: "Date not set. Ask again" }),
         eq(7, "Hannah Reid", "Phone 021 555 0123", "Wedding", long(at(108)), "Venue: Waikato", "Waiting on deposit", "Moved to bookings", "B-0006"),
         /* version 51: an enquiry on the day both guestbooks are out, six months on (the wall's red "!" for that month) */
-        eq(10, "Hana", "Instagram @sample.hana", "Birthday", long(mon(6, 12)), "", "New"),
+        Object.assign(eq(10, "Hana", "Instagram @sample.hana", "Birthday", long(mon(6, 12)), "", "Closed"), { action: "Said to call today", closedUntil: at(0) }),
         /* version 53, the Dashboard's "Catch people earlier": three lost in the last 90 days, two of them for a date under 30 days from when they came in.
            Version 55: Mereana and Fetu were cancelled with a reason and keep the day (Closed on); Josh and Rangi are older rows with neither */
         Object.assign(eq(11, "Mereana", "Instagram @sample.mereana", "Birthday", long(at(-20)), "", "Cancelled", "Cancelled"), { received: at(-40), lostReason: "Too short notice", closedOn: at(-38) }),
         Object.assign(eq(12, "Josh", "Phone 021 555 0155", "Engagement party", long(at(-45)), "", "Cancelled", "Cancelled"), { received: at(-60) }),
         Object.assign(eq(13, "Fetu", "Instagram @sample.fetu", "Wedding", long(at(80)), "", "Cancelled", "Cancelled"), { received: at(-20), lostReason: "Price", closedOn: at(-15) }),
         /* version 58: today's website form, a phone number and no venue yet, so booking it must keep the number and say "To be confirmed" */
-        Object.assign(eq(14, "Maia and Leo", "Phone 021 555 0172", "Wedding", long(mon(11, 6)), "Venue: Not sure yet", "New", "", "", "Website form"), { received: at(0) })
+        Object.assign(eq(14, "Maia and Leo", "Phone 021 555 0172", "Wedding", long(mon(11, 6)), "Venue: Not sure yet", "Open", "", "", "Website form"), { received: at(0) }),
+        Object.assign(eq(15, "Theo", "Phone 021 555 0136", "Engagement party", long(at(88)), "", "Closed"), { received: at(-6), action: "Waiting on their venue", closedUntil: at(40) }),
+        /* a month and no day in December and in January, the year's two ends; Marama has been reached, with no action written since */
+        Object.assign(eq(16, "Marama", "Instagram @sample.marama", "Birthday", MONTHS[11] + " " + dParts(todayIso()).y, "", "Open", "", "", "", "", at(-4)), { received: at(-5) }),
+        Object.assign(eq(17, "Pita", "Instagram @sample.pita", "Engagement party", MONTHS[0] + " " + dParts(mon(11, 1)).y, "", "Open"), { received: at(-2), action: "Picking a day. Ask on Monday" })
       ],
       payments: [
         pay(-45, 5, 240, "Hire"), pay(-40, 2, 240, "Hire"), pay(-36, 1, 250, "Hire"), pay(-30, 4, 240, "Hire"),
@@ -244,6 +251,7 @@ function demoAnswer(fn, arg) {
     if (hasHeading("Lost reason")) q.lostReason = reason; else if (reason) skipped.push("Lost reason");
     if (hasHeading("Closed on")) q.closedOn = closed; else if (closed) skipped.push("Closed on");
     if (hasHeading("Lost reason note")) q.lostNote = note; else if (note) skipped.push("Lost reason note");
+    q.closedUntil = a.until || "";                                 /* version 72: only the label, and an Undo, send one */
   };
   /* the tracker's Deposit formula (version 20): up to INV-0008 the first $150; otherwise the package's Deposit words, or for
      Custom the deposit of the packages for the same kind of event; a share of the total is rounded to the nearest $50 */
@@ -297,6 +305,19 @@ function demoAnswer(fn, arg) {
     const res = now === text ? { notes: text } : now !== String(arg.was == null ? "" : arg.was) ? { conflict: true, notes: now } : (q.notes = text, { notes: text });
     return new Promise(done => setTimeout(() => done(res), 350));
   }
+  /* version 72: the action line, as saveAction_ in Code.gs: only what the line said before the visit, and what another phone wrote
+     that this page hadn't seen, go to Earlier actions, newest first. The answer has no data */
+  if (fn === "saveAction") {
+    const q = db.enquiries.find(x => x.row === arg.row); if (!q) throw told("That enquiry is no longer there. Press Refresh.");
+    if (q.name !== arg.name) throw told("The enquiries have moved. Press Refresh and try again.");
+    const text = noFormula("Action", typed(arg.action, ACT_MOST)), now = q.action, other = [text, arg.was].concat(arg.mine).includes(now) ? "" : now;
+    const line = said => dParts(t).d + " " + dParts(t).mo + ": " + said, lines = q.earlier.split("\n").filter(Boolean);
+    if (text === arg.start && lines[0] === line(arg.start)) lines.shift();
+    [arg.start, other].forEach(said => { if (said && said !== text && !lines.includes(line(said))) lines.unshift(line(said)); });
+    q.action = text; q.earlier = lines.slice(0, 20).join("\n"); if (eqAgain(q)) Object.assign(q, { status: "Open", closedUntil: "" });
+    const res = { action: text, earlier: q.earlier, status: q.status, closedUntil: q.closedUntil, other };
+    return new Promise(done => setTimeout(() => done(res), 350));
+  }
   /* version 68: Gmail's labels follow a save that changes a stage; the demo only notes it was asked */
   if (fn === "followGmail") { (db.followed = db.followed || []).push(arg); return new Promise(done => setTimeout(() => done({ ok: true }), 200)); }
   let id = "", invoice = "", row = 0, more = {};
@@ -313,7 +334,7 @@ function demoAnswer(fn, arg) {
   else if (fn === "setEnquiryStatus") {
     const q = db.enquiries.find(x => x.row === arg.row && x.name === arg.name); if (!q) throw told("That enquiry is no longer there. Press Refresh.");
     if (q.what === "Moved to bookings" || q.bookingId) throw told("This enquiry is already booking " + (q.bookingId || "on the Clients tab") + ". Change it on the Clients tab.");
-    q.status = arg.status; q.what = arg.status === "Cancelled" ? "Cancelled" : ""; q.bookingId = ""; if (arg.status === "Waiting on response" && !arg.keep) q.lastReached = t;      /* keep: an Undo (version 46) */      /* version 44: a reply went out today */
+    q.status = arg.status; q.what = arg.status === "Cancelled" ? "Cancelled" : ""; q.bookingId = "";
     closeLost(q, arg.status, arg);
     if (arg.status === "Waiting on deposit") {
       const from = enquirySource(q);
@@ -378,7 +399,7 @@ function demoAnswer(fn, arg) {
     db.drafts.push({ made: b.bookedDraft, reply, to: b.email, subject: arg.subject, html: arg.html, plain: arg.plain, files: (arg.files || []).map(f => f.name) });
     more = { draft: b.bookedDraft, thread: reply ? b.emailThread : "samplethreadbooked", reply };
   } else if (fn === "addEnquiry") {
-    /* as addEnquiry_ in Code.gs (version 28): a new row at the bottom of Enquiries, Received today, Status New */
+    /* as addEnquiry_ in Code.gs (version 28): a new row at the bottom of Enquiries, Received today, Status Open */
     const f = arg.fields || arg, ALLOWED = ["Name", "Got in touch by", "Handle or number", "Event type", "Event date", "Message"];
     Object.keys(f).forEach(k => { if (!ALLOWED.includes(k)) throw told("\"" + k + "\" is not a column this app may change."); });
     if (!String(f["Name"] || "").trim()) throw told("An enquiry needs a name.");
@@ -386,7 +407,7 @@ function demoAnswer(fn, arg) {
     if (f["Event type"] && !db.lists["Event type"].includes(f["Event type"])) throw told("\"" + f["Event type"] + "\" is not an option for Event type on the Settings tab.");
     if (f["Event date"] && !/^\d{4}-\d{2}-\d{2}$/.test(f["Event date"])) throw told("Event date needs a date.");
     row = next(db.enquiries.map(q => q.row));
-    db.enquiries.push({ row, received: t, name: String(f["Name"]).trim(), contact: "", type: f["Event type"] || "", date: f["Event date"] || "", message: String(f["Message"] || "").trim(), status: "New", what: "", bookingId: "",
+    db.enquiries.push({ row, received: t, name: String(f["Name"]).trim(), contact: "", type: f["Event type"] || "", date: f["Event date"] || "", message: String(f["Message"] || "").trim(), status: "Open", what: "", bookingId: "", lastReached: "", action: "", closedUntil: "", earlier: "",
       gotInTouch: f["Got in touch by"] || "", handle: noFormula("Handle or number", typed(f["Handle or number"], 80)) });
   } else if (fn === "readReceipt") {
     /* version 47: Drive's text reading, made up. Which text comes back goes by the photo's file name: "long", "blurry" and
@@ -445,12 +466,12 @@ function demoAnswer(fn, arg) {
     if (arg.source && arg.source.source && !SOURCES.includes(arg.source.source)) throw told("\"" + arg.source.source + "\" is not an option for Got in touch by on the Settings tab.");
     if (arg.kind === "enquiry") {
       const q = db.enquiries.find(x => x.row === arg.row && x.name === arg.name); if (!q) throw told("The enquiries have moved. Press Refresh and try again.");
-      if (arg.status && !["New", "Waiting on response", "Waiting on deposit", "Cancelled"].includes(arg.status)) throw told("\"" + arg.status + "\" is not an enquiry status on the Settings tab.");
+      if (arg.status && !["Open", "Closed", "Waiting on deposit", "Cancelled"].includes(arg.status)) throw told("\"" + arg.status + "\" is not an enquiry status on the Settings tab.");
       if (arg.status && (q.what === "Moved to bookings" || q.bookingId)) throw told("This enquiry is already booking " + (q.bookingId || "on the Clients tab") + ".");
       if (!arg.status && !arg.source) throw told("There is nothing to save.");
       if (arg.source) { q.gotInTouch = arg.source.source || ""; q.handle = noFormula("Handle or number", typed(arg.source.handle, 80)); }
       if (arg.status) {
-        q.status = arg.status; q.what = arg.status === "Cancelled" ? "Cancelled" : ""; q.bookingId = ""; if (arg.status === "Waiting on response") q.lastReached = t;      /* version 44: a reply went out today */
+        q.status = arg.status; q.what = arg.status === "Cancelled" ? "Cancelled" : ""; q.bookingId = "";
         closeLost(q, arg.status, { reason: arg.reason });
         if (arg.status === "Waiting on deposit") {
           const from = enquirySource(q);
@@ -623,7 +644,8 @@ function demoAnswer(fn, arg) {
 
   const data = {
     readAt: Date.now(), today: t, bookings,
-    enquiries: db.enquiries.map(q => { const { notes, ...rest } = q; return hasHeading("Notes") ? Object.assign(rest, { notes: notes || "" }) : rest; }),      /* version 59: notes only with the heading */
+    enquiries: db.enquiries.map(q => { const { notes, action, closedUntil, earlier, ...rest } = q;      /* version 59: notes only with the heading; version 72: the action line, the same */
+      return Object.assign(rest, hasHeading("Notes") ? { notes: notes || "" } : {}, hasHeading("Action") ? { action, closedUntil, earlier } : {}); }),
     payments: db.payments.map((p, i) => Object.assign({ row: 5 + i, client: who(p.invoice) }, p)),
     expenses: db.expenses.map((x, i) => { const m = !x.receipt && /(?:^|\s)Receipt:\s*(https?:\/\/\S+)/i.exec(x.notes || "");      /* version 47: a receipt link in the Notes counts, as Code.gs reads it */
       return Object.assign({ row: 5 + i, client: who(x.invoice) }, x, m ? { receipt: m[1], notes: x.notes.replace(m[0], " ").replace(/\s+/g, " ").trim() } : {}); }),

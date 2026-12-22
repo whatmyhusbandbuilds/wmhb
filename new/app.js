@@ -346,7 +346,7 @@ const SCREENS = {};
 
 function drawMenu() {
   const row = t => {
-    const n = t.id === "enquiries" ? S.toAnswer + S.toFollow : 0;      /* version 64: Money has no count */
+    const n = t.id === "enquiries" ? S.noAction + S.openAgain : 0;      /* version 64: Money has no count */
     return "<button type=\"button\" class=\"m-row\" data-do=\"tab\" data-tab=\"" + t.id + "\" data-fid=\"m-" + t.id + "\"" + (S.tab === t.id ? " aria-current=\"page\"" : "") +
       (t.id === "enquiries" && n ? " aria-label=\"Enquiries, " + enquiryWords() + "\"" : "") + "><svg aria-hidden=\"true\" width=\"22\" height=\"22\" viewBox=\"0 0 24 24\">" + ICON[t.id] + "</svg><span class=\"lab\">" + t.label + "</span>" +
       (n ? "<span class=\"count\">" + n + " to do</span>" : "") + "</button>";
@@ -374,8 +374,8 @@ async function sharePhone() {
   try { await navigator.clipboard.writeText(url); done("The private link is copied. Paste it into a text."); }
   catch (e) { done("Couldn’t share or copy the link on this device."); }
 }
-/** Version 44: what the Enquiries count is made of, new ones to answer and follow-ups due: "3 to answer and 1 to follow up". */
-const enquiryWords = join => [S.toAnswer ? S.toAnswer + " to answer" : "", S.toFollow ? S.toFollow + " to follow up" : ""].filter(Boolean).join(join || " and ");
+/** Version 72: what the Enquiries count is made of: "2 with no action and 1 opened again". */
+const enquiryWords = () => [S.noAction ? S.noAction + " with no action" : "", S.openAgain ? S.openAgain + " opened again" : ""].filter(Boolean).join(" and ");
 function menu(open) {
   $("#menu").classList.toggle("open", open); $("#scrim").classList.toggle("on", open);
   $$("[data-do=menu-open]").forEach(b => b.setAttribute("aria-expanded", open));
@@ -448,11 +448,11 @@ function keepFocus(fn) {
   const a = document.activeElement, id = a && a.dataset && a.dataset.fid, at = a && a.tagName === "TEXTAREA" ? [a.selectionStart, a.selectionEnd] : null; fn();
   if (id) { const el = document.querySelector("[data-fid=\"" + id + "\"]"); if (el) { focusQuietly(el); if (at && el.tagName === "TEXTAREA") el.setSelectionRange(at[0], at[1]); } }      /* never scrolls: a plain focus() scrolled a swiped row's box sideways in WebKit (version 22); a box typed in keeps its place (version 69) */
 }
-/* How the last thing was done: by a key, or by a touch or a click. Focus is moved for someone using keys; after a touch or
-   a click it stays where it is, since Safari draws its focus ring on whatever a script focuses (the white box round Board,
-   version 22). */
+/* How the last thing was done: by a key, or by a touch or a click. Typing in a box isn't using keys, a phone's Done included; Tab
+   is. Focus is moved for someone using keys; after a touch or a click it stays where it is, since Safari draws its focus ring on
+   whatever a script focuses (the white box round Board, version 22). */
 let keyed = false;
-document.addEventListener("keydown", e => { if (!e.metaKey && !e.ctrlKey && !e.altKey) keyed = true; }, true);
+document.addEventListener("keydown", e => { if (!e.metaKey && !e.ctrlKey && !e.altKey && (e.key === "Tab" || !/^(INPUT|TEXTAREA)$/.test(e.target.tagName))) keyed = true; }, true);
 ["pointerdown", "touchstart", "mousedown"].forEach(t => document.addEventListener(t, () => { keyed = false; }, { capture: true, passive: true }));
 /** Moves focus to el only for someone using keys. */
 function focusForKeys(el) { if (el && keyed) el.focus({ preventScroll: true }); }
@@ -462,7 +462,7 @@ function focusQuietly(el) {
   if (!keyed) { el.classList.add("qf"); el.addEventListener("blur", () => el.classList.remove("qf"), { once: true }); }
   el.focus({ preventScroll: true });
 }
-document.addEventListener("keydown", () => { const a = document.activeElement; if (a && a.classList && a.classList.contains("qf")) a.classList.remove("qf"); }, true);
+document.addEventListener("keydown", () => { const a = document.activeElement; if (keyed && a && a.classList && a.classList.contains("qf")) a.classList.remove("qf"); }, true);
 function troubleHtml() {
   const lines = S.trouble ? [S.trouble] : (S.data && S.data.problems || []).slice(0, 4);
   if (!lines.length) return "";
@@ -809,7 +809,7 @@ const why = x => x && x.told && x.message ? x.message.replace(/^Error:\s*/, "") 
     Taken before build() adds the app's own workings (such as a booking's status) to it. */
 const seenOf = data => JSON.stringify(Object.assign({}, data, { readAt: 0, today: "", stamp: "" }));
 function apply(data, seen) {
-  S.seen = seen || seenOf(data);
+  S.seen = seen || seenOf(data); S.day = todayIso();
   S.data = data; S.readAt = data.readAt || Date.now(); S.trouble = ""; refresh();
   /* version 63: an open search and an opened month show fresh data too (not while a card is out of the month) */
   if (typeof findOpen === "function" && findOpen()) drawFind();
@@ -831,7 +831,7 @@ async function load(asked, quiet, fresh) {      /* quiet: "silent" says nothing 
     const data = (await server("getData", asked || fresh ? { fresh: true } : {})).data;
     if (saving) { mixed = true; wanted = wanted || !!asked; return null; }      /* something changed while this was being read, so it is already out of date */
     const seen = seenOf(data);
-    if (seen === S.seen && !S.trouble) { S.data.stamp = data.stamp; S.readAt = data.readAt || Date.now(); keepCopy(); stamp(); if (typeof dzFresh === "function") setTimeout(dzFresh, 0); }      /* version 68: nothing changed, so nothing is drawn again but the time read */
+    if (seen === S.seen && !S.trouble && S.day === todayIso()) { S.data.stamp = data.stamp; S.readAt = data.readAt || Date.now(); keepCopy(); stamp(); if (typeof dzFresh === "function") setTimeout(dzFresh, 0); }      /* version 68: nothing changed, so nothing is drawn again but the time read (a new day is a change: an enquiry can open again on it) */
     else if (quiet) steady(() => apply(data, seen)); else apply(data, seen);
     if (asked) toast(DEMO ? "Up to date." : "Up to date. Read from the tracker at " + clock(S.readAt) + ".");
     return true;
@@ -896,7 +896,7 @@ function settle() {
  * If a save fails the screen goes back to what was last saved, and says so.
  */
 const lanes = {};
-async function saveLatest(key, fn, arg, value, get, set) {
+async function saveLatest(key, fn, arg, value, get, set) {      /* arg may be made from what was last saved (version 72: laStatus) */
   const lane = lanes[key] || (lanes[key] = { busy: false, next: null, saved: undefined });
   if (!lane.busy) lane.saved = get();
   set(value); refresh();
@@ -905,7 +905,7 @@ async function saveLatest(key, fn, arg, value, get, set) {
   let job = { arg, value }, failed = null;
   while (job) {
     lane.next = null;
-    try { await server(fn, job.arg); lane.saved = job.value; S.seen = ""; if (newest || answers) mixed = true; gmailFollow(fn, job.arg); }      /* an answer read before this landed would undo it: read the tracker again instead */
+    try { const sent = typeof job.arg === "function" ? job.arg(lane.saved) : job.arg; await server(fn, sent); lane.saved = job.value; S.seen = ""; if (newest || answers) mixed = true; gmailFollow(fn, sent); }      /* an answer read before this landed would undo it: read the tracker again instead */
     catch (x) { failed = x; break; }
     job = lane.next;
   }
@@ -923,18 +923,25 @@ let toastTimer, heldToast = "";
  * message goes in the sheet's own line above them instead; a sheet without one shows it once it closes.
  */
 let lastSaid = { msg: "", at: 0 };
-function toast(msg) {
+/** undo (version 72): what a tap on Undo does; back = the data-fid focus goes back to when the toast goes. */
+let toastUndo = null, toastBack = "";
+function toast(msg, undo, back) {
   lastSaid = { msg, at: performance.now() };
   if (dlg.open) { const slot = $("#said", dlg); if (slot) { slot.textContent = msg; const err = $("#err", dlg); if (err) err.textContent = ""; } else heldToast = msg; return; }
   const t = $("#toast");
-  t.innerHTML = "<span>" + esc(msg) + "</span>";
+  t.innerHTML = "<span>" + esc(msg) + "</span>" + (undo ? "<button type=\"button\" data-do=\"toast-undo\" data-fid=\"toast-undo\">Undo</button>" : "");
+  t.classList.toggle("undo", !!undo); toastUndo = undo || null; toastBack = back || "";
   try { if (t.showPopover) { if (t.matches(":popover-open")) t.hidePopover(); t.showPopover(); } } catch (e) {}
   requestAnimationFrame(() => t.classList.add("on"));
   clearTimeout(toastTimer);
   toastTimer = setTimeout(hideToast, 5000);
+  if (undo) focusForKeys($("button", t));                               /* for a key, Undo is at the end of the page: it stays up while it has focus */
 }
-function hideToast() {
-  const t = $("#toast"); t.classList.remove("on");
+function hideToast(now) {
+  const t = $("#toast"), on = t.contains(document.activeElement);
+  if (on && keyed && now !== true) { toastTimer = setTimeout(hideToast, 5000); return; }
+  if (on) focusQuietly($("[data-fid=" + toastBack + "]"));
+  toastUndo = null; t.classList.remove("on");
   setTimeout(() => { try { if (!t.classList.contains("on") && t.matches(":popover-open")) t.hidePopover(); } catch (e) {} }, 250);
 }
 /** Version 55: a save the tracker took, all but a new column it doesn't have yet (the answer's skipped). Said once, just after
@@ -970,6 +977,7 @@ const TAPS = {
   "pay-leave": () => payDone(false),
   "pay-again": () => payDone(true),
   "phone-share": () => sharePhone(),
+  "toast-undo": () => { const undo = toastUndo; hideToast(true); if (undo) undo(); },
   "refresh": () => { if (!S.data) { S.trouble = ""; go(S.tab); } load(true); }
 };
 document.addEventListener("click", e => {
@@ -1012,16 +1020,16 @@ async function freshen(silent) {
     if (asking) return;
     let now; asking = true; askedAt = Date.now();
     try { now = (await server("changed")).stamp; } catch (x) { return; } finally { asking = false; }      /* no internet: asked again next time */
-    if (now === S.data.stamp) { S.readAt = Date.now(); stamp(); }
+    if (now === S.data.stamp && S.day === todayIso()) { S.readAt = Date.now(); stamp(); }
     else if (!busyTyping() && !sheetHeld()) await load(false, "silent");
     return;
   }
   getting(true);
   try { await load(false, true); } finally { getting(false); }
 }
-/** Draws something new with the page held where it is: what was under the thumb stays there when something comes in above it. */
-function steady(draw) {
-  const at = scrollY > 0 && !dlg.open && [.3, .45, .6, .75].map(y => document.elementFromPoint(innerWidth / 2, innerHeight * y)).map(el => el && el.closest("#view [data-fid]")).find(Boolean);
+/** Draws something new with the page held where it is: what was under the thumb (or el) stays there when something comes in above it. */
+function steady(draw, el) {
+  const at = el || scrollY > 0 && !dlg.open && [.3, .45, .6, .75].map(y => document.elementFromPoint(innerWidth / 2, innerHeight * y)).map(el => el && el.closest("#view [data-fid]")).find(Boolean);
   const top = at && at.getBoundingClientRect().top, root = document.documentElement;
   root.style.overflowAnchor = "none";                                  /* Chrome would move it as well; Safari never does */
   draw();

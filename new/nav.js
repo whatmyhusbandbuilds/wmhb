@@ -30,11 +30,11 @@ function drawBar() {
     "<svg class=\"o\" aria-hidden=\"true\" viewBox=\"0 0 24 24\">" + TB_ICONS[s[0]][0] + "</svg><svg class=\"f\" aria-hidden=\"true\" viewBox=\"0 0 24 24\">" + TB_ICONS[s[0]][1] + "</svg><b aria-hidden=\"true\" hidden></b></button>").join("");
   const sec = sectionNow(), at = SECTIONS.findIndex(s => s[0] === sec), lens = $(".lens", bar);
   SECTIONS.forEach((s, k) => {
-    const btn = $("[data-sec=" + s[0] + "]", bar), on = k === at, n = s[0] === "enquiries" ? S.toAnswer + S.toFollow : 0, pill = $("b", btn);      /* version 64: Money has no count (To chase moved to Enquiries > Waiting on deposit; the count stays enquiries only) */
+    const btn = $("[data-sec=" + s[0] + "]", bar), on = k === at, n = s[0] === "enquiries" ? S.noAction + S.openAgain : 0, pill = $("b", btn);      /* version 64: Money has no count (To chase moved to Enquiries > Waiting on deposit; the count stays enquiries only) */
     btn.classList.toggle("on", on);
     if (on) btn.setAttribute("aria-current", "page"); else btn.removeAttribute("aria-current");
     pill.hidden = !n; pill.textContent = n ? String(n) : "";
-    btn.setAttribute("aria-label", s[1] + (n ? ", " + enquiryWords() : ""));      /* "Enquiries, 3 to answer and 1 to follow up" */      /* the spoken label keeps the words */
+    btn.setAttribute("aria-label", s[1] + (n ? ", " + enquiryWords() : ""));      /* "Enquiries, 2 with no action and 1 opened again" */      /* the spoken label keeps the words */
   });
   if (at < 0) { lens.classList.add("off"); lensAt = -1; return; }          /* a screen from More: no section is on */
   if (lensAt < 0) {                                                        /* back from one: it shows where it belongs, without a slide */
@@ -115,7 +115,7 @@ SHEETS.more = { closed() { if (!moreChosen) focusQuietly($(".bar.ph [data-do=mor
 const findDlg = () => $("#find");
 const findOpen = () => { const d = findDlg(); return !!(d && d.open); };
 const FIND_WORDS = { waiting: "Waiting on deposit", deposit: "Deposit in", booked: "Booked", done: "Done", enquiry: "Enquiry", cancelled: "Cancelled" };
-/** Everyone to look through: every booking (cancelled ones too) and every open enquiry. */
+/** Everyone to look through: every booking (cancelled ones too) and every open or closed enquiry. */
 function findList() {
   const out = [], today = todayIso();
   for (const b of (S.data && S.data.bookings) || []) {
@@ -123,7 +123,7 @@ function findList() {
     const f = moneyOf(b);
     out.push({ id: "b" + b.row, name, date: f.date || "", when: f.date ? dayOf(f.date) : "No date yet", kind: f.cancelled ? "cancelled" : f.stage, type: txt(b.type), inv: txt(b.invoice), venue: [txt(b.venue), txt(b.suburb)].filter(Boolean).join(", ") });
   }
-  for (const i of S.items) if (!i.booking) out.push({ id: i.id, name: i.name, date: i.date || "", when: i.date ? dayOf(i.date) : i.dateText || "No date yet", kind: "enquiry", type: i.type, inv: "", venue: i.venue });
+  for (const i of S.items) if (!i.booking) out.push({ id: i.id, name: i.name, date: i.date || "", when: i.date ? dayOf(i.date) : i.dateText || "No date yet", kind: "enquiry", shut: i.shut && i.status, type: i.type, inv: "", venue: i.venue });
   const rank = x => !x.date ? 1 : x.date >= today ? 0 : 2;
   return out.sort((a, b) => rank(a) - rank(b) || (rank(a) === 2 ? (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) : (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)) || a.name.localeCompare(b.name));
 }
@@ -150,8 +150,8 @@ function drawFind() {
   $("#sxres", d).innerHTML = hits.map(x => {
     const at = q ? x.name.toLowerCase().indexOf(q) : -1;
     const name = at < 0 ? esc(x.name) : esc(x.name.slice(0, at)) + "<mark>" + esc(x.name.slice(at, at + q.length)) + "</mark>" + esc(x.name.slice(at + q.length));
-    return "<button type=\"button\" class=\"sx-row\" data-do=\"find-pick\" data-id=\"" + x.id + "\" data-fid=\"fr-" + x.id + "\"><i class=\"sx-dot k-" + x.kind + "\" aria-hidden=\"true\"></i>" +
-      "<span class=\"sx-t\"><span class=\"sx-n\">" + name + "</span><span class=\"sx-s\">" + esc([x.type, x.when].filter(Boolean).join(", ") + (x.inv ? " · " + x.inv : "")) + "</span></span><span class=\"sx-st\">" + FIND_WORDS[x.kind] + "</span></button>";
+    return "<button type=\"button\" class=\"sx-row\" data-do=\"find-pick\" data-id=\"" + x.id + "\" data-fid=\"fr-" + x.id + "\"><i class=\"sx-dot k-" + x.kind + (x.shut ? " shut" : "") + "\" aria-hidden=\"true\"></i>" +
+      "<span class=\"sx-t\"><span class=\"sx-n\">" + name + "</span><span class=\"sx-s\">" + esc([x.type, x.when].filter(Boolean).join(", ") + (x.inv ? " · " + x.inv : "")) + "</span></span><span class=\"sx-st\">" + (x.shut || FIND_WORDS[x.kind]) + "</span></button>";
   }).join("") || "<p class=\"sx-none\">No client by that name.</p>";
 }
 /** Closes the search. quiet = something else takes focus (a client was picked, or the laptop took over). */
