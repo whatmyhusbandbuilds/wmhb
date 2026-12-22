@@ -354,6 +354,7 @@ function doPost(e) {
 
     requireKey_(request.k);
     if (fn === 'followGmail') return json_({ ok: true, result: followGmail_(arg) });      // version 68: Gmail labels only, no lock
+    if (fn === 'lookSent') { checkSentEmails_(0, [].concat(arg.rows || [])); return json_({ ok: true, result: {} }); }      // version 71: no lock while Gmail is asked
     if (has_(READS, fn)) return json_({ ok: true, result: READS[fn](arg) });
     if (has_(CHANGES, fn)) return json_({ ok: true, result: withLock_(() => once_(arg, () => inSave_(() => CHANGES[fn](arg)))) });
     throw new Error('Unknown request.');
@@ -902,19 +903,20 @@ function bookedSentDay_(ids, zone, to, us) {
   return mine.length ? Utilities.formatDate(mine[mine.length - 1].getDate(), zone, 'yyyy-MM-dd') : '';
 }
 /**
- * Every hour by labelGmail (stop = when to stop, version 71) and after a save that moves a client on (followGmail_), at most every 5
- * minutes; never on a read, as it can wait on Gmail and Drive (version 71). Each booking with a draft's thread and no "Invoice sent"
- * date gets the date its email went, once that thread has it, and its two PDFs are filed. Quiet when it can't. Gives back true when it
- * stopped before the end.
+ * Every hour by labelGmail (stop = when to stop, version 71), after a save that moves a client on (followGmail_), at most every 5
+ * minutes, and when the app opens or comes back with a draft waiting (lookSent, version 71: only = those bookings' rows); never on a
+ * read, as it can wait on Gmail and Drive (version 71). Each booking with a draft's thread and no "Invoice sent" date gets the date
+ * its email went, once that thread has it, and its two PDFs are filed. Quiet when it can't. Gives back true when it stopped before
+ * the end.
  * Version 68: the booking email can be a reply in the enquiry's chain, whose first message is the alert itself, so the sent email
  * is the one from us, to the booking's Email, sent after the draft was made (draftAt, when kept), with a PDF attached.
  * Version 69, in the hourly run only: when the kept thread has no sent invoice (the email went from another chain, finished by
  * hand), the first email from us to the booking's Email with a PDF named with its invoice number (sentByInvoice_).
  */
-function checkSentEmails_(stop) {
+function checkSentEmails_(stop, only) {
   try {
     const cache = CacheService.getScriptCache();
-    if (!stop) {
+    if (!stop && !only) {
       if (cache.get('sentChecked')) return;
       cache.put('sentChecked', '1', 300);
     }
@@ -926,16 +928,16 @@ function checkSentEmails_(stop) {
     const emails = clients.sheet.getRange(first, need_(clients, 'Email'), count, 1).getDisplayValues();
     const invoices = money.sheet.getRange(first, need_(money, 'Invoice no.'), count, 1).getDisplayValues().map(v => String(v[0]).trim());
     const address = i => String(emails[i][0]).trim().toLowerCase();
-    let lists = null, us = null;
+    let us = null;
     for (let i = 0; i < count; i++) {
       const part = emailIds_(ids[i][0]), to = address(i);
-      if (!part.thread && !part.booked) continue;
+      if ((!part.thread && !part.booked) || (only && !only.includes(first + i))) continue;
       if (stop && Date.now() > stop) return true;
       try { us = us || us_(); } catch (err) { return; }
       if (part.booked && !part.bookedSent) {                 /* version 41: the You're booked draft, once it has gone */
         let day = '';
         try { day = bookedSentDay_(part, zone, to, us); } catch (err) { if (gmailRefused_(err)) return; }
-        if (day) { lists = lists || lists_(); part.bookedSent = day; writeValue_(checked_(money, first + i, [{ heading: EMAIL.heading, type: 'text', text: emailCell_(part) }], lists)[0]); }
+        if (day) noteSent_(first + i, 'booked', part.booked, day);
       }
       const thread = part.thread;
       if (!thread || String(sent[i][0]).trim()) continue;
@@ -947,11 +949,24 @@ function checkSentEmails_(stop) {
         try { message = sentByInvoice_(to, invoices[i], others, us); } catch (err) { if (gmailRefused_(err)) return; }
       }
       if (!message) continue;
-      fileInvoices_(first + i, message);                 // never stops the date being written
-      lists = lists || lists_();
-      writeValue_(checked_(money, first + i, [{ heading: EMAIL.sent, type: 'date', text: Utilities.formatDate(message.getDate(), zone, 'yyyy-MM-dd') }], lists)[0]);
+      if (noteSent_(first + i, 'draft', part.draft, Utilities.formatDate(message.getDate(), zone, 'yyyy-MM-dd'))) fileInvoices_(first + i, message);      // the date first, so two at once never file them twice
     }
   } catch (err) { /* the next hour tries again */ }
+}
+/**
+ * Version 71: writes the day an email went, under the lock, which is never held while Gmail is asked. The cells are read again first:
+ * the other phone may have written the day, or made the draft again, meanwhile. which = 'draft' or 'booked', id = that draft's. True
+ * when it wrote.
+ */
+function noteSent_(row, which, id, day) {
+  return withLock_(() => {
+    const booked = which === 'booked', items = [{ heading: EMAIL.heading, type: 'text', text: '' }, { heading: EMAIL.sent, type: 'date', text: day }];
+    const cells = checked_(sideTab_(TAB.money), row, items, lists_()), ids = emailIds_(cells[0].cell.getDisplayValue());
+    if (ids[which] !== id || (booked ? ids.bookedSent : String(cells[1].cell.getDisplayValue()).trim())) return false;
+    if (booked) cells[0].text = emailCell_(Object.assign(ids, { bookedSent: day }));
+    writeValue_(cells[booked ? 0 : 1]);
+    return true;
+  });
 }
 /** Version 68: the booking email as it went: from us, to the client, not before its draft was made (since, when kept), with a PDF. */
 function sentInvoice_(thread, to, since, us) {

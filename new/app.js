@@ -1037,13 +1037,30 @@ function getting(on) {
   if (el) { el.classList.remove("on"); gettingTimer = setTimeout(() => { if (!S.getting) el.textContent = ""; }, 250); }      /* empty once it has faded, so nothing is read out */
 }
 dlg.addEventListener("close", () => setTimeout(() => { if (freshWanted) freshen(); }, 0));
-addEventListener("pageshow", () => freshen());
-addEventListener("focus", () => freshen());
+addEventListener("pageshow", () => { freshen(); lookSoon(); });
+addEventListener("focus", () => { freshen(); lookSoon(); });
 setInterval(() => {
   if (document.visibilityState === "visible" && navigator.onLine && (Date.now() - touchedAt < IDLE_AFTER || Date.now() - askedAt > ASK_IDLE - 1000)) freshen(true);
 }, ASK_EVERY);
 ["pointerdown", "keydown"].forEach(t => document.addEventListener(t, () => { touchedAt = Date.now(); }, { capture: true, passive: true }));
 document.addEventListener("focusout", () => setTimeout(() => { if (freshWanted && !busyTyping()) freshen(); }, 400));
+/* Version 71, Aadil: a booking email or locked in email drafted and not seen as sent is looked for in Gmail when the app opens or
+   comes back to the front, for those bookings only. One small request, once the screen is up and Gmail has had a moment to send it,
+   not again within 30 seconds of the last. Nothing is said either way: one it finds moves the stamp, so the next check shows it. */
+const LOOK_AFTER = 5000, LOOK_GAP = 30000;
+let lookTimer = 0, lookedAt = 0, looking = false;
+const draftWaiting = b => !moneyOf(b).cancelled && ((txt(b.emailDraft) && !txt(b.invoiceSent)) || (txt(b.bookedDraft) && !txt(b.bookedSent)));
+function lookSoon() {
+  clearTimeout(lookTimer);
+  lookTimer = setTimeout(async () => {
+    if (document.visibilityState !== "visible") return;
+    if (busy || looking) return lookSoon();
+    const rows = DEMO || !S.data ? [] : S.data.bookings.filter(draftWaiting).map(b => b.row);
+    if (!rows.length) return;
+    looking = true; lookedAt = Date.now();
+    try { await server("lookSent", { rows }); } catch (x) {} finally { looking = false; }
+  }, Math.max(LOOK_AFTER, lookedAt + LOOK_GAP - Date.now()));
+}
 
 /* ---------- start ---------- */
 function start() {
@@ -1104,4 +1121,4 @@ const markScrolled = () => {
   else if (root.classList.contains("dimbar") ? y > barFrom : y < barFrom) barFrom = y;      /* keep measuring from the turn */
 };
 addEventListener("scroll", markScrolled, { passive: true }); markScrolled();
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { checkVersion(); freshen(); } });      /* version 63: and the latest */
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { checkVersion(); freshen(); lookSoon(); } });      /* version 63: and the latest */
