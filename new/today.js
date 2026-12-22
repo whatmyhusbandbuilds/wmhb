@@ -74,7 +74,7 @@ function drawTodayLine() {
   const host = $("#tdl"); if (!host || !S.data) return;
   const rows = dbRows(), n = rows.length + " to do";
   S.dbDay = todayIso();
-  host.innerHTML = rows.length ? "<button type=\"button\" class=\"td-line wm-card\" data-do=\"today-open\" data-fid=\"tdl\" aria-haspopup=\"dialog\" aria-label=\"" + esc("Today, " + n + ". First: " + rows[0].title) + "\">" +
+  host.innerHTML = rows.length ? "<button type=\"button\" class=\"td-line\" data-do=\"today-open\" data-fid=\"tdl\" aria-haspopup=\"dialog\" aria-label=\"" + esc("Today, " + n + ". First: " + rows[0].title) + "\">" +
     "<b class=\"td-k\">Today</b><span class=\"td-t\">" + esc(rows[0].title) + "</span><span class=\"td-n\">" + n + "</span>" + TD_CHEV + "</button>" : "";
 }
 /* left open overnight: coming back to it on a new day gives that day's line */

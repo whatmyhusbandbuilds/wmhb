@@ -215,7 +215,7 @@ function moPlotHtml(D, B, v, L, W) {
       (solid ? bar("mo-up " + (out ? "blue" : "gold") + (so ? " flat" : ""), "bottom:" + px(zero + 1) + ";height:" + px(solid * k) + ";") : "") +
       (dn[n] ? bar("mo-dn", "top:" + px(H - zero + 1) + ";height:" + px(dn[n] * k) + ";") : "") +
       (val ? "<span class=\"mo-v\" style=\"bottom:" + px(zero + total * k + 5) + "\">" + val + "</span>" : "") +
-      "<span class=\"mo-l\">" + esc(b.lab) + "</span><span class=\"mo-y\">" + esc(b.yr || "") + "</span>" +
+      "<span class=\"mo-lb\">" + esc(b.lab) + "</span><span class=\"mo-y\">" + esc(b.yr || "") + "</span>" +
       (wide ? "<span class=\"mo-tip\" aria-hidden=\"true\">" + esc(words.join(", ")) + "</span>" : "") + "</button>";
   }).join("");
   let line = "";
@@ -237,10 +237,10 @@ function moPlotHtml(D, B, v, L, W) {
   /* the menu a picked bar opens (home, bars): In, Out and To come when above $0, and Events */
   let menu = "";
   if (home && !L && sel >= 0) {
-    const r = moIn(D, m.pick, null), cx = (sel + .5) * cw, mw = 164, left = cx <= W / 2 + 2 ? Math.min(cx + w / 2 + 8, W - mw - 4) : Math.max(0, cx - w / 2 - 8 - mw);
+    const r = moIn(D, m.pick, null), cx = (sel + .5) * cw, mw = Math.max(r.i, r.o, r.s) >= 1e4 ? 180 : 164, left = cx <= W / 2 + 2 ? Math.min(cx + w / 2 + 8, W - mw - 4) : Math.max(0, cx - w / 2 - 8 - mw);
     const events = D.books.filter(x => live(x.b) && x.f.date && x.f.date >= m.pick.from && x.f.date <= m.pick.to).length;
-    const door = (to, cls, name, val) => "<button type=\"button\" data-do=\"mo-door\" data-to=\"" + to + "\" data-fid=\"md-" + to + "\">" + (cls ? moSw(cls) : "<i class=\"mo-sw none\" aria-hidden=\"true\"></i>") + "<span>" + name + "</span><b>" + val + "</b>" + MO_CHEV + "</button>";
-    menu = "<div class=\"mo-menu\" role=\"group\" aria-label=\"" + esc(m.pick.name) + "\" style=\"left:" + px(left) + "\"><p>" + esc(m.pick.name) + "</p>" +
+    const door = (to, cls, name, val) => "<button type=\"button\" data-do=\"mo-door\" data-to=\"" + to + "\" data-fid=\"md-" + to + "\">" + moSw(cls) + "<span>" + name + "</span><b>" + val + "</b>" + MO_CHEV + "</button>";
+    menu = "<div class=\"mo-menu\" role=\"group\" aria-label=\"" + esc(m.pick.name) + "\" style=\"left:" + px(left) + ";width:" + mw + "px\"><p>" + esc(m.pick.name) + "</p>" +
       (r.i ? door("income", "gold", "In", money(r.i)) : "") + (r.o ? door("expenses", "blue", "Out", money(r.o)) : "") + (r.s ? door("soon", "open", "To come", money(r.s)) : "") +
       door("cal", "", events === 1 ? "Event" : "Events", String(events)) + "</div>";
   }
@@ -287,7 +287,7 @@ if (typeof ResizeObserver === "function") {
 /* ---------- the rows ---------- */
 const moCell = iso => { if (!iso) return "<span class=\"mo-dc\"></span>"; const p = dParts(iso); return "<span class=\"mo-dc\"><b>" + p.d + "</b><span>" + p.mo + "</span></span>"; };
 const moRowHtml = (attrs, day, name, sub, amt, sw, cls) => "<button class=\"mo-row" + (cls || "") + "\" type=\"button\" " + attrs + ">" + moCell(day) +
-  "<span class=\"mo-rt\"><b>" + esc(name) + "</b><span>" + sub + "</span></span><span class=\"mo-ra\">" + amt + "</span>" + moSw(sw) + "</button>";
+  "<span class=\"mo-rt\"><b>" + esc(name) + "</b><span>" + sub + "</span></span>" + moSw(sw) + "<span class=\"mo-ra\">" + amt + "</span></button>";
 /** A payment: by the day paid it says the event, by event the day it was paid. A tap opens the client's card. */
 function moPayRow(e) {
   const x = e.x, sub = moPaid() ? e.what + (x ? ", " + moKind(x.b).toLowerCase() + (x.f.date ? " " + moShort(x.f.date) : "") : "") : e.what + (e.day ? ", paid " + moShort(e.day) : "");
@@ -295,7 +295,7 @@ function moPayRow(e) {
 }
 /** An expense: the shop and its type. A tap opens it (in place on its type's page; a sheet on a laptop). */
 function moCostRow(e) {
-  const x = e.e, s = moShop(x.what), sub = [s.shop, moType(x).toLowerCase()].filter(Boolean).join(", ") + (e.gone ? ", removed " + moShort(x.removed) : "");
+  const x = e.e, s = moShop(x.what), sub = (s.shop ? s.shop + ", " + moType(x).toLowerCase() : moType(x)) + (e.gone ? ", removed " + moShort(x.removed) : "");
   return moRowHtml("data-do=\"mo-x\" data-row=\"" + x.row + "\" data-fid=\"mx-" + x.row + "\"" + (phone() ? "" : " aria-haspopup=\"dialog\""), x.date, s.name, esc(sub), "-" + money(e.amount), "blue", e.gone ? " gone" : "");
 }
 const moNewest = (a, b) => (a.day || "") < (b.day || "") ? 1 : (a.day || "") > (b.day || "") ? -1 : b.row - a.row;
@@ -383,18 +383,19 @@ function moItemsHtml(D) {
   };
   return "<section class=\"mo-sec\"><h2>What you bought</h2>" + (list.length ? list.map(row).join("") : "<p class=\"mo-none0\">Nothing bought" + (p ? " in " + esc(p.name) : "") + ".</p>") + "</section>";
 }
-/** Who still owes: late ones on top in red (amber once a deposit's day has passed), then the soonest; then those with no date. */
+/** Is this part of a booking's money the one the app calls late ({what, days})? While its deposit is waiting, only the deposit is. */
+const moLate = e => e.dep || e.x.f.stage !== "waiting" ? lateOf(e.x.b) : null;
+/** Who still owes, in the app's own words: late in red, a deposit whose day has passed in amber. */
 function moDueWords(e) {
-  const b = e.x.b, f = e.x.f, late = lateOf(b), today = todayIso();
-  if (e.dep) {
-    if (late) return "<span class=\"mo-red\">" + esc(late.what + " " + moCount(late.days, "day") + " late") + "</span>";
-    const h = heldOf(b); if (h) return h.ended ? "<span class=\"mo-amber\">" + esc(h.short) + "</span>" : esc(h.short);
-  } else if (late && f.stage !== "waiting") return "<span class=\"mo-red\">" + esc(late.what + " " + moCount(late.days, "day") + " late") + "</span>";
-  return esc(e.what + (e.due ? (e.due < today ? ", was due " : " due ") + moShort(e.due) : ", no date yet"));
+  const late = moLate(e), h = e.dep && !late && heldOf(e.x.b);
+  if (late) return "<span class=\"mo-red\">" + esc(late.what + " " + moCount(late.days, "day") + " late") + "</span>";
+  if (h) return h.ended ? "<span class=\"mo-amber\">" + esc(h.short) + "</span>" : esc(h.short);
+  return esc(e.what + (e.due ? (e.due < todayIso() ? ", was due " : " due ") + moShort(e.due) : ", no date yet"));
 }
+/** Still to come: the late ones on top, then those whose day has gone by, then the soonest; those with no date are on their own. */
 function moSoonHtml(D) {
-  const p = S.mo.pick, r = moIn(D, p, null), today = todayIso(), late = e => !!e.due && e.due < today;
-  const rows = r.dues.slice().sort((a, b) => late(b) - late(a) || ((a.due || "9") < (b.due || "9") ? -1 : (a.due || "9") > (b.due || "9") ? 1 : a.x.b.row - b.x.b.row));
+  const p = S.mo.pick, r = moIn(D, p, null), today = todayIso(), rank = e => moLate(e) ? 0 : e.due && e.due < today ? 1 : 2;
+  const rows = r.dues.slice().sort((a, b) => rank(a) - rank(b) || ((a.due || "9") < (b.due || "9") ? -1 : (a.due || "9") > (b.due || "9") ? 1 : a.x.b.row - b.x.b.row));
   const row = e => moRowHtml("data-do=\"mo-card\" data-row=\"" + e.x.b.row + "\" data-fid=\"ms-" + e.x.b.row + "-" + (e.dep ? "d" : "f") + "\" aria-haspopup=\"dialog\"", moPaid() ? e.due : e.ev, e.x.b.client, moDueWords(e), money(e.amount), "open");
   const dated = rows.filter(e => moDay(e, moPaid())), undated = p ? [] : rows.filter(e => !moDay(e, moPaid()));
   return "<section class=\"mo-sec\"><h2>Who still has to pay</h2>" + (dated.length ? "<div class=\"mo-rows\">" + dated.map(row).join("") + "</div>" : "<p class=\"mo-none0\">Nobody" + (p ? " in " + esc(p.name) : "") + ".</p>") + "</section>" +
@@ -431,7 +432,7 @@ SCREENS.money = {
       esc(back ? (back.at === "type" ? back.type : MO_TITLES[back.at]) : "Money") + "\">" + MO_BACK + "</button>") + "<h1>" + esc(title) + "</h1>" +
       (add ? "<button class=\"k k-gold mo-addb\" type=\"button\" data-do=\"" + add[0] + "\" data-fid=\"mo-addb\" aria-haspopup=\"dialog\">" + add[1] + "</button>" : "") + "</div></div>";
   },
-  html: () => "<div class=\"mo\" id=\"mo\" data-screen=\"money\"></div>",
+  html: () => "<div id=\"mo\" data-screen=\"money\"></div>",
   fill() { moFill(); }
 };
 const MO_CARD = "<section class=\"mo-card wm-card\"><div class=\"mo-top\" id=\"mo-top\"></div><div class=\"mo-keys\" id=\"mo-keys\"></div><div class=\"mo-plot\" id=\"mo-plot\"></div><div class=\"mo-ctl\" id=\"mo-ctl\"></div></section>";
@@ -536,7 +537,7 @@ function openMoCard(row) {
   moCardRow = row;
   const f = x.f, b = x.b, pays = D.ins.filter(e => e.x === x).sort((a, c) => -moNewest(a, c)), dues = D.dues.filter(e => e.x === x), whole = f.received + f.owing, paidPc = whole ? 100 * f.received / whole : 0;
   const step = (cls, name, when, amt) => "<li><i class=\"mo-dot " + cls + "\" aria-hidden=\"true\"></i><span><b>" + esc(name) + "</b><span>" + when + "</span></span><b>" + amt + "</b></li>";
-  const dueWhen = e => { const h = e.dep && heldOf(b), late = lateOf(b); if (late && (e.dep || f.stage !== "waiting")) return "<span class=\"mo-red\">" + esc(moCount(late.days, "day") + " late, due " + moLong(late.what === "Deposit" ? f.next.due : e.due)) + "</span>";
+  const dueWhen = e => { const h = e.dep && heldOf(b), late = moLate(e); if (late) return "<span class=\"mo-red\">" + esc(moCount(late.days, "day") + " late, due " + moLong(late.what === "Deposit" ? f.next.due : e.due)) + "</span>";
     if (h) return h.ended ? "<span class=\"mo-amber\">" + esc("Overdue since " + moLong(h.day)) + "</span>" : esc("Due " + moLong(h.day)); return esc(e.due ? "Due " + moLong(e.due) : "No date yet"); };
   const bond = f.bond === "none" ? "" : step("grey", "Bond", esc(bondState(f)[1]), money(f.bond === "held" ? f.bondHeld : num(f.bondAmount)));
   const left = f.cancelled ? "Cancelled, owes nothing" : f.free ? "Free event" : f.owing > 0 ? money(f.owing) + " to go" : "All paid";
@@ -627,9 +628,9 @@ function bondSummary(M, list) {
 /** The bonds: today's list and words (version 29), each row to that client's Money sheet. On a laptop, In the bank's right side. */
 function moBondsHtml(D) {
   const all = moneyAll(D), list = D.books.filter(x => live(x.b) && x.f.bond !== "none" && !(x.f.bond === "due" && x.f.past)).sort(byDate);      /* version 69: a bond never paid drops off once the event has been */
-  return "<div class=\"mo-bonds\"><h2 class=\"mo-th\">Bonds</h2><p class=\"mo-bsum\">" + bondSummary({ all }, list) + "</p><p class=\"mq-bnote\">Not your money, so never counted as income. Holding " + money(all.held) + " now.</p><div class=\"brows\">" +
+  return "<div class=\"mo-bonds\"><h2 class=\"mo-th\">Bonds</h2><p class=\"mo-bsum\">" + bondSummary({ all }, list) + "</p><p class=\"mq-bnote\">Not your money, so never counted as income. Holding " + money(all.held) + " now.</p>" +
     list.map(x => { const st = bondState(x.f); return "<button class=\"brow\" type=\"button\" data-do=\"client\" data-row=\"" + x.b.row + "\" data-fid=\"br-" + x.b.row + "\" aria-haspopup=\"dialog\"><i class=\"" + st[0] + "\" aria-hidden=\"true\"></i><span class=\"t\"><span>" + esc(x.b.client) + "</span><span class=\"" + st[0] + "\">" + esc(st[1]) + "</span></span><span class=\"inv\">" + esc(x.b.invoice) + "</span></button>"; }).join("") +
-    (list.length ? "" : "<p class=\"mo-none0\">No bonds held or to come.</p>") + "</div></div>";
+    (list.length ? "" : "<p class=\"mo-none0\">No bonds held or to come.</p>") + "</div>";
 }
 function openBonds() { show("bonds", moBondsHtml(moData()).replace("<h2 class=\"mo-th\">Bonds</h2>", "<h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">Bonds</h2>")); dlg.setAttribute("aria-label", "Bonds"); }
 SHEETS.bonds = { sync() { keepFocus(openBonds); } };

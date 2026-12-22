@@ -28,7 +28,6 @@
 .wm-scroll>*{animation:wmIn 460ms cubic-bezier(.23,1,.32,1) backwards}
 .wm-scroll>*:nth-child(2){animation-delay:50ms}.wm-scroll>*:nth-child(3){animation-delay:95ms}.wm-scroll>*:nth-child(4){animation-delay:135ms}
 .wm-scroll>*:nth-child(5){animation-delay:170ms}.wm-scroll>*:nth-child(6){animation-delay:200ms}.wm-scroll>*:nth-child(n+7){animation-delay:230ms}
-.wm-bar{transform-origin:left center;animation:wmGrow 800ms cubic-bezier(.23,1,.32,1) 200ms both}
 @keyframes wmUp{from{transform:translateY(100%)}to{transform:none}}
 @keyframes wmUpBox{from{transform:translateY(100%);opacity:0}to{transform:none;opacity:1}}
 @keyframes wmFade{from{opacity:0}to{opacity:1}}
@@ -382,56 +381,16 @@ select.inp option{background:#27251F;color:var(--text)}
 /* ---------- clients: the invoice number on a booking's row ---------- */
 .row .inv{flex-shrink:0;padding-top:3px;font-size:12px;font-weight:700;color:var(--mute)}
 
-/* ---------- money: the period ---------- */
-.head.h8{padding-bottom:8px}
-.segbox{padding:4px 20px 6px}
+/* ---------- a switch: a track with its choices (Kind of event, Paid booking, Signed by) ---------- */
 .segs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:8px}
 .wm-seg{min-height:44px;border:0;border-radius:6px;background:transparent;color:var(--text);font:800 15px var(--font)}
 .wm-seg[aria-pressed=true]{background-color:var(--text);color:var(--ink)}
-.pbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
-.pbar button{width:44px;height:44px;border:1.5px solid var(--text);border-radius:4px;background:transparent;font:800 18px var(--font);color:var(--text)}
-.pbar div{font-size:20px;font-weight:900;letter-spacing:-.03em}
 
-/* ---------- money: the numbers ---------- */
-.nums{margin:0 20px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;border-bottom:1.5px solid var(--text)}
-.nums>div{min-width:0;padding:10px 0}
-.nums .nl{font-size:12px;font-weight:800;color:var(--mute);line-height:1.2}
-.nums .nv{font-size:24px;font-weight:900;letter-spacing:-.04em;line-height:1.15}
-.nums .ns{font-size:11px;color:var(--mute);line-height:1.25}
-.bank{margin:10px 20px 0;padding:12px 16px;border:1.5px solid var(--line);border-radius:6px;display:flex;align-items:center;gap:12px}
-.bank .t{flex:1;min-width:0}
-.bank .t div:first-child{font-size:14px;font-weight:800}
-.bank .t div+div{font-size:12px;color:var(--mute);line-height:1.35}
-.bank .v{font-size:26px;font-weight:900;letter-spacing:-.04em;flex-shrink:0}
-
-/* ---------- money: clients ---------- */
-.mh{padding:22px 20px 0;font-size:15px;font-weight:800;color:var(--mute)}
-.msecs{padding:0 20px}
-.msec{border-bottom:1.5px solid var(--line)}
-.msec .acch .plus{width:28px;height:28px}
-.msec .acch .plus i{left:7px;right:7px}
-.mcards{padding:4px 0 6px}
-.brow .inv{font-size:12px;font-weight:700;color:var(--mute);flex-shrink:0}
+/* ---------- a booking's status on its details ---------- */
 .pill2{padding:2px 9px;border-radius:999px;background:var(--green);color:#fff;border:2px solid var(--green);font-size:12px;font-weight:800;white-space:nowrap}
 
-/* ---------- money: expenses ---------- */
-.xhead{display:flex;justify-content:space-between;align-items:center;padding:22px 20px 4px}
-.xhead h3{font-size:15px;font-weight:800;color:var(--mute)}
-.xhead .cardbtn{font-size:14px}
-.xrows,.brows{padding:0 20px}
-.xrow{display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1.5px solid var(--line)}
-.xrow .n{flex:1;min-width:0;font-size:15px;font-weight:800}
-.xrow .c{font-size:13px;color:var(--mute)}
-.xrow .v{width:64px;text-align:right;font-size:15px;font-weight:800}
-.xall{padding:0}
-.xitem{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1.5px solid var(--line)}
-.xitem .d{width:76px;flex-shrink:0;font-size:13px;font-weight:700;color:var(--mute)}
-.xitem .w{flex:1;min-width:0}
-.xitem .w span:first-child{display:block;font-size:15px;font-weight:600;line-height:1.25}
-.xitem .w span+span{display:block;font-size:12px;color:var(--mute)}
-.xitem .v{font-size:15px;font-weight:800}
-
 /* ---------- money: bonds, held apart ---------- */
+.brow .inv{font-size:12px;font-weight:700;color:var(--mute);flex-shrink:0}
 .brow{width:100%;min-height:48px;display:flex;align-items:center;gap:10px;padding:8px 0;border:0;border-bottom:1.5px solid var(--line);background:transparent;color:var(--text);font-family:var(--font);text-align:left}
 .brow i{width:14px;height:14px;flex-shrink:0;border-radius:50%;border:1.5px solid #9A9584}
 .brow i.held{border:0;background:var(--text)}
@@ -456,21 +415,6 @@ dialog h2.tight{margin:2px 0 2px}
 .two{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:10px;margin-top:14px}
 
 @media (min-width:1000px){
-  .head.h8{padding-bottom:0}
-  .titlerow:has(.segbox){gap:16px 24px;margin-bottom:0}
-  .segbox{padding:0;width:360px;max-width:100%}
-  .boxes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:20px 0 0}         /* one row of four, down to the narrowest laptop (brief) */
-  .boxes>div{padding:14px;border:1.5px solid var(--line);border-radius:6px}
-  .boxes .nl{font-size:13px;font-weight:800;color:var(--mute)}
-  .boxes .nv{font-size:28px;font-weight:900;letter-spacing:-.05em;line-height:1.1}
-  .boxes .ns{font-size:12px;color:var(--mute);line-height:1.3}
-  .bank{margin:12px 0 0}
-  .mcols{display:flex;flex-wrap:wrap;gap:8px 40px;align-items:flex-start}
-  .mleft{flex:999 1 300px;min-width:0}             /* Clients beside Expenses and Bonds down to the narrowest laptop */
-  .mright{flex:1 1 340px;min-width:0;margin:0 -20px}
-  .mh{padding:22px 0 0}
-  .msecs{padding:0}
-  .mcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:0 12px}
 }
 
 /* the smallest phones: keep the top bar inside the screen now that Refresh sits beside Add a booking */
@@ -737,9 +681,9 @@ h1.pcn{margin:16px 0 0;font-size:28px;letter-spacing:-.04em;line-height:1.05}
 /* Softer chrome (Aadil, 27 Nov): the shine stays at the top and the dark mirror band no longer runs through the writing.
    gunmetal: the other dark buttons (the top bar's Menu and Refresh, the menu's close button, filter chips, Money's period
    arrows and payment buttons) */
-.rbtn,.chip,.xbtn,.pbar button{color:#FAFAF7;text-shadow:0 -1px 0 rgba(0,0,0,.6);border-color:transparent;background:linear-gradient(180deg,#848890 0%,#62666D 36%,#51555B 62%,#45494F 100%) !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.6),inset 0 -1px 0 rgba(0,0,0,.7),0 2px 0 #050505,0 10px 20px rgba(0,0,0,.6)}
-.rbtn,.xbtn,.pbar button{border-radius:12px}
-.rbtn:active,.chip:active,.xbtn:active,.pbar button:active{box-shadow:inset 0 1px 0 rgba(255,255,255,.6),inset 0 -1px 0 rgba(0,0,0,.7),0 1px 0 #050505,0 4px 8px rgba(0,0,0,.6)}
+.rbtn,.chip,.xbtn{color:#FAFAF7;text-shadow:0 -1px 0 rgba(0,0,0,.6);border-color:transparent;background:linear-gradient(180deg,#848890 0%,#62666D 36%,#51555B 62%,#45494F 100%) !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.6),inset 0 -1px 0 rgba(0,0,0,.7),0 2px 0 #050505,0 10px 20px rgba(0,0,0,.6)}
+.rbtn,.xbtn{border-radius:12px}
+.rbtn:active,.chip:active,.xbtn:active{box-shadow:inset 0 1px 0 rgba(255,255,255,.6),inset 0 -1px 0 rgba(0,0,0,.7),0 1px 0 #050505,0 4px 8px rgba(0,0,0,.6)}
 /* silver: pressed keys (the Designs slider's pressed key is its sliding thumb, so the slide still shows) */
 .chip[aria-pressed=true]{color:#1C1B15;text-shadow:none;border-color:transparent;background:linear-gradient(180deg,#FFFFFF 0%,#EDF0F2 40%,#DCE0E4 62%,#CBD0D5 100%) !important;box-shadow:inset 0 1px 0 #fff,inset 0 -1px 0 rgba(0,0,0,.3),0 2px 0 #3C3F43,0 8px 16px rgba(0,0,0,.6)}
 /* gold metal: folders and the price numbers */
@@ -757,7 +701,6 @@ h1.pcn{margin:16px 0 0;font-size:28px;letter-spacing:-.04em;line-height:1.05}
 .dot{border-color:transparent;background:linear-gradient(180deg,#5DB585,#2B7B4F 55%,#226640)}
 /* the Money cards' status badges are badges too */
 .pill2{border-color:transparent;background:linear-gradient(180deg,#3E8961,#2B7B4F 55%,#236843);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 1px 2px rgba(0,0,0,.6);text-shadow:0 -1px 0 rgba(0,0,0,.4)}
-.wm-bar{background:linear-gradient(180deg,#56AE7D,#2B7B4F 46%,#226640)}      /* green metal, as the sweep */
 /* Event day, Ready? rows: red metal, and the sweep is green metal (both softer from 27 Nov: no dark band through the words) */
 .rrows .rrow.rbox{text-shadow:0 -1px 0 rgba(0,0,0,.5);background:linear-gradient(180deg,#DD6356 0%,#BE3227 44%,#A3251A 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 2px 0 #050505}
 .rbox .rsweep{background:linear-gradient(180deg,#56AE7D 0%,#2B7B4F 46%,#226640 100%)}
@@ -839,10 +782,10 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 .hrow .hw{flex:1;min-width:0;font-weight:700}
 .hrow .hw small{display:block;font-size:12px;font-weight:500;color:var(--mute)}
 .hrow .hv{font-weight:800}
-.hrow .hx,.xitem .hx{min-height:44px;font-size:14px}
+.hrow .hx{min-height:44px;font-size:14px}
 .hgone{font-size:12px;font-weight:700;color:var(--mute);white-space:nowrap}
-.hrow.gone .hw,.hrow.gone .hv,.xitem.gone .w,.xitem.gone .v{color:var(--mute);font-weight:600}
-.hrow.ask,.xitem.ask{flex-wrap:wrap;padding:8px 0}
+.hrow.gone .hw,.hrow.gone .hv{color:var(--mute);font-weight:600}
+.hrow.ask{flex-wrap:wrap;padding:8px 0}
 .hq{flex:1 1 180px;min-width:0;font-weight:700;line-height:1.3}
 .ha{display:flex;align-items:center;gap:10px}
 .hyes{padding:0 14px;font-size:14px}
@@ -1441,64 +1384,17 @@ dialog.findd::backdrop{background:#0E0E0F}
    Version 29 (Aadil, 1 Dec 2026): Money puts the doing first (his layout, all five changes), the same parts on a laptop;
    the calendar's flat charcoal is in the version 28 block above; the logo's tape is with .logo at the top
    ====================================================================== */
-/* To chase: who owes you, first; and Log a payment's "Which client?" uses the same rows */
-.mq-chase{margin:8px 20px 0}
-.mq-head{display:flex;align-items:center;gap:8px;margin:0 2px 8px}
-.mq-head h3{margin:0;font-size:17px;font-weight:800;color:var(--text)}
-.mq-cnt{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#F1C22D;color:#1C1B15;font-size:13px;font-weight:800;text-shadow:none}
-.mq-hint{margin-left:auto;font-size:12.5px;font-weight:600;color:#BEC2C7;text-align:right}
-.mq-none{margin:0 2px;font-size:14px;font-weight:600;color:var(--mute)}
-.mq-rows,.mq-crows{border-radius:14px;overflow:hidden;box-shadow:0 1px 0 rgba(0,0,0,.9),0 12px 24px rgba(0,0,0,.6)}
+/* Log a payment's "Which client?": who owes you, first */
+.mq-rows{border-radius:14px;overflow:hidden;box-shadow:0 1px 0 rgba(0,0,0,.9),0 12px 24px rgba(0,0,0,.6)}
 .mq-row{display:flex;align-items:center;gap:10px;width:100%;min-height:58px;margin:0;padding:9px 12px;border-radius:0;box-shadow:none;color:var(--text);font-family:var(--font);text-align:left}
 .mq-t{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px}
 .mq-t b{max-width:100%;font-size:15.5px;font-weight:800;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mq-w{font-size:12.5px;font-weight:600;line-height:1.35;color:#DADCDF}
-.mq-red{display:inline-block;padding:1px 7px;border-radius:8px;background:#A3251A;color:#fff;font-weight:800;text-shadow:none}
 .mq-amt{flex:none;font-size:18px;font-weight:900;letter-spacing:-.02em}
 .mq-chv{flex:none;width:9px;height:9px;margin:0 3px 0 0;border-right:2.5px solid #C9CCD1;border-top:2.5px solid #C9CCD1;transform:rotate(45deg)}
 dialog .mq-rows{margin-top:8px}
-/* the two quick buttons */
-.mq-quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 20px 0}
-.mq-quick .cardbtn{width:100%;height:48px;justify-content:center;gap:7px;padding:0 8px;font-size:15px;white-space:nowrap}
-.mq-plus{flex:none;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
-.mq-quick+.segbox{padding-top:16px}
-@media (max-width:360px){.mq-quick .cardbtn{gap:5px;padding:0 6px;font-size:13.5px}.mq-quick .mq-plus{width:14px;height:14px}}      /* both fit at 320 */
-/* the totals: the row of three, then two small tiles, each with an i (a 44 px place to tap) for its sentence */
-.mq-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 20px 0}
-.mq-tile{position:relative;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;min-width:0;padding:10px 12px;border-radius:14px}
-.mq-l{padding-right:20px;font-size:12px;font-weight:700;line-height:1.25;letter-spacing:-.01em;color:#DADCDF}
-.mq-v{font-size:24px;font-weight:900;letter-spacing:-.03em;line-height:1.15}
-.mq-i{position:absolute;top:0;right:0;display:flex;align-items:flex-start;justify-content:flex-end;width:44px;height:44px;margin:0;padding:8px 9px 0 0;border:0;border-radius:0 14px 0 0;background:none;box-shadow:none;color:#C9CCD1}
-.mq-i span{display:flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;border:1.5px solid currentColor;font:800 11px/1 var(--font)}
-.mq-i[aria-expanded=true] span{background:#FAFAF7;border-color:#FAFAF7;color:#1C1B15}
-.wm-root .mq-i:active{transform:none}
-.mq-tip{margin:10px 20px 0;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.07);font-size:13px;font-weight:600;line-height:1.4;color:#DADCDF}
-/* clients: two-line rows joined into one block, the paid bar a 4 px line along each row's bottom */
-.mq-crows{margin:4px 0 6px}
-.mq-crow{display:block;width:100%;margin:0;padding:9px 12px 0;overflow:hidden;border-radius:0;box-shadow:none;color:var(--text);font-family:var(--font);text-align:left}
-.mq-a{display:flex;align-items:baseline;gap:8px}
-.mq-a b{flex:1;min-width:0;font-size:15.5px;font-weight:800;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mq-d{flex:none;font-size:12.5px;font-weight:600;color:#DADCDF}
-.mq-p{display:flex;align-items:center;gap:8px;margin-top:3px}
-.mq-m{flex:1;min-width:0;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mq-p .pill2{flex:none}
-.mq-track{display:block;height:4px;margin:9px -12px 0;background:rgba(0,0,0,.45)}
-.mq-bar{display:block;height:100%;background:linear-gradient(180deg,#56AE7D,#2B7B4F)}
-.mcards{display:block}
-/* bonds: one line that opens to the list */
-.mq-bonds{padding:10px 20px 0}
-.mq-bonds .acch .t .mq-red{display:inline;padding:0 6px;font-size:13px;font-weight:800;color:#fff}      /* not the heading's block line */
+/* the bonds list's note */
 .mq-bnote{margin:0 0 4px;font-size:13px;color:var(--mute);line-height:1.35}
-.mq-bonds .brows{padding:0 0 6px}
-@media (min-width:1000px){
-  .mq-chase{margin:20px 0 0}
-  .mq-quick{margin:12px 0 0}
-  .mq-totals{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;align-items:end;margin-top:20px}
-  .mq-totals .nums{margin:0;border-bottom:0}
-  .mq-totals .nums .nv{font-size:28px}
-  .mq-two{margin:0}
-  .mq-tip{margin:10px 0 0}
-}
 
 /* ---------- version 30: a booking's info sheet (Aadil's layout 1, "List"): what opens, and its Edit form ---------- */
 .ci-i{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
@@ -1931,27 +1827,11 @@ body.hq-on input,body.hq-on textarea{-webkit-user-select:text;user-select:text} 
 .rc-item .inp.wm-card{border-radius:8px}
 .rc-x{width:44px;height:44px;border:1.5px solid rgba(250,250,247,.3);border-radius:12px;background:transparent;color:var(--text);font:800 22px/1 var(--font)}
 .rc-add{margin-top:2px;padding:0}
-/* the expenses list: a row opens its details; the receipt mark by its amount */
-.xitem .xopen{display:flex;align-items:center;gap:12px;flex:1;min-width:0;min-height:44px;padding:0;border:0;border-radius:6px;background:none;box-shadow:none;color:inherit;font:inherit;text-align:left;text-shadow:none;cursor:pointer}
-.xitem .xopen .v{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
-.xitem .xopen .rc-paper{width:15px;height:15px;stroke:#F1C22D}
 /* an expense's details */
 .xd-h{overflow-wrap:anywhere}
-.xd-card{margin-top:14px;padding:14px 16px}
-.xd-tot{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:19px;font-weight:900}
-.xd-tot b{font-size:24px;letter-spacing:-.02em}
 .xd-it{display:flex;justify-content:space-between;gap:12px;padding-top:9px;font-size:16px;font-weight:600;line-height:1.3}
 .xd-it span:first-child{min-width:0;overflow-wrap:anywhere}
 .xd-it span:last-child{flex-shrink:0;font-weight:700}
-dl.xd-dl{margin:14px 0 0}
-.xd-dl div{display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;padding:5px 0}
-.xd-dl dt{font-size:15px;font-weight:700;color:var(--mute)}
-.xd-dl dd{margin:0;font-size:16px;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
-.xd-none{color:var(--mute);font-weight:600}
-.xd-open,.xd-add{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:18px;text-decoration:none;cursor:pointer}
-.xd-open .rc-paper{width:22px;height:22px}
-.xd-add .rc-cam{width:24px;height:24px;stroke:currentColor}
-.xd-where{margin:8px 0 0;text-align:center;font-size:14.5px;font-weight:700;color:var(--mute)}
 .xd-acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
 .xd-acts .btn.line{width:100%;margin:0}
 .xd-said{margin:12px 0 0;text-align:center;font-size:14px;font-weight:700}
@@ -1963,17 +1843,9 @@ dl.xd-dl{margin:14px 0 0}
 .xd-qb{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .xd-qb .btn.line{margin:0;min-height:48px}
 .xd-yes{min-height:48px;border:0;border-radius:12px;background:linear-gradient(180deg,#F0675A,#E0483A);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 2px 0 #8A2219;color:#fff;font:900 16px var(--font);text-shadow:0 -1px 0 rgba(0,0,0,.25)}
-/* Money: Received | By event beside All time, Year and Month (under them on a narrow phone), and its line while By event is on */
-.mvrow{display:flex;flex-wrap:wrap;gap:8px}
-.mvrow .segs{flex:3 1 220px}
-.mvrow .segs.mv{flex:2 1 160px;grid-template-columns:repeat(2,minmax(0,1fr))}
-.mv-line{margin:8px 2px 0;font-size:13.5px;font-weight:700;color:var(--mute);line-height:1.35}
-.mv-line[hidden]{display:none}
-@media (min-width:1000px){.segbox{width:560px}}
 @media (max-width:359px){.two.cg{grid-template-columns:minmax(0,1fr) 148px}.c-date{padding:0 8px}}      /* the date fits beside What at 320 (16 px, as every box: no zoom on a tap) */
 
 /* ---------- version 49: the date held until (never late: amber once the hold has ended) ---------- */
-.mq-amber{padding:1px 7px;border-radius:8px;background:var(--st-amber);color:#1C1B15;font-weight:800;text-shadow:none;line-height:1.65;-webkit-box-decoration-break:clone;box-decoration-break:clone}      /* wraps line by line, each line its own pill */
 .fchip.amber{background:var(--st-amber);color:#1C1B15;text-shadow:none}
 .badge.held{border-color:transparent;background:var(--tint);color:var(--text);box-shadow:none;text-shadow:none;white-space:normal}
 /* version 52: the laptop list's rows say what is due next (bold yellow with a clock when soon, red once late) and carry the chip */
@@ -2417,10 +2289,11 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 
 /* Today: the line on the Calendar, and its sheet (the Dashboard's rows, ticks and tags) */
 #tdl:empty{display:none}
-.td-line{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;margin:0 0 12px;padding:8px 14px;color:var(--text);font-family:var(--font);text-align:left;cursor:pointer}
+.cols>#tdl{margin:0 16px 12px}
+.td-line{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;margin:0;padding:8px 14px;border:1.5px solid rgba(241,194,45,.5);border-radius:14px;background:#1E190B;color:var(--text);font-family:var(--font);text-align:left;cursor:pointer}
 .td-k{flex:none;font-size:15px;font-weight:900;color:#F1C22D}
 .td-t{flex:1;min-width:0;font-size:14.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.td-n{flex:none;font-size:13px;font-weight:800;color:#BEC2C7}
+.td-n{flex:none;font-size:13px;font-weight:800;color:#F1C22D}
 .td-chev,.mo-chev{flex:none;fill:none;stroke:#C9CCD1;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 #db-rows{margin-top:12px}
 .db-list{list-style:none;margin:0;padding:2px 16px}
@@ -2443,11 +2316,13 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 .db-note{margin:12px 4px 0;font-size:13px;font-weight:600;color:rgba(250,250,247,.66)}
 
 /* Money: the page */
-.mo{display:flex;flex-direction:column;gap:14px;padding:0 16px}
+#mo{display:flex;flex-direction:column;gap:14px;padding:0 16px}
 #mo-note:empty,#mo-under:empty{display:none}
 #mo-note .note{margin:0}
+#mo-under{display:flex;flex-direction:column;gap:14px}
 .mo-head .titlerow{display:flex;align-items:center;gap:10px}
-.mo-head h1{flex:1;min-width:0;margin:0;font-size:28px;font-weight:900;letter-spacing:-.02em;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mo-head h1{flex:1;min-width:0;margin:0;font-size:28px;font-weight:900;letter-spacing:-.02em;line-height:1.15;overflow-wrap:anywhere}
+@media (max-width:359px){.mo-head h1{font-size:22px}}      /* Equipment beside + Expense at 320 */
 .mo-back{flex:none;width:44px;height:44px;margin:0 -10px 0 -14px;display:flex;align-items:center;justify-content:center;padding:0;border:0;background:none;color:var(--text);cursor:pointer}
 .mo-back svg,.mo-up1 svg{fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 .mo-addb{flex:none;min-height:44px;padding:0 14px;border-radius:12px;font-size:15px}
@@ -2456,13 +2331,12 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 .mo-sw.gold{background:#F1C22D}
 .mo-sw.blue{background:#5B8DEF}
 .mo-sw.open{border:1.5px solid #F1C22D;background:rgba(241,194,45,.14)}
-.mo-sw.none{background:none}
 
 /* the graph card: the number, Bars or Line, the keys, the bars, then minus, the zoom, plus and Day paid */
 .mo-card{position:relative;padding:15px 15px 10px}
 .mo-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
 .mo-hero{min-width:0}
-.mo-lab{display:inline-flex;align-items:center;gap:6px;min-height:44px;max-width:100%;margin:-12px 0 -8px -4px;padding:0 4px;border:0;background:none;color:#BEC2C7;font:700 14px var(--font);text-align:left;cursor:pointer}
+.mo-lab{display:inline-flex;align-items:center;gap:6px;min-height:44px;max-width:calc(100% + 4px);margin:-12px 0 -8px -4px;padding:0 4px;border:0;background:none;color:#BEC2C7;font:700 14px var(--font);text-align:left;cursor:pointer}
 .mo-num{margin:0;font-size:42px;font-weight:900;letter-spacing:-.035em;line-height:1.05;font-variant-numeric:tabular-nums;color:#FAFAF7}
 .mo-vws{flex:none;display:flex;gap:2px;padding:2px;border-radius:12px}
 .mo-vw{width:44px;height:44px;display:flex;align-items:center;justify-content:center;margin:0;padding:0;border:0;border-radius:10px;background:none;color:#BEC2C7;cursor:pointer}
@@ -2484,9 +2358,9 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 .mo-up.blue{background:#5B8DEF}
 .mo-so{border:1.5px solid #F1C22D;border-bottom:0;border-radius:5px 5px 0 0;background:rgba(241,194,45,.14)}
 .mo-dn{background:#5B8DEF;border-radius:0 0 5px 5px}
-.mo-l{position:absolute;left:0;right:0;bottom:18px;font-size:12px;font-weight:700;color:#BEC2C7;text-align:center;white-space:nowrap}
-.mo-bar.now .mo-l,.mo-bar[aria-pressed=true] .mo-l{color:#FAFAF7}
-.mo-bar[aria-pressed=true] .mo-l{font-weight:900}
+.mo-lb{position:absolute;left:0;right:0;bottom:18px;font-size:12px;font-weight:700;color:#BEC2C7;text-align:center;white-space:nowrap}
+.mo-bar.now .mo-lb,.mo-bar[aria-pressed=true] .mo-lb{color:#FAFAF7}
+.mo-bar[aria-pressed=true] .mo-lb{font-weight:900}
 .mo-y{position:absolute;left:50%;bottom:2px;transform:translateX(-50%);font-size:11px;font-weight:700;color:#9EA2A8;white-space:nowrap}
 .mo-v{position:absolute;left:50%;transform:translateX(-50%);font-size:11.5px;font-weight:800;color:#FAFAF7;white-space:nowrap;font-variant-numeric:tabular-nums;pointer-events:none}
 .mo-zero{position:absolute;left:0;right:0;height:1px;background:rgba(250,250,247,.28);pointer-events:none}
@@ -2503,9 +2377,9 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 .mo-far{position:absolute;top:-12px;right:0;z-index:1;display:flex;align-items:center;gap:6px;min-height:44px;margin:0;padding:0 2px;border:0;background:none;color:#FAFAF7;font:700 12.5px var(--font);cursor:pointer}
 .mo-tip{display:none}
 /* a picked bar's menu (the front page, bars): In, Out, To come, Events */
-.mo-menu{position:absolute;top:0;z-index:2;width:164px;padding:4px 0;border-radius:12px;background:#FAFAF7;color:#1C1B15;box-shadow:0 10px 24px rgba(0,0,0,.55)}
+.mo-menu{position:absolute;top:0;z-index:2;padding:4px 0;border-radius:12px;background:#FAFAF7;color:#1C1B15;box-shadow:0 10px 24px rgba(0,0,0,.55)}
 .mo-menu p{margin:0;padding:6px 12px 2px;font-size:13px;font-weight:900}
-.mo-menu button{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;margin:0;padding:0 10px 0 12px;border:0;background:none;color:inherit;font:700 14px var(--font);text-align:left;cursor:pointer}
+.mo-menu button{display:flex;align-items:center;gap:7px;width:100%;min-height:44px;margin:0;padding:0 10px 0 12px;border:0;border-top:1px solid rgba(28,27,21,.13);background:none;white-space:nowrap;color:inherit;font:700 14px var(--font);text-align:left;cursor:pointer}
 .mo-menu button b{margin-left:auto;font-weight:900;font-variant-numeric:tabular-nums}
 .mo-menu .mo-chev{stroke:#6B6F76}
 .mo-ctl{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}
@@ -2547,9 +2421,9 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 .mo-dc b{font-size:18px;font-weight:900}
 .mo-dc span{font-size:12px;font-weight:600;color:#BEC2C7}
 .mo-rt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.mo-rt b{font-size:16px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mo-rt b{font-size:16px;font-weight:800;line-height:1.25;overflow-wrap:anywhere}
 .mo-rt>span{font-size:13px;font-weight:600;line-height:1.35;color:#BEC2C7}
-.mo-ra{flex:none;font-size:16px;font-weight:800;font-variant-numeric:tabular-nums}
+.mo-ra{flex:none;min-width:58px;text-align:right;font-size:16px;font-weight:800;font-variant-numeric:tabular-nums}
 .mo-more{align-self:flex-start;min-height:44px;margin:0;padding:0;border:0;background:none;color:var(--text);font:800 15px var(--font);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .mo-none0{margin:0;padding:6px 0;font-size:15px;font-weight:600;color:#BEC2C7}
 .mo-red{display:inline-block;padding:1px 7px;border-radius:8px;background:#A3251A;color:#fff;font-weight:800}
@@ -2649,18 +2523,16 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 .mo-bt i.blue{background:#5B8DEF}
 .mo-bondb{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;margin:0;padding:0;border:0;background:none;color:var(--text);font-family:var(--font);text-align:left;cursor:pointer}
 .mo-check{margin:0;font-size:14px;font-weight:600;line-height:1.45;color:#BEC2C7}
-.mo-bonds .brows{padding:0}
 .mo-bsum{margin:4px 0 6px;font-size:15px;font-weight:700}
 
 @media (min-width:1000px){
   .td-side{flex:0 1 480px;min-width:0}
-  .td-side .td-line{margin:0}
-  .mo{padding:0;gap:20px}
+  #mo{padding:0;gap:20px}
   .mo-acts{display:flex;flex-wrap:wrap;gap:10px}
   .mo-acts .k{border:0;font-family:var(--font)}
   .mo-tiles{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
   .mo-cols{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(320px,1fr);gap:28px;align-items:start}
-  .mo-left,.mo-right{display:flex;flex-direction:column;gap:16px;min-width:0}
+  .mo-left,.mo-right,#mo-under{display:flex;flex-direction:column;gap:16px;min-width:0}
   .mo-plot{height:250px}
   .mo-up1{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;min-height:44px;margin:-8px 0 -12px;padding:0;border:0;background:none;color:#BEC2C7;font:700 14px var(--font);cursor:pointer}
   .mo-th{margin:0}
@@ -2673,7 +2545,7 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
     background:#FAFAF7;color:#1C1B15;font-size:12px;font-weight:700;line-height:1.35;text-align:left;white-space:normal;pointer-events:none}
 }
 
-/* version 63: the invoice number beside a client's name (the opened month, the panel, To chase, Which client?) */
+/* version 63: the invoice number beside a client's name (the opened month, the panel, Which client?) */
 .yinv{flex:none;font:700 12px/1.2 var(--font);color:var(--mute);letter-spacing:.01em}
 .yrnl .yrn{flex:0 1 auto}                     /* the invoice number sits right after the name; the to-do chip stays at the right */
 .yrnl .ytodo{margin-left:auto}
@@ -2743,4 +2615,3 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 .hrow.ask .hq{flex-basis:110px}      /* Remove's ask: the day, the question and the amount stay on one line at 320; Keep 44 px wide */
 .hrow.ask .hx{min-width:44px}
 .sfoot:not(.asking):has(.sfmain:empty):has(#said:empty):has(#err:empty){display:none}
-@media (min-width:1000px){.mleft #m-costs{margin:0 -20px}}
