@@ -135,6 +135,26 @@ function endsWords(b, start) {
   const h = n => n + " hour" + (n === 1 ? "" : "s");
   return "Ends " + sayClock(clockAfter(c, hours)) + ". The " + h(hours) + (hours === 1 ? " comes" : " come") + " from the package" + (extra > 0 ? " and " + extra + " extra hour" + (extra === 1 ? "" : "s") : "") + ".";
 }
+/** The same, but the times as the tracker shows them: held.was, what Edit's boxes were last filled from. */
+const editWas = b => Object.assign(editValues(b), { start: txt((b.eventDay || {}).startTime), setup: txt((b.eventDay || {}).setupTime) });
+/** One of them as its box has it. */
+const boxOf = (k, v) => k === "notes" ? v.join("\n") : k === "start" || k === "setup" ? clockOf(v) : v;
+/**
+ * Version 71: Edit is open and the tracker has moved on. A box he hasn't touched follows it. One he has keeps what he typed: the
+ * save is then refused and says what is there now, and after that (held.told) the next Confirm saves his. The notes he typed then
+ * join the ones the other phone added, and lose the ones it took out.
+ */
+function infoFollow(b) {
+  const e = held.edit, was = held.was, now = editWas(b); if (held.saving) return;
+  Object.keys(now).forEach(k => {
+    const mine = k === "notes" ? e.notes.join("\n") : e[k], touched = mine !== boxOf(k, was[k]);
+    if (touched && !held.told) return;
+    if (k === "notes") e.notes = touched ? e.notes.filter(n => !was.notes.includes(n) || now.notes.includes(n)).concat(now.notes.filter(n => !was.notes.includes(n) && !e.notes.includes(n))) : now.notes.slice();
+    else if (!touched) e[k] = boxOf(k, now[k]);
+    was[k] = now[k];
+  });
+  held.told = false;
+}
 const ciOff = () => held && held.saving ? " disabled" : "";
 /* Version 52 (Aadil, 11 Dec 2026): Edit details as rows in cards, built from the booking docket's parts (keen.js), not loose
    boxes. A row is its label, its value (or the docket's "Add" tag) and a chevron; tapping it opens its control under it in a
@@ -246,13 +266,13 @@ function growNotes(only) { (only ? [only] : $$(".ci-nt textarea", dlg)).forEach(
  */
 function infoChanges(b, out, edits) {
   const h = held && held.edit; if (!h) return;
-  const was = editValues(b), details = {}, times = {};
-  const words = [];
-  ["Client name", "Phone", "Instagram", "Email"].forEach(k => { const v = txt(h[k]); if (v !== was[k]) { details[k] = v; words.push(CI_WORDS[k]); } });
-  [["start", "Start time", "the start time"], ["setup", "Setup time", "the set-up time"]].forEach(t => { const v = txt(h[t[0]]); if (v !== was[t[0]]) { times[t[1]] = v; words.push(t[2]); } });
-  ["Venue", "Suburb", "Region", "Event type", "How they found us", "Referred by"].forEach(k => { const v = txt(h[k]); if (v !== was[k]) { details[k] = v; words.push(CI_WORDS[k]); } });
+  const was = held.was, details = {}, times = {};
+  const words = [], had = out.arg.was;
+  ["Client name", "Phone", "Instagram", "Email"].forEach(k => { const v = txt(h[k]); if (v !== was[k]) { details[k] = v; had[k] = was[k]; words.push(CI_WORDS[k]); } });
+  [["start", "Start time", "the start time"], ["setup", "Setup time", "the set-up time"]].forEach(t => { const v = txt(h[t[0]]); if (v !== clockOf(was[t[0]])) { times[t[1]] = v; had[t[1]] = was[t[0]]; words.push(t[2]); } });
+  ["Venue", "Suburb", "Region", "Event type", "How they found us", "Referred by"].forEach(k => { const v = txt(h[k]); if (v !== was[k]) { details[k] = v; had[k] = was[k]; words.push(CI_WORDS[k]); } });
   const notes = h.notes.join("\n").split(/\r?\n/).map(s => s.trim()).filter(Boolean);       /* a line break typed in a box makes two notes */
-  const notesNew = notes.join("\n") !== was.notes.join("\n"); if (notesNew) words.push("the notes");
+  const notesNew = notes.join("\n") !== was.notes.join("\n"); if (notesNew) { had["Notes"] = was.notes.join("\n"); words.push("the notes"); }
   if ("Client name" in details && !details["Client name"]) out.problem = out.problem || "Type their name.";
   else if (details["Email"] && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(details["Email"])) out.problem = out.problem || "That email doesn’t look right. Check it, or clear the box.";
   else if (Object.keys(times).some(k => times[k] && !/^([01]\d|2[0-3]):[0-5]\d$/.test(times[k]))) out.problem = out.problem || "Check the times.";
@@ -272,7 +292,7 @@ function infoChanges(b, out, edits) {
 /** Edit: the form takes the sheet's place, at its top. addNote = with a new empty note box at the end, in view and focused. */
 function infoEditOpen(addNote) {
   const id = sheetFor, b = whoOf(id); if (!b || id[0] !== "b" || !held || held.saving) return;
-  held.edit = editValues(b); held.source = null; held.ciOpen = ""; held.ciOther = {};
+  held.edit = editValues(b); held.was = editWas(b); held.source = null; held.ciOpen = ""; held.ciOther = {};
   if (addNote && held.edit.notes.length < NOTES_MOST) held.edit.notes.push("");
   const said = $("#said", dlg); if (said) said.textContent = "";
   openSheet(id, true); dlg.scrollTop = 0;

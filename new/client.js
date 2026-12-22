@@ -57,7 +57,8 @@ function openSheet(id, keep, said, part) {
   sheetFor = id;
   const booking = id[0] === "b", f = booking ? moneyOf(x) : null;
   const money = booking && sheetPart === "money", info = booking && !money, editing = info && !!held.edit, steps = info && !editing && sheetPart === "steps";      /* version 67: a cancelled one too */
-  if (steps && !f.cancelled && !held.pay && !held.prefill && !held.saving) { const fill = f.stage === "waiting" ? f.next && f.next.amount : f.owing; if (fill > 0) held.pay = held.prefill = String(Math.round(fill * 100) / 100); }      /* version 65: the box opens with what is left of the deposit, or what is owing */
+  if (editing) infoFollow(x);
+  if (steps && !f.cancelled && held.pay === held.prefill && !held.saving) { const fill = f.stage === "waiting" ? f.next && f.next.amount : f.owing; held.pay = held.prefill = fill > 0 ? String(Math.round(fill * 100) / 100) : ""; }      /* version 65: the box opens with what is left of the deposit, or what is owing; version 71: and follows it until it is typed in, so a deposit the other phone logs isn't offered again */
   const view = id + (money ? "m" : editing ? "e" : "v");
   if (dlg.open && sheetKind === "client" && clientView !== view) swapNext = true;      /* version 52: another view of it (Money, Edit details, another client) cross-fades in place */
   clientView = view;
@@ -208,7 +209,7 @@ function holdPart(b) {
 async function saveHold(b, value, said, undo) {
   const id = "b" + b.row, st = holdState(id); if (st.busy) return;
   st.busy = true; st.said = ""; st.undo = undefined;
-  const res = await save("saveClient", { kind: "booking", row: b.row, id: b.id, invoice: b.invoice, holdUntil: value }, data => { const y = data.bookings.find(r => r.row === b.row); if (y) y.holdUntil = value; });
+  const res = await save("saveClient", { kind: "booking", row: b.row, id: b.id, invoice: b.invoice, holdUntil: value, was: { "Hold until": txt(b.holdUntil) } }, data => { const y = data.bookings.find(r => r.row === b.row); if (y) y.holdUntil = value; });
   st.busy = false;
   if (res) { st.open = false; st.said = said; st.undo = undo; }
   if (dlg.open && sheetKind === "client" && sheetFor === id) {
@@ -265,12 +266,13 @@ function changesOf(x) {
   const out = { any: false, problem: "", arg: {}, words: [], change: null };
   if (!x || !held || held.id !== sheetFor) return out;
   const h = held, booking = sheetFor[0] === "b", arg = out.arg, edits = [], was = sourceOf(x, !booking);      /* edits(m, data): the same changes on the app's copy */
+  arg.was = {};                                                     /* version 71: what the page had for the cells it changes, so nobody else's change is saved over */
   if (h.source && (h.source.source !== was.source || h.source.handle !== was.handle)) {
-    arg.source = h.source; out.words.push("how they got in touch");
+    arg.source = h.source; Object.assign(arg.was, { "Got in touch by": x.gotInTouch, "Handle or number": x.handle }); out.words.push("how they got in touch");
     edits.push(m => { m.gotInTouch = h.source.source; m.handle = h.source.handle; });
   }
   if (!booking) {
-    const now = txt(x.status) || "New";
+    const now = arg.was = txt(x.status) || "New";
     if (h.status && h.status !== now) { arg.status = h.status; out.words.push("the status"); }
     out.any = !!(arg.source || arg.status);
     out.change = data => { const q = data.enquiries.find(r => r.row === x.row); if (!q) return; edits.forEach(e => e(q));
@@ -315,7 +317,7 @@ async function confirmClient(quiet) {
     const date = arg.eventDate || parseLoose(x.date) || "", venue = venueIn(x.message).trim(), src = held.source || sourceOf(x, true), base = ch.change;
     ch.change = data => { base(data); data.bookings.push({ row: -Date.now(), client: x.name, date, status: date ? "Waiting on deposit" : "Date needed", type: x.type, venue, suburb: "", cancelled: "", total: 0, received: 0, owing: 0, invoice: "", gotInTouch: src.source, handle: src.handle }); };
   }
-  if (arg.payments && arg.payments.length) arg.once = held.once || (held.once = onceId());      /* new payment rows: made once, however often Confirm sends them (version 47) */
+  if (arg.payments && arg.payments.length) { arg.known = knownRows(x.invoice); arg.once = held.once || (held.once = onceId()); }      /* new payment rows: made once, however often Confirm sends them (version 47) */
   held.saving = true;
   if (sheetKind !== "client") openSheet(id, true); else SHEETS.client.sync();
   const snap = sheetPart === "steps" && laSnap(), waiting = !!snap && moneyOf(x).stage === "waiting";
@@ -323,7 +325,11 @@ async function confirmClient(quiet) {
   const res = await saved;
   if (!held || held.id !== id) return;
   held.saving = false;
-  if (!res) { if (sheetKind === "client" && sheetFor === id) SHEETS.client.sync(); return; }       /* it didn't save: the sheet stays, with what it held and why */
+  if (!res) {                                               /* it didn't save: the sheet stays, with what it held and why */
+    if (res === false) Object.assign(held, { pay: "", prefill: "", bond: null, once: "" });      /* Leave it: that payment is in already (version 71) */
+    held.told = !!refused;
+    if (sheetKind === "client" && sheetFor === id) SHEETS.client.sync(); return;
+  }
   const edited = !!held.edit; held = freshHeld(id);
   if (converting) { hide(); toast(x.name + " is now a booking" + (res.invoice ? ", " + res.invoice : "") + ", waiting on deposit."); return; }
   const y = whoOf(id), booked = waiting && y && moneyOf(y).stage !== "waiting" ? " " + bkWho(y) : "", said = "Saved: " + listAnd(ch.words) + "." + booked;
@@ -611,7 +617,7 @@ async function confirmCancel() {
   } else {
     if (!cx.date || cx.date === b.date) { err.textContent = "Pick the new day."; return; }
     const date = cx.date;
-    arg.date = date;
+    arg.date = date; arg.was = { "Event date": txt(b.date) };
     change = data => { const m = data.bookings.find(x => x.row === row); if (!m) return; m.date = date; recount(data, m.invoice); };
     said = "Saved: the new date, " + dayOf(date) + ".";
   }
@@ -619,7 +625,11 @@ async function confirmCancel() {
   const res = await save("saveClient", arg, change);
   if (!cx || cx.row !== row) return;
   cx.saving = false;
-  if (!res) { if (sheetKind === "cancel") SHEETS.cancel.sync(); return; }          /* it didn't save: the sheet stays, with what was typed and why */
+  if (!res) {                                               /* it didn't save: the sheet stays, with what was typed and why; cancelled already on the other phone, it goes (version 71) */
+    if (sheetKind === "cancel" && arg.cancel && refused) { cx = null; openSheet(id, false, refused, page ? "steps" : "money"); }
+    else if (sheetKind === "cancel") SHEETS.cancel.sync();
+    return;
+  }
   cx = null;
   if (sheetKind !== "cancel") return;
   if (page && arg.cancel) { openSheet(id, false, "", "steps"); laSay(id, "Booking cancelled.", { restore: true }, "cancel"); etCxRedraw(id, "[data-fid=la-undo]"); laInView(".et-said"); return; }      /* version 67: back to the page, with Undo */

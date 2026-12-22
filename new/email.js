@@ -340,7 +340,7 @@ async function emDueSave(value) {
   s.dueErr = ""; s.dueSaid = "";
   if (value === txt(b.holdUntil)) { s.pick = false; pdDraw(); return; }
   s.dueBusy = true; pdDraw();
-  const res = await save("saveClient", { kind: "booking", row: b.row, id: b.id, invoice: b.invoice, holdUntil: value }, data => { const y = data.bookings.find(r => r.row === b.row); if (y) y.holdUntil = value; });
+  const res = await save("saveClient", { kind: "booking", row: b.row, id: b.id, invoice: b.invoice, holdUntil: value, was: { "Hold until": txt(b.holdUntil) } }, data => { const y = data.bookings.find(r => r.row === b.row); if (y) y.holdUntil = value; });
   const why = !res && (($("#err", dlg) && $("#err", dlg).textContent) || $("#toast").textContent || "That didn’t save.");
   if (!pd || pd.email !== s) return;
   s.dueBusy = false;
@@ -466,7 +466,7 @@ async function ebMake(row, fid) {
     st.typed = typed;
     if (!dkEmailOk(typed)) { st.err = typed ? KEEN_WORDS.badEmail : "Type their email first."; ebRedraw(row); focusQuietly($("#eb-email", dlg)); return; }
     st.err = ""; st.busyKey = fid; st.busy = "Saving the email"; ebRedraw(row);
-    const ok = await save("saveClient", { kind: "booking", row, id: b.id, invoice: b.invoice, details: { "Email": typed } }, data => { const y = data.bookings.find(r => r.row === row); if (y) y.email = typed; });
+    const ok = await save("saveClient", { kind: "booking", row, id: b.id, invoice: b.invoice, details: { "Email": typed }, was: { "Email": txt(b.email) } }, data => { const y = data.bookings.find(r => r.row === row); if (y) y.email = typed; });
     st.busy = "";
     if (!ok) { st.err = ($("#err", dlg) && $("#err", dlg).textContent) || "That didn’t save."; ebRedraw(row); return; }
     ebState[row] = {};

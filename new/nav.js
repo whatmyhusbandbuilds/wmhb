@@ -228,7 +228,7 @@ async function pullLetGo(cancelled) {
   ptrPlace(HOLD, true); $(".pring", ptr).style.transform = "translateY(46px)"; hint.style.transform = "translateY(84px)"; hint.style.opacity = 1;
   let ok;
   if (saving) { load(true); ok = null; }                                   /* a change is still saving: it reads once that lands, and says so then */
-  else ok = (await Promise.all([load(false), new Promise(r => setTimeout(r, 380))]))[0];      /* exactly what Refresh runs; a failure says so as Refresh did */
+  else ok = (await Promise.all([load(false, false, true), new Promise(r => setTimeout(r, 380))]))[0];      /* exactly what Refresh runs; a failure says so as Refresh did */
   if (ok) { ptr.classList.remove("p-busy"); ptr.classList.add("p-done"); hint.textContent = "Up to date"; await new Promise(r => setTimeout(r, 700)); }
   pullBack();
 }

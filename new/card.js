@@ -335,7 +335,7 @@ function enquiryAct(act, item) {
 async function saveNotGoingAhead(item) {
   const q = item.ref;
   closeDayCard();
-  const res = await save("saveClient", { kind: "enquiry", row: q.row, name: q.name, status: "Cancelled" }, data => { const e = data.enquiries.find(r => r.row === q.row); if (e) { e.status = "Cancelled"; e.what = "Cancelled"; } });
+  const res = await save("saveClient", { kind: "enquiry", row: q.row, name: q.name, status: "Cancelled", was: txt(q.status) }, data => { const e = data.enquiries.find(r => r.row === q.row); if (e) { e.status = "Cancelled"; e.what = "Cancelled"; } });
   if (res) toast(item.name + "’s enquiry is cancelled. You can set it back to New from Enquiries.");
 }
 /** The calendar was drawn again while the card was out: its day stays empty. */

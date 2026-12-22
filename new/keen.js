@@ -477,7 +477,8 @@ dlg.addEventListener("submit", async e => {
   });
   if (!form || sheetKind !== "new") return;
   if (!res) {                                               /* not saved: everything typed stays, with the reason, and Book can be tapped again (the same save, made once) */
-    const said = (err() && err().textContent) || $("#toast").textContent || "That didn’t save.";
+    const said = (err() && err().textContent) || $("#toast").textContent || "That didn’t save.", taken = refused && from && (enquiryAt(from.row) || {}).bookingId, there = taken && (S.data.bookings || []).find(b => b.id === taken);
+    if (there) { form = null; openSheet("b" + there.row, false, refused, "steps"); return; }      /* booked on the other phone meanwhile: that booking's page (version 71) */
     form.saving = ""; form.problem = said; kfFollow(""); return;
   }
   if (free) { form = null; hide(); toast("Added " + out["Client name"] + " as a free event." + (from ? " The enquiry is closed." : "")); return; }

@@ -623,6 +623,7 @@ function show(kind, html, cls) {
   sheetKind = kind; dlg.className = "wm-sheet" + (cls ? " " + cls : "") + ((dlg.open && dlg.classList.contains("held")) || (old && old.open) ? " held" : "");
   dlg.innerHTML = GRAB + html;      /* a sheet that has been swiped and sprung back doesn't slide in again when it is redrawn */
   if (discarding) askDiscard();
+  if (paying) payDraw();
   if (!dlg.open) { lockPage(); dlg.showModal(); dlg.scrollTop = 0; }
   if (old) swapTo(old);
 }
@@ -664,6 +665,24 @@ function keepEditing() {
   if (foot.classList.contains("asking")) { foot.classList.remove("asking"); footIn($(".sfmain", foot)); }
   const main = $(".sfmain button", foot) || $("#other", dlg); if (main) focusQuietly(main);      /* version 65: the booking's page has no main button */
 }
+/* Version 71: "A $200 deposit was already logged today. Log another?", in the foot of the sheet that is saving it, in the place of
+   its buttons. Closing the sheet leaves it. The rows a page shows (knownRows) go with the payment, so the script can tell. */
+let paying = null;
+const knownRows = invoice => (S.payAll[invoice] || []).map(p => p.row).filter(row => row > 0);
+const payAsk = words => new Promise(done => { paying = { words, done, kind: sheetKind }; if (dlg.open) payDraw(); if (paying && !$(".sfoot.asking", dlg)) { toast(words + " This one wasn’t logged."); payDone(false); } });
+function payDraw() {
+  const foot = $("#sfoot", dlg), ask = foot && $(".sfask", foot); if (!ask || sheetKind !== paying.kind) return;
+  foot.classList.add("asking");
+  ask.innerHTML = "<p class=\"sfq\" id=\"sfq\">" + esc(paying.words) + " Log another?</p><div class=\"sfbtns\"><button class=\"btn line\" type=\"button\" data-do=\"pay-leave\" data-fid=\"pay-leave\">Leave it</button>" +
+    "<button class=\"btn big\" type=\"button\" data-do=\"pay-again\" data-fid=\"pay-again\">Log another</button></div>";
+  if (!foot.contains(document.activeElement)) { footIn(ask); focusQuietly($("[data-do=pay-leave]", ask)); }
+}
+function payDone(again) {
+  const p = paying; paying = null; if (!p) return;
+  const foot = $("#sfoot", dlg); if (foot) foot.classList.remove("asking");
+  p.done(again);
+}
+dlg.addEventListener("close", () => payDone(false));
 /* Escape, and the back gesture on Android: the sheet asks first if it holds changes */
 dlg.addEventListener("cancel", e => {
   if (!e.cancelable) { if (!isDirty()) dlgLeave(0); return; }         /* the browser closes it anyway: a copy still slides away */
@@ -749,7 +768,7 @@ function downDone() {
    is read only when Refresh is tapped, on the very first open on a device (no copy yet), and when brief words are waiting
    to save once the internet is back. Version 63: also quietly each time the app opens or comes back to the front (below). Every change still saves to the tracker as before, and the copy follows the screen:
    a change is in it at once, and goes back out of it if the save fails; a read replaces it. Changes made straight in the
-   tracker, or on another device, show within a minute while the app is open (version 68), or after a Refresh. Demo mode
+   tracker, or on another device, show within about 20 seconds while the app is open (version 71), or after a Refresh. Demo mode
    keeps no copy. */
 const COPY = "wmhb2.copy";
 let copyTimer = 0;
@@ -780,15 +799,15 @@ async function fromScript(fn, arg) {
   const res = await fetch(API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ k: KEY, fn, arg }), credentials: "omit", redirect: "follow" });
   if (!res.ok) throw new Error("");
   const j = await res.json();
-  if (!j.ok) { const x = new Error(j.error || ""); x.told = true; throw x; }
+  if (!j.ok) throw Object.assign(new Error(j.error || ""), { told: true, data: j.data, ask: j.ask });      /* data: the other phone was first, so nothing was written, and this is the tracker now (version 71) */
   return typeof j.result === "string" ? JSON.parse(j.result) : j.result;
 }
 /** Why something failed, in plain words. The back end's own reasons are kept. A dropped connection gets the usual line. */
 const why = x => x && x.told && x.message ? x.message.replace(/^Error:\s*/, "") : "Check your internet and try again.";
 
-/** What a read gave, as text, leaving out when it was read and the tracker's date: the same text means nothing changed (version 68).
+/** What a read gave, as text, leaving out when it was read, its stamp and the tracker's date: the same text means nothing changed (version 68).
     Taken before build() adds the app's own workings (such as a booking's status) to it. */
-const seenOf = data => JSON.stringify(Object.assign({}, data, { readAt: 0, today: "" }));
+const seenOf = data => JSON.stringify(Object.assign({}, data, { readAt: 0, today: "", stamp: "" }));
 function apply(data, seen) {
   S.seen = seen || seenOf(data);
   S.data = data; S.readAt = data.readAt || Date.now(); S.trouble = ""; refresh();
@@ -802,17 +821,18 @@ let busy = false;
  * Reads everything from the tracker again. asked = someone pressed Refresh, so say when it is done.
  * Gives back true once it has read, false if it couldn't (and said so), or null when it didn't read now (one is already on
  * its way, or a change is still saving and it reads once that has landed). The phone's pull down shows its own "Up to date".
+ * Version 71: Refresh and the pull down (fresh) read the tracker itself; any other read takes the script's ready copy when that is the newest.
  */
-async function load(asked, quiet) {      /* quiet: "silent" says nothing at all, even when it fails (version 68) */
+async function load(asked, quiet, fresh) {      /* quiet: "silent" says nothing at all, even when it fails (version 68) */
   if (!DEMO && !KEY) { S.trouble = "This device doesn’t have the key yet. Open the full private link you were sent, then add that page to your home screen."; go(S.tab); return false; }
   if (saving) { mixed = true; wanted = wanted || !!asked; return null; }        /* a change is still saving: read the tracker once it has landed */
-  if (busy) return null; busy = true; if (quiet !== "silent") $("#app").classList.add("reading");
+  if (busy) return null; busy = true; if (!quiet) $("#app").classList.add("reading");
   try {
-    const data = (await server("getData")).data;
+    const data = (await server("getData", asked || fresh ? { fresh: true } : {})).data;
     if (saving) { mixed = true; wanted = wanted || !!asked; return null; }      /* something changed while this was being read, so it is already out of date */
     const seen = seenOf(data);
-    if (seen === S.seen && !S.trouble) { S.readAt = data.readAt || Date.now(); keepCopy(); stamp(); if (typeof dzFresh === "function") setTimeout(dzFresh, 0); }      /* version 68: nothing changed, so nothing is drawn again but the time read */
-    else apply(data, seen);
+    if (seen === S.seen && !S.trouble) { S.data.stamp = data.stamp; S.readAt = data.readAt || Date.now(); keepCopy(); stamp(); if (typeof dzFresh === "function") setTimeout(dzFresh, 0); }      /* version 68: nothing changed, so nothing is drawn again but the time read */
+    else if (quiet) steady(() => apply(data, seen)); else apply(data, seen);
     if (asked) toast(DEMO ? "Up to date." : "Up to date. Read from the tracker at " + clock(S.readAt) + ".");
     return true;
   } catch (x) {
@@ -828,10 +848,13 @@ async function load(asked, quiet) {      /* quiet: "silent" says nothing at all,
  * Makes a change: it shows on screen straight away, then saves.
  * change(data) edits the app's copy. If the save fails the screen goes back and says so.
  * Gives back the back end's answer, or null if it didn't save.
+ * Version 71: when the other phone was first, nothing is written, and the screen goes to the tracker as it is now with the script's
+ * reason (refused). For a payment already logged it asks, and Log another sends it again; Leave it gives back false.
  */
-let saving = 0, answers = 0, newest = null, mixed = false, wanted = false;
+let saving = 0, answers = 0, newest = null, mixed = false, wanted = false, refused = "";
 async function save(fn, arg, change) {
   const before = copy(S.data);
+  let failed;
   change(S.data); saving++; answers++; refresh();
   try {
     const res = await server(fn, arg);
@@ -839,13 +862,15 @@ async function save(fn, arg, change) {
     gmailFollow(fn, arg, res);
     return res || {};
   } catch (x) {
+    failed = x; newest = x.data || newest;
     if (saving > 1) mixed = true; else { S.data = before; refresh(); }
-    say("That didn’t save. " + why(x));
-    return null;
   } finally {
     saving--; answers--; settle();
   }
+  if (!failed.ask) { didntSave(failed); return null; }
+  return await payAsk(why(failed)) ? save(fn, Object.assign({}, arg, { another: true }), change) : false;
 }
+function didntSave(x) { refused = x.data ? why(x) : ""; say(refused || "That didn’t save. " + why(x)); }
 /** Version 68: once a save that moves a client to another stage is answered, their Gmail labels follow. Never waited on and never
     said: if Gmail fails, the hourly run catches up. */
 function gmailFollow(fn, arg, res) {
@@ -885,8 +910,9 @@ async function saveLatest(key, fn, arg, value, get, set) {
     job = lane.next;
   }
   lane.busy = false; lane.next = null; saving--;
-  if (failed) { set(lane.saved); refresh(); say("That didn’t save. " + why(failed)); }
+  if (failed) { set(lane.saved); newest = failed.data || newest; refresh(); }
   settle();
+  if (failed) didntSave(failed);
   return !failed;                       /* true once the newest value has saved; a tap that joined a save already on its way gives back nothing */
 }
 
@@ -941,6 +967,8 @@ const TAPS = {
   "close": () => closeSheet(),
   "discard": () => backOrHide(),
   "keep-editing": () => keepEditing(),
+  "pay-leave": () => payDone(false),
+  "pay-again": () => payDone(true),
   "phone-share": () => sharePhone(),
   "refresh": () => { if (!S.data) { S.trouble = ""; go(S.tab); } load(true); }
 };
@@ -965,32 +993,56 @@ matchMedia("(min-width:1000px)").addEventListener("change", () => {
    takes more than a moment, and the line at the foot of each screen says it too. It waits while something is being typed or
    a sheet holds changes, and reads once that is done. Refresh and the pull down work as before.
    Version 68, Aadil, 22 Dec 2026: a booking cancelled on one device still showed on Sara's phone two hours later, because an app
-   left open never asked again. So it also reads on pageshow and focus, and every minute while it is visible, with the same
-   waits. The minute's read is silent (no "Getting the latest", nothing said if it fails), and a read that brings back what is
-   shown only changes the time read (load). A minute's read that has to wait is simply tried at the next minute. */
-const FRESH_GAP = 30000, FRESH_EVERY = 60000;
-let freshWanted = false, gettingTimer = 0;
+   left open never asked again. So it also reads on pageshow and focus, with the same waits, and a read that brings back what is
+   shown only changes the time read (load).
+   Version 71, instead of that version's read every minute: while it is visible it asks the script every 20 seconds (every minute
+   after 10 without a touch; never while hidden or offline) for its stamp, which opens nothing. Another stamp than the one the
+   screen was read at means something changed, on the other phone or on the tracker, and the tracker is read, silently (no "Getting
+   the latest", nothing said if it fails). One that has to wait is simply tried at the next. "Getting the latest" shows only once a
+   read takes more than 2 seconds, as most now take about one (the script's ready copy). */
+const FRESH_GAP = 30000, ASK_EVERY = 20000, ASK_IDLE = 60000, IDLE_AFTER = 600000;
+let freshWanted = false, gettingTimer = 0, asking = false, askedAt = 0, touchedAt = Date.now();
 const sheetHeld = () => dlg.open && !!SHEETS[sheetKind] && typeof SHEETS[sheetKind].dirty === "function" && !!SHEETS[sheetKind].dirty();
 async function freshen(silent) {
   if (DEMO || !KEY || !S.data) return;
   if (busyTyping() || sheetHeld()) { if (!silent) freshWanted = true; return; }
-  if (!silent) freshWanted = false;
-  if (busy || saving || Date.now() - (S.readAt || 0) < FRESH_GAP) return;
-  if (silent) { await load(false, "silent"); return; }
+  if (!silent) { freshWanted = false; touchedAt = Date.now(); }
+  if (busy || saving) return;
+  if (silent || Date.now() - (S.readAt || 0) < FRESH_GAP) {
+    if (asking) return;
+    let now; asking = true; askedAt = Date.now();
+    try { now = (await server("changed")).stamp; } catch (x) { return; } finally { asking = false; }      /* no internet: asked again next time */
+    if (now === S.data.stamp) { S.readAt = Date.now(); stamp(); }
+    else if (!busyTyping() && !sheetHeld()) await load(false, "silent");
+    return;
+  }
   getting(true);
   try { await load(false, true); } finally { getting(false); }
 }
+/** Draws something new with the page held where it is: what was under the thumb stays there when something comes in above it. */
+function steady(draw) {
+  const at = scrollY > 0 && !dlg.open && [.3, .45, .6, .75].map(y => document.elementFromPoint(innerWidth / 2, innerHeight * y)).map(el => el && el.closest("#view [data-fid]")).find(Boolean);
+  const top = at && at.getBoundingClientRect().top, root = document.documentElement;
+  root.style.overflowAnchor = "none";                                  /* Chrome would move it as well; Safari never does */
+  draw();
+  const now = at && $("#view [data-fid=\"" + CSS.escape(at.dataset.fid) + "\"]");
+  if (now) scrollTo({ top: scrollY + now.getBoundingClientRect().top - top, behavior: "instant" });
+  requestAnimationFrame(() => { root.style.overflowAnchor = ""; });
+}
 function getting(on) {
   clearTimeout(gettingTimer);
-  S.getting = !!on; stamp();
-  const el = $("#getting"); if (!el) return;
-  if (on) gettingTimer = setTimeout(() => { el.innerHTML = "<i aria-hidden=\"true\"></i>Getting the latest…"; el.classList.add("on"); }, 350);
-  else { el.classList.remove("on"); gettingTimer = setTimeout(() => { if (!S.getting) el.textContent = ""; }, 250); }      /* empty once it has faded, so nothing is read out */
+  const el = $("#getting");
+  if (on) { gettingTimer = setTimeout(() => { S.getting = true; stamp(); if (el) { el.innerHTML = "<i aria-hidden=\"true\"></i>Getting the latest…"; el.classList.add("on"); } }, 2000); return; }
+  S.getting = false; stamp();
+  if (el) { el.classList.remove("on"); gettingTimer = setTimeout(() => { if (!S.getting) el.textContent = ""; }, 250); }      /* empty once it has faded, so nothing is read out */
 }
 dlg.addEventListener("close", () => setTimeout(() => { if (freshWanted) freshen(); }, 0));
 addEventListener("pageshow", () => freshen());
 addEventListener("focus", () => freshen());
-setInterval(() => { if (document.visibilityState === "visible") freshen(true); }, FRESH_EVERY);
+setInterval(() => {
+  if (document.visibilityState === "visible" && navigator.onLine && (Date.now() - touchedAt < IDLE_AFTER || Date.now() - askedAt > ASK_IDLE - 1000)) freshen(true);
+}, ASK_EVERY);
+["pointerdown", "keydown"].forEach(t => document.addEventListener(t, () => { touchedAt = Date.now(); }, { capture: true, passive: true }));
 document.addEventListener("focusout", () => setTimeout(() => { if (freshWanted && !busyTyping()) freshen(); }, 400));
 
 /* ---------- start ---------- */

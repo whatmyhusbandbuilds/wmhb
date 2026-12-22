@@ -288,7 +288,7 @@ async function confirmWhy() {
   let ok;
   if (ch.bond) {
     const arg = { kind: "booking", row, id: b.id, invoice: b.invoice };
-    if (ch.bond.payments.length) { arg.payments = ch.bond.payments; arg.once = w.once || (w.once = onceId()); }      /* made once, however often it is sent (version 47) */
+    if (ch.bond.payments.length) { arg.payments = ch.bond.payments; arg.known = knownRows(b.invoice); arg.once = w.once || (w.once = onceId()); }      /* made once, however often it is sent (version 47) */
     if (ch.bond.remove.length) arg.remove = ch.bond.remove;
     ok = !!(await save("saveClient", arg, data => {
       ch.bond.payments.forEach((p, i) => data.payments.push({ row: -(Date.now() + i), date: todayIso(), invoice: b.invoice, client: b.client, amount: p.amount, what: p.what, note: "", removed: "" }));
