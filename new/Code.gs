@@ -2689,8 +2689,8 @@ function unchanged_(writes, was) {
   const changed = writes.filter(w => has_(was, w.heading) && now(w) !== plain(was[w.heading]) && now(w) !== plain(w.text));
   if (!changed.length) return;
   throw taken_('Not saved, as the tracker has changed since you opened this. ' + changed.map(w => {
-    const shown = plain(w.cell.getDisplayValue());
-    return (w.heading === HOLD_UNTIL ? 'Deposit due' : w.heading) + (shown ? ' is now “' + (shown.length > 300 ? shown.slice(0, 300) + '…' : shown) + '”' : ' is now empty');
+    const shown = plain(w.cell.getDisplayValue().trim().replace(/\n+/g, ', '));
+    return (w.heading === HOLD_UNTIL ? 'Deposit due is' : w.heading === 'Notes' ? 'The notes are' : w.heading + ' is') + ' now ' + (shown ? '“' + (shown.length > 300 ? shown.slice(0, 300) + '…' : shown) + '”' : 'empty');
   }).join(', ') + '. Yours is still here: tap again to save it.');
 }
 

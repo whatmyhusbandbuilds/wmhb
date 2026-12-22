@@ -665,7 +665,7 @@ function keepEditing() {
   if (foot.classList.contains("asking")) { foot.classList.remove("asking"); footIn($(".sfmain", foot)); }
   const main = $(".sfmain button", foot) || $("#other", dlg); if (main) focusQuietly(main);      /* version 65: the booking's page has no main button */
 }
-/* Version 71: "A $200 deposit was already logged today. Log another?", in the foot of the sheet that is saving it, in the place of
+/* Version 71: "This deposit was already logged today. Log another?", in the foot of the sheet that is saving it, in the place of
    its buttons. Closing the sheet leaves it. The rows a page shows (knownRows) go with the payment, so the script can tell. */
 let paying = null;
 const knownRows = invoice => (S.payAll[invoice] || []).map(p => p.row).filter(row => row > 0);
