@@ -4,12 +4,10 @@
    month arrows and its Refresh button, so none of this shows there. */
 
 /* ---------- the toolbar ----------
-   Five sections since version 53 (Calendar, Enquiries, Dashboard, Money, Prices in version 56; three in version 32), icons only: an outline when off, filled when on (the paths
+   Four sections since version 70 (Calendar, Enquiries, Money, Prices; the Dashboard went into Money; three in version 32), icons only: an outline when off, filled when on (the paths
    from Aadil's reference). Screen and Board, the two sides of the old Designs, moved into More. A screen opened from More
    lights none of them. */
 const TB_ICONS = {
-  dashboard: ["<path d=\"M3.5 17.5l5-6 4 3.5 7.5-9\"/><path d=\"M3.5 20.5h17\"/>",      /* version 53: a small line graph; filled when on, the area under it */
-    "<path d=\"M3.5 17.6l5-6.1 4 3.5 7.5-9.1V19H3.5z\"/><path d=\"M3.5 20.8h17\" fill=\"none\" stroke-width=\"1.9\"/>"],
   clients: ["<rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4\"/>",
     "<path d=\"M3.5 9.1V7a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v2.1zM3.5 10.9h17V18a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z\"/><path d=\"M8 3v3.2M16 3v3.2\" fill=\"none\" stroke-width=\"1.9\"/>"],
   money: [DOLLAR, DOLLAR.replace("stroke-width=\"2.3\"", "fill=\"none\" stroke-width=\"3\"")],
@@ -21,7 +19,7 @@ const TB_ICONS = {
   prices: ["<path d=\"M3.5 12.2V4.5h7.7l9.3 9.3-7.7 7.7z\"/><circle cx=\"8\" cy=\"9\" r=\"1.4\"/>",
     "<path d=\"M3.5 12.2V4.5h7.7l9.3 9.3-7.7 7.7zM8 7.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3z\"/>"]
 };
-const SECTIONS = [["clients", "Calendar"], ["enquiries", "Enquiries"], ["dashboard", "Dashboard"], ["money", "Money"], ["prices", "Prices"]];      /* version 44: Enquiries second; version 56: the Dashboard in the middle */
+const SECTIONS = [["clients", "Calendar"], ["enquiries", "Enquiries"], ["money", "Money"], ["prices", "Prices"]];      /* version 44: Enquiries second */
 /** The section that is on; none on a screen from More (Screen and Board too, since version 32). */
 const sectionNow = () => SECTIONS.some(s => s[0] === S.tab) ? S.tab : "";
 let lensAt = -1;                          /* the section the lens is under (its place), or -1 while it is faded out */
@@ -50,8 +48,20 @@ function drawBar() {
   lens.classList.remove("go"); void lens.offsetWidth; lens.classList.add("go");
   lens.style.transform = "translateX(" + at * 100 + "%)"; lensAt = at;
 }
+/* ---------- the toolbar shrinks a little as the page scrolls down (version 70) ----------
+   Down more than 24 px: 86% of its size (app.css, .tbar.small). Up more than 12 px, near the top or on another page: full
+   size. A wobble or the iPhone's bounce at either end doesn't flip it, and neither does a sheet or a page that got shorter. */
+let tbAt = null, tbRun = 0;                /* where the page last was (null: just opened), and how far it has gone one way */
+function barFull() { $("#tbar").classList.remove("small"); tbAt = null; tbRun = 0; }
+addEventListener("scroll", () => {
+  const root = document.documentElement; if (root.classList.contains("held")) return;                 /* a sheet is open: the page isn't really moving */
+  const end = root.scrollHeight - innerHeight, y = Math.min(Math.max(0, scrollY), end), d = tbAt === null ? 0 : y - Math.min(tbAt, end); tbAt = y;
+  if (d) tbRun = d > 0 === tbRun > 0 ? tbRun + d : d; else return;
+  if (y < 40 || tbRun < -12) $("#tbar").classList.remove("small"); else if (tbRun > 24) $("#tbar").classList.add("small");
+}, { passive: true });
+
 /** A screen's first page: its own pages (Designs' client, a big price card) are one level in. */
-const atFirstPage = tab => tab === "designs" ? !S.dz.row : tab === "prices" ? !(S.pc && S.pc.open >= 0) : true;
+const atFirstPage = tab => tab === "designs" ? !S.dz.row : tab === "prices" ? !(S.pc && S.pc.open >= 0) : tab === "money" ? S.mo.at === "home" : true;
 function goSection(sec) {
   const tab = sec === "screen" || sec === "board" ? "designs" : sec, same = sec === sectionNow();
   closeSwiped();
@@ -72,7 +82,7 @@ function brightWatch() {
   const bar = $("#tbar"); if (!bar) return;
   if (brightIO) { brightIO.disconnect(); brightIO = null; } brightOn.clear();
   if (!phone() || typeof IntersectionObserver !== "function") { bar.classList.remove("dim"); return; }
-  const r = bar.getBoundingClientRect(), top = Math.max(0, Math.floor(r.top)), below = Math.max(0, Math.floor(innerHeight - r.bottom));
+  const top = Math.max(0, bar.offsetTop), below = Math.max(0, innerHeight - bar.offsetTop - bar.offsetHeight);      /* its place at full size, even while it is small */
   brightIO = new IntersectionObserver(seen => {
     seen.forEach(e => { if (e.isIntersecting) brightOn.add(e.target); else brightOn.delete(e.target); });
     bar.classList.toggle("dim", brightOn.size > 0);
@@ -166,7 +176,7 @@ function findPick(id) {
     S.ym = [p.y, p.m]; S.wst = null; drawCal(); drawList(); drawBar(); scrollTo(0, 0);      /* version 51: the key their month is under, that month picked */
     /* the phone: out of their row in the list, or out of their month's tile when the row is below the toolbar (version 60: the
        list holds the whole month); the laptop: their day */
-    const row = $("#wpanel .yrow[data-item=\"" + it.id + "\"]"), seen = row && row.getBoundingClientRect().bottom <= $("#tbar").getBoundingClientRect().top;
+    const row = $("#wpanel .yrow[data-item=\"" + it.id + "\"]"), seen = row && row.getBoundingClientRect().bottom <= $("#tbar").offsetTop;
     const cell = phone() ? (seen ? row : $("#wtiles .wmt[aria-pressed=true]")) : $$("#grid [data-iso]").find(c => c.dataset.iso === it.date);
     if (cell && item) { openDayCard(cell, item, keyed); return; }
   }

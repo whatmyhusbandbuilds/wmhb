@@ -214,52 +214,78 @@ dlg.addEventListener("input", e => {
 dlg.addEventListener("change", e => {
   const el = e.target;
   if (el.id === "c-photo" && sheetKind === "cost") { const file = el.files && el.files[0]; el.value = ""; if (file) costPhoto(file); }
-  else if (el.id === "xd-photo" && sheetKind === "expense") {           /* Add a receipt on an older expense: its Edit sheet, with the photo, read like a new one */
-    const file = el.files && el.files[0], x = expenseAt(xFor); el.value = "";
-    if (file && x) { openCost(costOf(x)); sheetReturn = () => openExpense(x.row); costPhoto(file); }
-  }
+});
+/* Add a receipt on an older expense (in place on a phone, or its sheet on a laptop): its Edit sheet, with the photo, read like a new one */
+document.addEventListener("change", e => {
+  const el = e.target; if (!el.classList || !el.classList.contains("xd-photo")) return;
+  const file = el.files && el.files[0], x = expenseAt(+el.dataset.row), back = dlg.open && sheetKind === "expense"; el.value = "";
+  if (file && x) { openCost(costOf(x)); if (back) sheetReturn = () => openExpense(x.row); costPhoto(file); }
 });
 
-/* ---------- an expense's details (Money > Expenses > Show all, a tap on a row) ---------- */
-let xFor = 0, xAsk = false;
+/* ---------- an expense's details ----------
+   Version 70: on a phone it opens in place on its type's page (Money > Expenses > a type, a tap on a thing bought); on a laptop
+   in a sheet, as before. The same block in both: the receipt as a small picture that opens it in Drive, the shop, the date, who
+   it was for, the product and notes, the receipt's items, then Edit and Remove (asked first). */
+let xFor = 0, xAsk = 0;                 /* xAsk: the row whose Remove is being asked */
 const expenseAt = row => (S.data && S.data.expenses || []).find(x => x.row === row) || null;
 /** An expense as the add-an-expense sheet holds it, for Edit. */
 function costOf(x) {
   return { row: x.row, was: { what: x.what, amount: x.amount, invoice: x.invoice || "", date: x.date }, what: x.what, amount: String(num(x.amount)), type: txt(x.type), invoice: txt(x.invoice),
     date: x.date || todayIso(), notes: txt(x.notes), product: txt(x.product), items: (x.items || []).map(i => ({ what: i.what, amount: i.amount })), receipt: x.receipt && x.receipt !== "pending" ? x.receipt : "", ending: ".jpg" };
 }
+/* The receipts' small pictures, asked for once a visit (row: { link, src }; src is null while it is on its way and "" when Drive
+   has none). Only a picture comes back, never the receipt itself; a link that has changed asks again; a failed ask is tried again
+   the next time the expense opens. Open the receipt shows at once, without waiting for it. */
+const thumbs = {};
+function askThumb(x) {
+  const link = x.receipt, had = thumbs[x.row];
+  if (!link || link === "pending" || x.row <= 0 || (had && had.link === link)) return;
+  const t = thumbs[x.row] = { link, src: null };
+  server("receiptThumb", { row: x.row, link }).then(out => {
+    if (thumbs[x.row] !== t) return;
+    const ok = !!out && /^image\/(png|jpeg|gif|webp)$/.test(out.mime || "") && /^[A-Za-z0-9+/]+={0,2}$/.test(out.data || "");
+    t.src = ok ? "data:" + out.mime + ";base64," + out.data : "";
+    $$("[data-thumb=\"" + x.row + "\"]").forEach(el => { el.innerHTML = thumbInner(x.row); });
+  }).catch(() => { if (thumbs[x.row] === t) delete thumbs[x.row]; });
+}
+const thumbInner = row => { const t = thumbs[row]; return t && t.src ? "<img src=\"" + t.src + "\" alt=\"\">" : "<span class=\"xi-paper\" aria-hidden=\"true\">" + PAPER + "</span>"; };
+/** The expense's block. said: what a save just said (in the sheet). */
+function xItemHtml(x, said) {
+  const s = moShop(x.what), items = x.items || [], words = x.what + ", " + cents(num(x.amount)), ask = xAsk === x.row, row = x.row;
+  let pic = "";
+  if (x.receipt === "pending") pic = "<span class=\"xi-pic xi-wait\" role=\"status\"><span class=\"xi-thumb\">" + thumbInner(0) + "</span><span>Saving the receipt to Drive…</span></span>";
+  else if (x.receipt) { askThumb(x); pic = "<a class=\"xi-pic\" href=\"" + esc(x.receipt) + "\" target=\"_blank\" rel=\"noopener\" data-fid=\"xo-" + row + "\"><span class=\"xi-thumb\" data-thumb=\"" + row + "\">" + thumbInner(row) + "</span><span>Open the receipt</span></a>"; }
+  else if (!x.removed && row > 0) pic = "<label class=\"xi-pic xi-add\" for=\"xd-photo-" + row + "\"><span class=\"xi-thumb\">" + CAMERA + "</span><span>Add a receipt</span><input class=\"sr xd-photo\" type=\"file\" id=\"xd-photo-" + row + "\" data-row=\"" + row + "\" accept=\"image/*\"></label>";
+  const line = (k, v) => "<div><dt>" + k + "</dt><dd>" + v + "</dd></div>";
+  const info = "<dl class=\"xi-dl\">" + (s.shop ? line("Shop", esc(s.shop)) : "") + line("Date", esc(longDay(x.date))) +
+    line("For", esc(x.invoice ? (txt(x.client) || "A client") + ", " + x.invoice : "The business")) +
+    (txt(x.product) ? line("Product", esc(x.product)) : "") + (txt(x.notes) ? line("Notes", esc(x.notes)) : "") + "</dl>";
+  const list = items.length ? "<div class=\"xi-items\">" + items.map(i => "<div class=\"xd-it\"><span>" + esc(i.what) + "</span><span>" + (i.amount != null ? cents(num(i.amount)) : "") + "</span></div>").join("") +
+    "<div class=\"xd-it xi-tot\"><span>Total</span><b>" + cents(num(x.amount)) + "</b></div></div>" : "";
+  const asking = ask ? "<div class=\"xd-ask\" role=\"group\" aria-labelledby=\"xd-q-" + row + "\"><p class=\"xd-q\" id=\"xd-q-" + row + "\">Remove " + esc(words) + "?</p><p class=\"xd-qs\">It stays on the tracker, marked removed, and counts for nothing. Its receipt stays in Drive.</p>" +
+    "<div class=\"xd-qb\"><button class=\"btn line\" type=\"button\" data-do=\"xd-keep\" data-row=\"" + row + "\" data-fid=\"xd-keep-" + row + "\">Keep</button><button class=\"xd-yes\" type=\"button\" data-do=\"xd-yes\" data-row=\"" + row + "\" data-fid=\"xd-yes-" + row + "\">Remove</button></div></div>" : "";
+  const acts = x.removed ? "<p class=\"xd-gone\">Removed " + esc(longDay(x.removed)) + ". It counts for nothing.</p>"
+    : row > 0 ? "<div class=\"xd-acts\"><button class=\"btn line\" type=\"button\" data-do=\"xd-edit\" data-row=\"" + row + "\" data-fid=\"xd-edit-" + row + "\" aria-haspopup=\"dialog\">Edit</button><button class=\"btn line\" type=\"button\" data-do=\"xd-remove\" data-row=\"" + row + "\" data-fid=\"xd-remove-" + row + "\" aria-expanded=\"" + ask + "\">Remove</button></div>" : "";
+  return "<div class=\"xi\"><div class=\"xi-top\">" + pic + info + "</div>" + list + acts + asking + (said != null ? "<p class=\"xd-said\" id=\"said\" role=\"status\">" + esc(said) + "</p><p class=\"err\" id=\"err\" role=\"alert\"></p>" : "") + "</div>";
+}
 function openExpense(row, said) {
   const x = expenseAt(row); if (!x) { hide(); return; }
-  if (xFor !== row) xAsk = false;
+  if (xFor !== row) xAsk = 0;
   xFor = row;
-  const items = x.items || [], words = x.what + ", " + cents(num(x.amount));
-  const total = "<div class=\"xd-card wm-card\"><div class=\"xd-tot\"><span>Total</span><b>" + cents(num(x.amount)) + "</b></div>" +
-    items.map(i => "<div class=\"xd-it\"><span>" + esc(i.what) + "</span><span>" + (i.amount != null ? cents(num(i.amount)) : "") + "</span></div>").join("") + "</div>";
-  const forWho = x.invoice ? (txt(x.client) || "A client") + ", " + x.invoice : "No client";
-  const info = "<dl class=\"xd-card wm-card xd-dl\"><div><dt>For</dt><dd>" + esc(forWho) + "</dd></div><div><dt>Notes</dt><dd>" + (txt(x.notes) ? esc(x.notes) : "<span class=\"xd-none\">None</span>") + "</dd></div></dl>";
-  let receipt;
-  if (x.receipt === "pending") receipt = "<p class=\"xd-where\" role=\"status\">Saving the receipt to Drive…</p>";
-  else if (x.receipt) receipt = "<a class=\"btn big xd-open\" href=\"" + esc(x.receipt) + "\" target=\"_blank\" rel=\"noopener\" data-fid=\"xd-open\">" + PAPER + "Open the receipt in Drive</a><p class=\"xd-where\">" + esc(receiptPlace(x.date)) + "</p>";
-  else if (!x.removed && x.row > 0) receipt = "<label class=\"btn big xd-add\" for=\"xd-photo\">" + CAMERA + "Add a receipt" + photoInput("xd-photo") + "</label><p class=\"xd-where\">Take a photo of it, or pick one from your photos.</p>";
-  else receipt = "";
-  const ask = xAsk ? "<div class=\"xd-ask\" role=\"group\" aria-labelledby=\"xd-q\"><p class=\"xd-q\" id=\"xd-q\">Remove " + esc(words) + "?</p><p class=\"xd-qs\">It stays on the tracker, marked removed, and counts for nothing. Its receipt stays in Drive.</p>" +
-    "<div class=\"xd-qb\"><button class=\"btn line\" type=\"button\" data-do=\"xd-keep\" data-fid=\"xd-keep\">Keep</button><button class=\"xd-yes\" type=\"button\" data-do=\"xd-yes\" data-fid=\"xd-yes\">Remove</button></div></div>" : "";
-  const acts = x.removed ? "<p class=\"xd-gone\">Removed " + esc(longDay(x.removed)) + ". It counts for nothing.</p>"
-    : x.row > 0 ? "<div class=\"xd-acts\"><button class=\"btn line\" type=\"button\" data-do=\"xd-edit\" data-fid=\"xd-edit\" aria-haspopup=\"dialog\">Edit</button><button class=\"btn line\" type=\"button\" data-do=\"xd-remove\" data-fid=\"xd-remove\" aria-expanded=\"" + xAsk + "\">Remove</button></div>" : "";
-  show("expense", "<h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight xd-h\">" + esc(x.what) + "</h2><p class=\"sub\">" + esc(longDay(x.date) + (txt(x.type) ? " · " + x.type : "")) + "</p>" + total + info + receipt + acts + ask +
-    "<p class=\"xd-said\" id=\"said\" role=\"status\">" + esc(said || "") + "</p><p class=\"err\" id=\"err\" role=\"alert\"></p>");
+  show("expense", "<h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight xd-h\">" + esc(moShop(x.what).name) + "</h2><p class=\"sub\">" + esc(cents(num(x.amount)) + (txt(x.type) ? " · " + x.type : "")) + "</p>" + xItemHtml(x, said || ""));
   dlg.setAttribute("aria-label", "Expense: " + x.what);
 }
 SHEETS.expense = { sync() { if (xFor && expenseAt(xFor)) keepFocus(() => openExpense(xFor, $("#said", dlg) ? $("#said", dlg).textContent : "")); else hide(); } };
+/** Draws the expense again where it is: its sheet, or its type's page. */
+const xRedraw = row => { if (dlg.open && sheetKind === "expense" && xFor === row) openExpense(row); else keepFocus(moFill); };
 
 Object.assign(TAPS, {
-  "x-open": el => { xAsk = false; openExpense(+el.dataset.row); },
-  "xd-edit": () => { const x = expenseAt(xFor); if (!x) return; const row = x.row; openCost(costOf(x)); sheetReturn = () => openExpense(row); },
-  "xd-remove": () => { xAsk = !xAsk; keepFocus(() => openExpense(xFor)); const yes = $("[data-do=xd-yes]", dlg); if (yes) yes.focus(); },
-  "xd-keep": () => { xAsk = false; openExpense(xFor); focusQuietly($("[data-do=xd-remove]", dlg)); },
-  "xd-yes": () => {
-    const x = expenseAt(xFor); xAsk = false; if (!x) return;
-    hide();
+  "xd-edit": el => { const x = expenseAt(+el.dataset.row); if (!x) return; const row = x.row, back = dlg.open && sheetKind === "expense"; openCost(costOf(x)); if (back) sheetReturn = () => openExpense(row); },
+  "xd-remove": el => { const row = +el.dataset.row; xAsk = xAsk === row ? 0 : row; xRedraw(row); const yes = $("[data-do=xd-yes][data-row=\"" + row + "\"]"); if (yes) yes.focus(); },
+  "xd-keep": el => { const row = +el.dataset.row; xAsk = 0; xRedraw(row); focusQuietly($("[data-do=xd-remove][data-row=\"" + row + "\"]")); },
+  "xd-yes": el => {
+    const x = expenseAt(+el.dataset.row); xAsk = 0; if (!x) return;
+    if (dlg.open && sheetKind === "expense") hide();
     removeEntries([{ tab: "Expenses", row: x.row, amount: x.amount, invoice: x.invoice || "", what: x.what }], "Removed: " + x.what + ", " + money(num(x.amount)) + ".");
   },
   "item-add": () => { costRead(); cost.items.push({ what: "", amount: null }); cost.auto.items = false; drawItems(cost.items.length - 1); },

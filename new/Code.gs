@@ -297,7 +297,8 @@ const READS = {
   getBriefPhotos: arg => getBriefPhotos_(arg),
   getDesignFiles: arg => getDesignFiles_(arg),
   getDesignBoard: arg => getDesignBoard_(arg),
-  readReceipt: arg => readReceipt_(arg)                      // version 47: changes nothing on the tracker
+  readReceipt: arg => readReceipt_(arg),                     // version 47: changes nothing on the tracker
+  receiptThumb: arg => receiptThumb_(arg)                    // version 70: changes nothing
 };
 const CHANGES = {
   setEnquiryStatus: arg => setEnquiryStatus_(arg),
@@ -2353,6 +2354,22 @@ function readReceipt_(arg) {
   const photo = receiptPhoto_(arg);
   if (typeof Drive === 'undefined' || !Drive.Files || !Drive.Files.create) return { text: '', off: true };
   return { text: readText_(Utilities.newBlob(Utilities.base64Decode(photo.data), photo.mime, RECEIPTS.reading)) };
+}
+
+/**
+ * Version 70: a small picture of an expense's receipt for the Money tab: {mime, data} (base64), or null. Only the file whose link
+ * is in that row's cell of the Expenses tab's Receipt column (arg = {row, link}), and only Drive's own thumbnail of it (null when
+ * Drive has none). Changes nothing.
+ */
+function receiptThumb_(arg) {
+  const tab = listTab_(TAB.expenses), row = Number(arg && arg.row), id = fileId_(arg && arg.link);
+  if (!id || !(row > tab.headRow) || row > tab.sheet.getLastRow()) return null;
+  if (fileId_(links_(tab, RECEIPTS.link, row, 1)[0] || '') !== id) return null;
+  let blob;
+  try { const file = DriveApp.getFileById(id); if (file.isTrashed()) return null; blob = file.getThumbnail(); } catch (err) { return null; }      // gone, or not shared
+  if (!blob) return null;
+  const mime = blob.getContentType() || 'image/png';
+  return /^image\/(png|jpeg|gif|webp)$/.test(mime) ? { mime: mime, data: Utilities.base64Encode(blob.getBytes()) } : null;
 }
 /*
  * Version 48.1: Apps Script's Drive service (v3) fetches the exported text, then treats a body that isn't JSON as a failure:

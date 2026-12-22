@@ -398,6 +398,15 @@ function demoAnswer(fn, arg) {
     else if (/blur/.test(n)) text = SAMPLE_RECEIPTS.blurry;
     else if (/not-a-receipt|cat/.test(n)) text = SAMPLE_RECEIPTS.none;
     return new Promise(done => setTimeout(() => done({ text }), 900));
+  } else if (fn === "receiptThumb") {
+    /* version 70: as receiptThumb_ in Code.gs, a small picture only for the link in that row's Receipt column (not one in its
+       Notes), and none when Drive has none (here, the sticker's). Drawn here, made up: receipt paper with a few lines on it */
+    const x = db.expenses[Number(arg.row) - 5];
+    if (!x || !x.receipt || x.receipt === "pending" || x.receipt !== arg.link || /sticker/.test(x.receipt)) return new Promise(done => setTimeout(() => done(null), 500));
+    const c = document.createElement("canvas"), g = c.getContext("2d"); c.width = 120; c.height = 160;
+    g.fillStyle = "#3A3B3F"; g.fillRect(0, 0, 120, 160); g.fillStyle = "#F4EFE2"; g.fillRect(18, 8, 84, 144);
+    g.fillStyle = "#9C968A"; [24, 40, 50, 60, 70, 80, 96, 112, 128].forEach((y, k) => g.fillRect(28, y, k === 0 ? 64 : k % 3 === 2 ? 40 : 56, k === 0 ? 6 : 3));
+    return new Promise(done => setTimeout(() => done({ mime: "image/png", data: c.toDataURL("image/png").split(",")[1] }), 700));
   } else if (fn === "addExpense" || fn === "saveExpense") {
     /* as addExpense_ and saveExpense_ in Code.gs (version 47): the date on the receipt, its items, and the photo kept in "Drive" */
     const date = String(arg.date || t), what = String(arg.what || "").trim(), items = (arg.items || []).filter(x => x && (String(x.what || "").trim() || x.amount != null)).map(x => ({ what: String(x.what || "").trim() || "Item", amount: x.amount == null || x.amount === "" ? null : num(x.amount) }));
