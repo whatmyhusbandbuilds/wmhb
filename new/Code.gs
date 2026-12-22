@@ -22,6 +22,9 @@
  *   - Google Drive, version 47: a receipt photo, in "08 Receipts" > "2026-27 tax year" (found by name in My Drive, and
  *     made when missing), renamed and moved when its expense changes. Reading a receipt makes a temporary Google Doc
  *     (Drive's text reading), which is deleted straight away.
+ *   - Enquiries tab, version 68: the "Gmail thread" cell of a new enquiry (the thread of its alert email).
+ *   - Gmail, version 68: drafts (the booking email, You're booked), and the labels of a client's threads, with archiving
+ *     when a stage ends and back to the inbox when one is set back (see "Gmail follows the app").
  *
  * What it never does
  *   - write to a cell that holds a formula (the grey "auto" columns),
@@ -33,6 +36,9 @@
  *     client videos folders ("06 Client Videos") are Aadil's alone: the app only links to them.
  *   - leave a change half made (version 47): every change is checked first, against the app's rules and each cell's own
  *     data validation, and if a write still fails part way, every cell it changed is put back (see inSave_).
+ *   - send an email, other than the new-enquiry alert to ourselves; delete or bin anything in Gmail other than a draft it made
+ *     that is replaced, and testEnquiryReply's own test email; mark anything as read; or archive a thread with an unread message
+ *     (version 68).
  *
  * The key is NOT in this file. Run setUp once from the editor. It makes a key and
  * keeps it in Project Settings > Script properties, under KEY.
@@ -234,6 +240,14 @@ function setUpBackups() {
   console.log(said);
   return said;
 }
+/** Version 68: run once from the editor after the deploy: an hourly timer for labelGmail. Running it again makes no second one. */
+function setUpLabels() {
+  const there = ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'labelGmail');
+  if (!there) ScriptApp.newTrigger('labelGmail').timeBased().everyHours(1).create();
+  const said = there ? 'The hourly Gmail labels were already set up.' : 'The hourly Gmail labels are set up: once an hour, from now.';
+  console.log(said);
+  return said;
+}
 
 /** Run this to lock out an old link. It makes a new key and shows it in the Execution log. */
 function newKey() {
@@ -262,6 +276,9 @@ function checkTracker() {
   try {                                       // version 67: the day a booking was cancelled; a cancel saves without it
     if (!bookingTab_(TAB.clients).col[CANCELLED_ON]) found.push('The Clients tab is missing its "' + CANCELLED_ON + '" heading (needed to keep the day a booking was cancelled).');
   } catch (err) { /* the Clients tab itself is reported above */ }
+  try {                                       // version 68: an enquiry's alert thread; enquiries save without it
+    if (!enquiryTab_().col[GMAIL.thread]) found.push('The Enquiries tab is missing its "' + GMAIL.thread + '" heading (needed to keep each enquiry’s email chain).');
+  } catch (err) { /* the Enquiries tab itself is reported above */ }
   if (!found.length) console.log('The tracker has every tab and heading the app needs.');
   found.forEach(line => console.log('Check: ' + line));
   return found;
@@ -316,6 +333,7 @@ function doPost(e) {
     if (fn === 'enquire') return json_({ ok: true, result: enquire_(arg) });
 
     requireKey_(request.k);
+    if (fn === 'followGmail') return json_({ ok: true, result: followGmail_(arg) });      // version 68: Gmail labels only, no lock
     if (has_(READS, fn)) return json_({ ok: true, result: READS[fn](arg) });
     if (has_(CHANGES, fn)) return json_({ ok: true, result: withLock_(() => once_(arg, () => inSave_(() => CHANGES[fn](arg)))) });
     throw new Error('Unknown request.');
@@ -706,8 +724,9 @@ const EMAIL = { heading: 'Booking email', sent: 'Invoice sent', from: 'What My H
   notApproved: 'Gmail isn’t approved yet. Ask Claude chat for the two-minute steps.' };
 const gmailRefused_ = err => /permission|authori[sz]/i.test(String((err && err.message) || err));
 /* The Money "Booking email" cell: "draft:… thread:…" (version 40), then the You're booked draft (version 41): "booked:… bookedThread:…
-   bookedAt:… bookedSent:…". No other heading is needed. */
-const EMAIL_PARTS = ['draft', 'thread', 'booked', 'bookedThread', 'bookedAt', 'bookedSent'];
+   bookedAt:… bookedSent:…". Version 68: "enquiry:…", the enquiry's email chain, put there when the booking is made from it, and
+   "draftAt:…", when the booking email's draft was made. No other heading is needed. */
+const EMAIL_PARTS = ['draft', 'thread', 'booked', 'bookedThread', 'bookedAt', 'bookedSent', 'enquiry', 'draftAt'];
 const emailIds_ = text => EMAIL_PARTS.reduce((out, k) => { const m = new RegExp('(?:^|\\s)' + k + ':(\\S+)').exec(String(text == null ? '' : text)); out[k] = m ? m[1] : ''; return out; }, {});
 const emailCell_ = ids => EMAIL_PARTS.filter(k => ids[k]).map(k => k + ':' + ids[k]).join(' ');
 
@@ -728,6 +747,8 @@ function gmailReady_() {
  * arg = {row, id, subject, plain, html, files: [{name, data (base64)}], replace}. Makes the draft to the booking's email, with
  * the two PDFs as its only attachments. A draft already made for the booking: {exists: true}, unless replace, which deletes it
  * first, so there is one draft per client. Never sends.
+ * Version 68: a reply in the client's own chain when there is one (chainOf_), addressed to the booking's Email and nobody else,
+ * with no quoted history; otherwise a new email with the page's subject, as before.
  */
 function createBookingDraft_(arg) {
   const row = bookingRow_(arg), clients = bookingTab_(TAB.clients), money = sideTab_(TAB.money);
@@ -744,11 +765,10 @@ function createBookingDraft_(arg) {
       if (!arg.replace) return { exists: true, draft: was.draft };
       try { GmailApp.getDraft(was.draft).deleteDraft(); } catch (err) { if (gmailRefused_(err)) throw err; /* already sent or deleted */ }
     }
-    const draft = GmailApp.createDraft(to, subject, plain, { htmlBody: html, attachments: attachments, name: EMAIL.from });
-    const thread = draft.getMessage().getThread().getId();
-    cell.text = emailCell_(Object.assign(was, { draft: draft.getId(), thread: thread })); writeValue_(cell);      /* a You're booked draft's parts are kept */
+    const made = draftTo_(to, subject, plain, { htmlBody: html, attachments: attachments, name: EMAIL.from }, chainOf_(row, was, to));
+    cell.text = emailCell_(Object.assign(was, { draft: made.id, thread: made.thread, draftAt: String(Date.now()) })); writeValue_(cell);      /* a You're booked draft's parts are kept */
     SpreadsheetApp.flush();
-    return { draft: draft.getId(), thread: thread, data: read_() };
+    return { draft: made.id, thread: made.thread, reply: made.reply, data: read_() };
   } catch (err) {
     if (gmailRefused_(err)) throw new Error(EMAIL.notApproved);
     throw err;
@@ -759,6 +779,8 @@ function createBookingDraft_(arg) {
  * A draft reply in the booking email's thread, to its last sent message, so its subject stays the thread's; with no sent thread
  * (no booking email, never sent, or gone), a new draft to the booking's email. Only the invoice is attached. A You're booked draft
  * already made: {exists: true}, unless replace, which deletes it first. Never sends.
+ * Version 68: the reply is addressed to the booking's Email and nobody else, as the booking email is; with no booking email
+ * thread, the enquiry's chain or the client's own address (chainOf_).
  */
 const BOOKED_SUBJECT = 'You’re booked: your wmhb video guestbook';
 function createBookedDraft_(arg) {
@@ -776,57 +798,58 @@ function createBookedDraft_(arg) {
       if (!arg.replace) return { exists: true, draft: ids.booked };
       try { GmailApp.getDraft(ids.booked).deleteDraft(); } catch (err) { if (gmailRefused_(err)) throw err; /* already sent or deleted */ }
     }
-    let draft = null, thread = '', reply = false;
-    if (ids.thread) {
-      let found = null;
-      try { found = GmailApp.getThreadById(ids.thread); } catch (err) { if (gmailRefused_(err)) throw err; }
-      const sent = found ? found.getMessages().filter(m => !m.isDraft()) : [];
-      if (sent.length) { draft = sent[sent.length - 1].createDraftReply(plain, options); thread = ids.thread; reply = true; }
-    }
-    if (!draft) { draft = GmailApp.createDraft(to, BOOKED_SUBJECT, plain, options); thread = draft.getMessage().getThread().getId(); }
-    Object.assign(ids, { booked: draft.getId(), bookedThread: thread, bookedAt: String(Date.now()), bookedSent: '' });
+    const made = draftTo_(to, BOOKED_SUBJECT, plain, options, ids.thread || chainOf_(row, ids, to));
+    Object.assign(ids, { booked: made.id, bookedThread: made.thread, bookedAt: String(Date.now()), bookedSent: '' });
     cell.text = emailCell_(ids); writeValue_(cell);
     SpreadsheetApp.flush();
-    return { draft: ids.booked, thread: thread, reply: reply, data: read_() };
+    return { draft: ids.booked, thread: made.thread, reply: made.reply, data: read_() };
   } catch (err) {
     if (gmailRefused_(err)) throw new Error(EMAIL.notApproved);
     throw err;
   }
 }
-/** The day a You're booked draft went: '' while it is still a draft (or nothing from us has gone in its thread since it was made). */
-function bookedSentDay_(ids, zone) {
+/** The day a You're booked draft went: '' while it is still a draft (or nothing from us to the client has gone in its thread since
+    it was made). Version 68: to = the booking's Email, us = our own addresses (us_). */
+function bookedSentDay_(ids, zone, to, us) {
   try { if (GmailApp.getDraft(ids.booked)) return ''; } catch (err) { if (gmailRefused_(err)) throw err; /* the draft is gone: sent, or deleted */ }
-  const me = String(Session.getEffectiveUser().getEmail()).toLowerCase(), since = Number(ids.bookedAt) || 0;
+  const since = Number(ids.bookedAt) || 0;
   const thread = GmailApp.getThreadById(ids.bookedThread || ids.thread); if (!thread) return '';
-  const mine = thread.getMessages().filter(m => !m.isDraft() && m.getDate().getTime() >= since - 60000 && String(m.getFrom()).toLowerCase().indexOf(me) >= 0);
+  const mine = thread.getMessages().filter(m => !m.isDraft() && m.getDate().getTime() >= since - 60000 && fromUs_(m, us) && addresses_(m.getTo()).includes(to));
   return mine.length ? Utilities.formatDate(mine[mine.length - 1].getDate(), zone, 'yyyy-MM-dd') : '';
 }
 /**
- * On a read, at most every 5 minutes: each booking with a draft's thread and no "Invoice sent" date gets the date its email went,
- * once that thread has a message that isn't a draft (it was sent from Gmail), and its two PDFs are filed. Quiet when it can't.
+ * On a read, at most every 5 minutes (version 68: and every hour by labelGmail, always = true): each booking with a draft's thread
+ * and no "Invoice sent" date gets the date its email went, once that thread has it, and its two PDFs are filed. Quiet when it can't.
+ * Version 68: the booking email can be a reply in the enquiry's chain, whose first message is the alert itself, so the sent email
+ * is the one from us, to the booking's Email, sent after the draft was made (draftAt, when kept), with a PDF attached.
  */
-function checkSentEmails_() {
+function checkSentEmails_(always) {
   try {
     const cache = CacheService.getScriptCache();
-    if (cache.get('sentChecked')) return;
-    cache.put('sentChecked', '1', 300);
+    if (!always) {
+      if (cache.get('sentChecked')) return;
+      cache.put('sentChecked', '1', 300);
+    }
     const clients = bookingTab_(TAB.clients), money = sideTab_(TAB.money);
     if (!money.col[EMAIL.heading] || !money.col[EMAIL.sent]) return;
     const first = clients.headRow + 1, count = LAST_BOOKING_ROW - clients.headRow, zone = book_().getSpreadsheetTimeZone();
     const ids = money.sheet.getRange(first, money.col[EMAIL.heading], count, 1).getDisplayValues();
     const sent = money.sheet.getRange(first, money.col[EMAIL.sent], count, 1).getDisplayValues();
-    let lists = null;
+    const emails = clients.sheet.getRange(first, need_(clients, 'Email'), count, 1).getDisplayValues();
+    let lists = null, us = null;
     for (let i = 0; i < count; i++) {
-      const part = emailIds_(ids[i][0]);
+      const part = emailIds_(ids[i][0]), to = String(emails[i][0]).trim().toLowerCase();
+      if (!part.thread && !part.booked) continue;
+      try { us = us || us_(); } catch (err) { return; }
       if (part.booked && !part.bookedSent) {                 /* version 41: the You're booked draft, once it has gone */
         let day = '';
-        try { day = bookedSentDay_(part, zone); } catch (err) { if (gmailRefused_(err)) return; }
+        try { day = bookedSentDay_(part, zone, to, us); } catch (err) { if (gmailRefused_(err)) return; }
         if (day) { lists = lists || lists_(); part.bookedSent = day; writeValue_(checked_(money, first + i, [{ heading: EMAIL.heading, type: 'text', text: emailCell_(part) }], lists)[0]); }
       }
       const thread = part.thread;
       if (!thread || String(sent[i][0]).trim()) continue;
       let message = null;
-      try { const found = GmailApp.getThreadById(thread); message = found ? found.getMessages().find(m => !m.isDraft()) || null : null; }
+      try { const found = GmailApp.getThreadById(thread); message = found ? sentInvoice_(found, to, Number(part.draftAt) || 0, us) : null; }
       catch (err) { if (gmailRefused_(err)) return; continue; }
       if (!message) continue;
       fileInvoices_(first + i, message);                 // never stops the date being written
@@ -835,6 +858,11 @@ function checkSentEmails_() {
     }
     SpreadsheetApp.flush();
   } catch (err) { /* reading never fails for this */ }
+}
+/** Version 68: the booking email as it went: from us, to the client, not before its draft was made (since, when kept), with a PDF. */
+function sentInvoice_(thread, to, since, us) {
+  return thread.getMessages().find(m => !m.isDraft() && (!since || m.getDate().getTime() >= since - 60000) && fromUs_(m, us) &&
+    addresses_(m.getTo()).includes(to) && m.getAttachments().some(a => /\.pdf$/i.test(a.getName()))) || null;
 }
 /** 02 Client Invoices: the script property INVOICES_FOLDER (a link or an id) if set, otherwise found by its name. */
 function invoicesFolder_() {
@@ -850,6 +878,395 @@ function fileInvoices_(row, message) {
     const name = clientFolderName_(row), same = top.getFoldersByName(name), folder = same.hasNext() ? same.next() : top.createFolder(name);
     message.getAttachments().filter(a => /\.pdf$/i.test(a.getName())).forEach(a => { if (!folder.getFilesByName(a.getName()).hasNext()) folder.createFile(a.copyBlob()); });
   } catch (err) { /* the PDFs stay in the sent email */ }
+}
+
+/* ---------- Gmail follows the app (version 68) ---------- */
+
+/*
+ * Each client's threads carry one stage label, as the app has them (Clients/1 Enquiries to Clients/6 Enquiries that booked).
+ * Moving a thread takes the other five off; it is archived once, when it moves to 4, 5 or 6 (or, while it has an unread
+ * message, at the first hourly run after it has been read), and comes back to the inbox when it is set back to 1, 2 or 3. Every
+ * booking's thread also gets the plain "Clients" label, which stays. Open clients (1 to 3) get two flags while they apply:
+ * Needs a reply, and Says they've paid. No other label is touched, and nothing is sent, deleted or marked as read. Which thread
+ * is whose, in order: (1) the tracker's ids, (2) for a booking, threads to or from its Email, not older than its enquiry, never
+ * one labelled Outreach, (3) for an enquiry from before version 68 with no id, its alert, by subject, name and time. One thread
+ * is one client's: an id the tracker gives two clients, or an address two bookings share, leaves the thread alone. labelGmail
+ * runs every hour (setUpLabels), followGmail after a save that changes a stage, for that client, and previewLabels shows what
+ * labelGmail would change, as counts. Script properties keep, for each client, the stage last labelled, the threads found and
+ * those waiting to be read before they are archived ("gm " and its key), and when the last whole run began ("gm last").
+ */
+const GMAIL = {
+  thread: 'Gmail thread',                       // the Enquiries heading: the alert's thread
+  stages: { enquiry: 'Clients/1 Enquiries', waiting: 'Clients/2 Waiting on deposit', booked: 'Clients/3 Booked', done: 'Clients/4 Done',
+    cancelled: 'Clients/5 Cancelled enquiries', separate: 'Clients/6 Enquiries that booked' },
+  open: ['enquiry', 'waiting', 'booked'], archived: ['done', 'cancelled', 'separate'],
+  client: 'Clients', reply: 'Clients/Needs a reply', paid: 'Clients/Says they\'ve paid', outreach: 'Outreach',
+  paidWords: /\b(?:paid|payment|transferred|deposited|deposit sent|screenshot|receipt)\b/i,
+  picture: 30 * 1024,                           // an attachment smaller than this is a signature's logo, not a screenshot
+  minutes: 4, overlap: 10 * 60000, alertGap: 10 * 60000, most: 100,
+  alertWords: ['New enquiry from the wmhb page', 'Reply from the wmhb app', 'the tracker'],
+  testTo: 'team+test@wmhb.co.nz'                // testEnquiryReply's draft: not the account itself, so "right address" is a real answer
+};
+const ALERT_EVENT = { 'Wedding': 'wedding', 'Engagement party': 'engagement party', 'Birthday': 'birthday', 'Anniversary': 'anniversary', 'Baby shower': 'baby shower',
+  'Other celebration': 'celebration', 'Brand / corporate': 'event', 'Expo / show': 'show', 'Market / fair': 'market' };      // the page's EMAIL_EVENT
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** The alert's subject, which the client sees once we reply in its thread: "Ella Smith: video guestbook for your wedding, 10 April 2027". */
+function alertSubject_(name, type, date) {
+  const typed = String(type || '').trim(), word = typed === 'Something else' ? 'event' : ALERT_EVENT[FORM_TYPES[typed] || typed] || 'event';
+  const day = looseDate_(date);
+  return name + ': video guestbook for your ' + word + (day ? ', ' + Number(day.slice(8)) + ' ' + MONTH_NAMES[Number(day.slice(5, 7)) - 1] + ' ' + day.slice(0, 4) : '');
+}
+/** The alert's thread, under the enquiry's "Gmail thread". Quiet without the heading, or when anything fails: the enquiry is saved. */
+function keepAlertThread_(row, name, thread) {
+  try {
+    withLock_(() => {
+      const tab = enquiryTab_();
+      if (!tab.col[GMAIL.thread] || String(tab.sheet.getRange(row, tab.col['Name']).getValue()).trim() !== name) return;
+      tab.sheet.getRange(row, tab.col[GMAIL.thread]).setNumberFormat('@').setValue(thread);
+    });
+  } catch (err) { /* the thread isn't kept: the booking email is then a new email, or finds the client's address */ }
+}
+
+/** The account's own addresses, lower case: its own, and its aliases. */
+function us_() {
+  return [String(Session.getEffectiveUser().getEmail())].concat(GmailApp.getAliases()).map(a => String(a).trim().toLowerCase()).filter(Boolean);
+}
+const addresses_ = text => String(text || '').toLowerCase().match(/[^\s<>,;:"'()[\]]+@[^\s<>,;:"'()[\]]+\.[^\s<>,;:"'()[\]]+/g) || [];
+const fromUs_ = (message, us) => addresses_(message.getFrom()).some(a => us.includes(a));
+const seconds_ = ms => Math.floor(ms / 1000);
+
+/**
+ * A draft to the client and nobody else: a reply in the thread when it has a message that isn't a draft (no quoted history, the
+ * thread's own subject with "Re: "), else a new email with this subject. A reply addressed to anyone else, or holding the alert's
+ * words, is deleted and a new email made instead; one that left the chain is kept, with its own thread. Gives back {id, thread, reply}.
+ */
+function draftTo_(to, subject, plain, options, threadId) {
+  let thread = null;
+  if (threadId) try { thread = GmailApp.getThreadById(threadId); } catch (err) { if (gmailRefused_(err)) throw err; }
+  if (thread && thread.getMessages().some(m => !m.isDraft())) {
+    const made = replyIn_(thread, to, plain, options);
+    if (made.checks.to && made.checks.clean) return { id: made.draft.getId(), thread: made.message.getThread().getId(), reply: made.checks.chain };
+    made.draft.deleteDraft();
+  }
+  const draft = GmailApp.createDraft(to, subject, plain, options);
+  return { id: draft.getId(), thread: draft.getMessage().getThread().getId(), reply: false };
+}
+/** A draft reply to the thread's last message, readdressed to the client alone, and what came out: {draft, message, checks}. */
+function replyIn_(thread, to, plain, options) {
+  const sent = thread.getMessages().filter(m => !m.isDraft()), subject = String(thread.getFirstMessageSubject());
+  const draft = sent[sent.length - 1].createDraftReply(plain, options).update(to, /^re:/i.test(subject) ? subject : 'Re: ' + subject, plain, options);
+  const message = draft.getMessage(), words = message.getPlainBody() + '\n' + message.getBody();
+  return { draft: draft, message: message, checks: {
+    chain: message.getThread().getId() === thread.getId(),
+    to: addresses_(message.getTo()).join(' ') === to.trim().toLowerCase() && !String(message.getCc()).trim() && !String(message.getBcc()).trim(),
+    clean: !GMAIL.alertWords.some(w => words.indexOf(w) >= 0),
+    files: message.getAttachments().filter(a => /\.pdf$/i.test(a.getName())).length === (options.attachments || []).length } };
+}
+
+/** The Enquiries rows, as the labels need them. */
+function gmailEnquiries_() {
+  const tab = enquiryTab_(), last = tab.sheet.getLastRow();
+  if (last < 2) return [];
+  const at = (line, heading) => tab.col[heading] ? line[tab.col[heading] - 1] : '';
+  return tab.sheet.getRange(2, 1, last - 1, tab.width).getValues().map((line, i) => ({ row: i + 2, name: String(at(line, 'Name')).trim(),
+    received: isDate_(at(line, 'Received')) ? at(line, 'Received') : null, status: String(at(line, 'Status')).trim(),
+    bookingId: String(at(line, 'Booking ID')).trim(), thread: String(at(line, GMAIL.thread)).trim() })).filter(q => q.name);
+}
+/** Rule 3: an enquiry's alert from before version 68: subject "New enquiry: " and its name, sent within 10 minutes of its Received.
+    One that another enquiry could match too is left alone. */
+function oldAlerts_(q, every) {
+  if (!q.received) return [];
+  const at = q.received.getTime(), fits = (e, m) => {
+    const subject = String(m.getSubject()), head = 'New enquiry: ' + e.name;
+    return !!e.received && Math.abs(m.getDate().getTime() - e.received.getTime()) <= GMAIL.alertGap && subject.indexOf(head) === 0 && /^(,|$)/.test(subject.slice(head.length));
+  };
+  return GmailApp.search('subject:"New enquiry" after:' + seconds_(at - GMAIL.alertGap) + ' before:' + seconds_(at + GMAIL.alertGap), 0, 20)
+    .filter(t => { const m = t.getMessages()[0]; return fits(q, m) && every.filter(e => fits(e, m)).length === 1; }).map(t => t.getId());
+}
+/** Rule 2: threads to or from an address, newest first, from a day before since (a Date, or null), never one labelled Outreach. */
+function addressThreads_(email, since, most) {
+  if (!/^[\w.+'-]+@[\w.-]+\.\w+$/.test(email)) return [];
+  const query = '{from:' + email + ' to:' + email + ' cc:' + email + '} -label:' + GMAIL.outreach + (since ? ' after:' + seconds_(since.getTime() - 864e5) : '');
+  return GmailApp.search(query, 0, most || GMAIL.most);
+}
+
+/** A booking's stage, as the tracker's Status has it (the page's stageOf), with Cancelled first. */
+function bookingStage_(status, cancelled, deposit, received, free, past) {
+  const said = String(status).trim().toLowerCase();
+  if (/^yes$/i.test(String(cancelled).trim()) || said === 'cancelled') return 'cancelled';
+  if (free) return past ? 'done' : 'booked';
+  if (said === 'done') return 'done';
+  if (said === 'booked' || said === 'deposit received') return 'booked';
+  if (said === 'waiting on deposit') return 'waiting';
+  return Number(received) > 0 && Number(received) >= Number(deposit || 0) ? 'booked' : 'waiting';
+}
+/** Everyone the labels follow: each booking (with the enquiries it came from) and each enquiry not booked. */
+function gmailClients_() {
+  const clients = bookingTab_(TAB.clients), money = sideTab_(TAB.money), first = clients.headRow + 1, count = LAST_BOOKING_ROW - clients.headRow;
+  const rows = clients.sheet.getRange(first, 1, count, clients.width).getValues(), cash = money.sheet.getRange(first, 1, count, money.width).getValues();
+  const at = (tab, line, heading) => tab.col[heading] ? line[tab.col[heading] - 1] : '';
+  const zone = book_().getSpreadsheetTimeZone(), today = today_(), asks = gmailEnquiries_(), list = [], ids = {};
+  rows.forEach((line, i) => {
+    if (!String(at(clients, line, 'Client name')).trim()) return;
+    const id = String(at(clients, line, 'Booking ID')).trim(), parts = emailIds_(at(money, cash[i], EMAIL.heading)), date = at(clients, line, 'Event date');
+    const day = isDate_(date) ? Utilities.formatDate(date, zone, 'yyyy-MM-dd') : '', mine = asks.filter(q => id && q.bookingId === id);
+    if (id) ids[id] = true;
+    list.push({ key: 'b' + (id || first + i), row: first + i, id: id, booking: true, email: String(at(clients, line, 'Email')).trim().toLowerCase(),
+      stage: bookingStage_(at(clients, line, 'Status'), at(clients, line, 'Cancelled'), at(money, cash[i], 'Deposit'), at(money, cash[i], 'Received'), isFree_(at(clients, line, 'Package')), !!day && day < today),
+      own: [parts.thread, parts.bookedThread].filter(Boolean), asked: [parts.enquiry].concat(mine.map(q => q.thread)).filter(Boolean), enquiries: mine });
+  });
+  asks.forEach(q => {
+    if (q.bookingId && ids[q.bookingId]) return;                          // it is its booking's
+    const stage = q.status === 'New' || q.status === 'Waiting on response' ? 'enquiry' : q.status === 'Cancelled' ? 'cancelled' : '';
+    if (stage) list.push({ key: 'q' + q.row, row: q.row, booking: false, email: '', stage: stage, own: [], asked: [q.thread].filter(Boolean), enquiries: [q] });
+  });
+  return { list: list, asks: asks };
+}
+
+/** The two flags of an open client's thread: Needs a reply (its last message that isn't a draft is not ours) and, while the booking
+    waits on its deposit, Says they've paid (that message has an attachment that isn't a small picture, or says so in its own words). */
+function flagsOf_(thread, stage, us) {
+  const sent = thread.getMessages().filter(m => !m.isDraft()), last = sent[sent.length - 1];
+  if (!last || fromUs_(last, us)) return { reply: false, paid: false };
+  return { reply: true, paid: stage === 'waiting' && (last.getAttachments().some(a => a.getSize() >= GMAIL.picture) || GMAIL.paidWords.test(ownWords_(last.getPlainBody()))) };
+}
+/** A message's own words: what is above the quoted history ("On ... wrote:", "> ", an Original Message or From: line). */
+const ownWords_ = text => String(text || '').split(/\r?\n(?=On [\s\S]{1,250}?wrote:|>|-{2,} ?Original Message|From: |_{10,})/)[0];
+
+/** The labels, by name (any case, either apostrophe), made when missing unless make is false (the preview). */
+function gmailLabels_(make) {
+  const have = {}, plain = name => name.toLowerCase().replace(/’/g, '\'');
+  GmailApp.getUserLabels().forEach(label => { have[plain(label.getName())] = label; });
+  return [GMAIL.client].concat(Object.keys(GMAIL.stages).map(k => GMAIL.stages[k]), [GMAIL.reply, GMAIL.paid])
+    .reduce((out, name) => { out[name] = have[plain(name)] || (make ? GmailApp.createLabel(name) : null); return out; }, {});
+}
+/** Every thread a label is on, by id: one search a label, 100 at a time. */
+function labelMembers_(label) {
+  const found = new Map();
+  for (let start = 0; label; start += 100) {
+    const page = label.getThreads(start, 100);
+    page.forEach(t => found.set(t.getId(), t));
+    if (page.length < 100) break;
+  }
+  return found;
+}
+
+/**
+ * The work of labelGmail, followGmail and previewLabels. how = {only: a client's key (that client alone, everything looked at), dry:
+ * true (change nothing, count)}. Otherwise: the clients whose stage or Email changed since the last run are looked at whole, and
+ * for the open ones, only threads with mail since then. Stops at 4 minutes; whoever is left waits for the next hour.
+ * A thread with an unread message is never archived: it gets its label and stays in the inbox, kept under its client ("w"), and
+ * a later run archives it once it has been read, once only (a thread moved back to the inbox by hand stays there).
+ * Gives back the counts: {label: {add, off}}, archive, inbox, unread (left in the inbox until read), cut.
+ */
+function labelRun_(how) {
+  const dry = !!how.dry, only = how.only || '', started = Date.now(), stop = started + GMAIL.minutes * 60000;
+  const store = PropertiesService.getScriptProperties(), saved = store.getProperties(), last = Number(saved['gm last']) || 0;
+  const us = us_(), labels = gmailLabels_(!dry), every = gmailClients_(), list = every.list;
+  const names = Object.keys(labels), members = {}, threads = new Map();
+  if (!only) names.forEach(name => { members[name] = labelMembers_(labels[name]); members[name].forEach((t, id) => threads.set(id, t)); });
+
+  /* who owns which thread: the tracker's ids first (one given to two clients is left), then what earlier runs found */
+  const owner = new Map(), left = new Set(), shared = new Set(), emails = {};
+  list.forEach(c => {
+    try { c.state = JSON.parse(saved['gm ' + c.key] || 'null'); } catch (err) { c.state = null; }
+    if (c.state && c.state.q) c.asked = c.asked.concat(c.state.q);
+    c.own.concat(c.asked).forEach(id => { if (owner.has(id) && owner.get(id) !== c) left.add(id); owner.set(id, c); });
+    if (c.email) { if (emails[c.email]) shared.add(c.email); emails[c.email] = true; }
+  });
+  left.forEach(id => owner.delete(id));
+  const claim = (id, c) => { if (!left.has(id) && !owner.has(id)) owner.set(id, c); return owner.get(id) === c; };
+  list.forEach(c => (c.state && c.state.t || []).forEach(id => claim(id, c)));
+
+  const plan = new Map(), found = {}, looked = [];
+  const stageOf = (c, id) => c.booking && c.own.length && !c.own.some(t => c.asked.includes(t)) && c.asked.includes(id) ? 'separate' : c.stage;
+  const planThread = (c, id, thread) => {
+    if (plan.has(id)) return;
+    let t = thread || threads.get(id);
+    if (!t) try { t = GmailApp.getThreadById(id); } catch (err) { if (gmailRefused_(err)) throw err; }      // a thread since deleted
+    if (!t) return;
+    const stage = stageOf(c, id);
+    plan.set(id, { thread: t, stage: stage, booking: c.booking, key: c.key, flags: GMAIL.open.includes(stage) ? flagsOf_(t, stage, us) : { reply: false, paid: false } });
+  };
+  const whole = c => {                                       // everything of one client: its ids, then rules 2 and 3
+    const add = found[c.key] = { t: (c.state && c.state.t || []).slice(), q: c.state && c.state.q ? c.state.q.slice() : null };
+    if (c.booking && c.email && !shared.has(c.email)) {
+      const since = c.enquiries.map(q => q.received).filter(Boolean).sort((a, b) => a - b)[0] || null;
+      addressThreads_(c.email, since).forEach(t => { const id = t.getId(); threads.set(id, t); if (claim(id, c) && !add.t.includes(id)) add.t.push(id); });
+    }
+    if (!add.q) {
+      add.q = [];
+      c.enquiries.filter(q => !q.thread).forEach(q => oldAlerts_(q, every.asks).forEach(id => { if (claim(id, c)) { add.q.push(id); if (!c.asked.includes(id)) c.asked.push(id); } }));
+    }
+    c.own.concat(c.asked, add.t).forEach(id => { if (owner.get(id) === c) planThread(c, id); });
+  };
+
+  let cut = false;
+  const changed = list.filter(c => only ? c.key === only : !c.state || c.state.s !== c.stage || c.state.a !== c.email);
+  for (const c of changed) {
+    if (Date.now() > stop) { cut = true; break; }
+    whole(c); looked.push(c);
+  }
+  /* the open bookings that didn't change: only threads to or from their Email with mail since the last run, 15 addresses a search */
+  const watch = only || !last ? [] : list.filter(c => changed.indexOf(c) < 0 && c.booking && GMAIL.open.includes(c.stage) && c.email && !shared.has(c.email));
+  for (let i = 0; i < watch.length && !cut; i += 15) {
+    if (Date.now() > stop) { cut = true; break; }
+    const group = watch.slice(i, i + 15), by = {};
+    group.forEach(c => { if (/^[\w.+'-]+@[\w.-]+\.\w+$/.test(c.email)) by[c.email] = c; });
+    const said = Object.keys(by).map(e => 'from:' + e + ' to:' + e + ' cc:' + e).join(' ');
+    if (!said) continue;
+    GmailApp.search('after:' + seconds_(last - GMAIL.overlap) + ' -label:' + GMAIL.outreach + ' {' + said + '}', 0, GMAIL.most).forEach(t => {
+      const id = t.getId();
+      let c = owner.get(id);
+      if (!c) {                                              // a new thread: whose address is in it
+        const seen = {};
+        t.getMessages().forEach(m => addresses_([m.getFrom(), m.getTo(), m.getCc()].join(',')).forEach(a => { if (by[a]) seen[a] = by[a]; }));
+        const whose = Object.keys(seen);
+        if (whose.length !== 1 || !claim(id, seen[whose[0]])) return;
+        c = seen[whose[0]];
+        found[c.key] = found[c.key] || { t: (c.state && c.state.t || []).slice(), q: c.state && c.state.q };
+        if (!found[c.key].t.includes(id)) found[c.key].t.push(id);
+      }
+      if (group.indexOf(c) >= 0) planThread(c, id, t);
+    });
+  }
+
+  /* what changes: each looked at thread gets its stage, and loses the other five; flags on or off; Clients on a booking's */
+  const counts = {}, adds = {}, offs = {}, archive = [], inbox = [], wait = {}, decided = new Set();
+  const archiveOnceRead = (key, id, t) => { decided.add(id); if (t.isUnread()) (wait[key] = wait[key] || []).push(id); else archive.push(t); };
+  names.forEach(name => { counts[name] = { add: 0, off: 0 }; adds[name] = []; offs[name] = []; });
+  plan.forEach((p, id) => {
+    const now = only ? new Set(p.thread.getLabels().map(l => l.getName().toLowerCase().replace(/’/g, '\''))) : null;
+    const has = name => only ? now.has(name.toLowerCase().replace(/’/g, '\'')) : members[name].has(id);
+    const want = (name, on) => {
+      if (on && !has(name)) { counts[name].add++; adds[name].push(p.thread); }
+      if (!on && has(name)) { counts[name].off++; offs[name].push(p.thread); }
+    };
+    const was = Object.keys(GMAIL.stages).filter(k => has(GMAIL.stages[k]));
+    Object.keys(GMAIL.stages).forEach(k => want(GMAIL.stages[k], k === p.stage));
+    if (p.booking) want(GMAIL.client, true);
+    want(GMAIL.reply, p.flags.reply); want(GMAIL.paid, p.flags.paid);
+    if (GMAIL.archived.includes(p.stage) && !was.includes(p.stage)) archiveOnceRead(p.key, id, p.thread);
+    else if (GMAIL.open.includes(p.stage) && was.length && was.every(k => GMAIL.archived.includes(k))) inbox.push(p.thread);
+  });
+  /* threads an earlier run left in the inbox while unread: archived now if read, still waiting if not; let go once the stage opens again */
+  list.forEach(c => (only && c.key !== only ? [] : c.state && c.state.w || []).forEach(id => {
+    if (decided.has(id) || owner.get(id) !== c || !GMAIL.archived.includes(stageOf(c, id))) return;
+    let t = threads.get(id);
+    if (!t) try { t = GmailApp.getThreadById(id); } catch (err) { if (gmailRefused_(err)) throw err; }
+    if (t) archiveOnceRead(c.key, id, t);
+  }));
+  if (!dry) {
+    const batches = (items, work) => { for (let i = 0; i < items.length; i += 100) work(items.slice(i, i + 100)); };
+    names.forEach(name => { batches(offs[name], b => labels[name].removeFromThreads(b)); batches(adds[name], b => labels[name].addToThreads(b)); });
+    batches(archive, b => GmailApp.moveThreadsToArchive(b));
+    batches(inbox, b => GmailApp.moveThreadsToInbox(b));
+    const keep = {}, waiting = (state, key) => { delete state.w; if (wait[key]) state.w = wait[key]; return JSON.stringify(state); };
+    looked.forEach(c => { keep['gm ' + c.key] = waiting({ s: c.stage, a: c.email, t: found[c.key].t.slice(-GMAIL.most), q: found[c.key].q || [] }, c.key); });
+    Object.keys(found).forEach(key => {
+      if (keep['gm ' + key]) return;
+      const c = list.find(x => x.key === key);
+      keep['gm ' + key] = waiting(Object.assign({}, c.state, { t: found[key].t.slice(-GMAIL.most) }), key);
+    });
+    list.forEach(c => { if (!keep['gm ' + c.key] && c.state && (c.state.w || wait[c.key]) && (!only || c.key === only)) keep['gm ' + c.key] = waiting(Object.assign({}, c.state), c.key); });
+    if (!only && !cut) keep['gm last'] = String(started);
+    store.setProperties(keep);
+    if (!only && !cut) {                                     // clients no longer there (an enquiry now its booking's) are forgotten
+      const keys = {};
+      list.forEach(c => { keys['gm ' + c.key] = true; });
+      Object.keys(saved).forEach(k => { if (/^gm /.test(k) && k !== 'gm last' && !keys[k]) store.deleteProperty(k); });
+    }
+  }
+  return { counts: counts, archive: archive.length, inbox: inbox.length, unread: Object.keys(wait).reduce((n, key) => n + wait[key].length, 0), cut: cut };
+}
+
+/** The hourly run (setUpLabels): every client's labels, then "Invoice sent" for booking emails that have gone. Logs counts only. */
+function labelGmail() {
+  try {
+    const done = labelRun_({});
+    const changes = Object.keys(done.counts).reduce((n, name) => n + done.counts[name].add + done.counts[name].off, 0);
+    console.log('Gmail labels: ' + changes + ' label changes, ' + done.archive + ' archived, ' + done.unread + ' left in the inbox until read, ' + done.inbox + ' back to the inbox.' + (done.cut ? ' Stopped at 4 minutes; the rest carries on next hour.' : ''));
+    if (!done.cut) checkSentEmails_(true);
+  } catch (err) {
+    console.error('Gmail labels stopped: ' + (gmailRefused_(err) ? 'Gmail isn’t approved.' : 'something went wrong (' + String((err && err.name) || 'error') + ').'));
+  }
+}
+/** Run from the editor before the first real run: what labelGmail would change, as counts by label. Changes nothing. */
+function previewLabels() {
+  const done = labelRun_({ dry: true }), lines = Object.keys(done.counts).map(name => {
+    const n = done.counts[name];
+    return name.replace(/^Clients\//, '') + ': ' + n.add + ' to add, ' + n.off + ' to take off';
+  });
+  lines.push('To archive: ' + done.archive, 'Left in the inbox until read: ' + done.unread, 'Back to the inbox: ' + done.inbox);
+  if (done.cut) lines.push('It would stop at 4 minutes and carry on the next hour.');
+  console.log(lines.join('\n'));
+  return lines.join('\n');
+}
+/**
+ * After a save that changes a stage, the page asks for that client's labels: arg = {row, id} for a booking, or {enquiry: {row, name}}.
+ * Its own request, sent once the save is answered, so Gmail never fails or slows the save. Says nothing either way.
+ */
+function followGmail_(arg) {
+  try {
+    let key = '';
+    if (arg && arg.enquiry) {
+      const asks = gmailEnquiries_(), q = asks.find(e => e.row === Number(arg.enquiry.row) && e.name === String(arg.enquiry.name).trim());
+      key = !q ? '' : q.bookingId ? 'b' + q.bookingId : 'q' + q.row;
+    } else if (arg && arg.id) {
+      bookingRow_(arg);
+      key = 'b' + String(arg.id).trim();
+    }
+    if (key) labelRun_({ only: key });
+  } catch (err) { /* the hourly run catches up */ }
+  return { ok: true };
+}
+
+/** The booking email's chain: the enquiry's thread (kept at booking, under its "Gmail thread", or its alert from before version 68),
+    else the newest thread to or from the client's own address. '' when there is none (a new email). */
+function chainOf_(row, was, to) {
+  if (was.enquiry) return was.enquiry;
+  try {
+    const clients = bookingTab_(TAB.clients), id = String(clients.sheet.getRange(row, need_(clients, 'Booking ID')).getDisplayValue()).trim();
+    const asks = gmailEnquiries_(), mine = asks.filter(q => id && q.bookingId === id);
+    const kept = mine.map(q => q.thread).filter(Boolean)[0] || mine.reduce((out, q) => out.concat(oldAlerts_(q, asks)), [])[0];
+    if (kept) return kept;
+    const email = to.trim().toLowerCase(), first = clients.headRow + 1;
+    const same = clients.sheet.getRange(first, need_(clients, 'Email'), LAST_BOOKING_ROW - clients.headRow, 1).getDisplayValues().filter(line => String(line[0]).trim().toLowerCase() === email).length;
+    if (same > 1) return '';                                 // an address two bookings share: only the ids say whose a thread is
+    const since = mine.map(q => q.received).filter(Boolean).sort((a, b) => a - b)[0] || null, newest = addressThreads_(email, since, 1)[0];
+    return newest ? newest.getId() : '';
+  } catch (err) {
+    if (gmailRefused_(err)) throw err;
+    return '';
+  }
+}
+/** The enquiry's chain, on the new booking's "Booking email" cell ("enquiry:..."), so its booking email can reply in it. */
+function chainWrites_(row, thread, lists) {
+  const money = bookingTab_(TAB.money);
+  return thread && money.col[EMAIL.heading] ? checked_(money, row, [{ heading: EMAIL.heading, type: 'text', text: emailCell_({ enquiry: thread }) }], lists) : [];
+}
+
+/**
+ * Run from the editor: does a reply in an alert's thread come out as the booking email needs? Makes an alert-shaped email to
+ * ourselves, drafts a reply in it to GMAIL.testTo with two small PDFs, logs four yes or no answers, then deletes the draft and bins
+ * the test email. Logs no address.
+ */
+function testEnquiryReply() {
+  const me = Session.getEffectiveUser().getEmail(), yes = ok => ok ? 'yes' : 'no', pdf = name => Utilities.newBlob('%PDF-1.4\n%wmhb test\n', 'application/pdf', name);
+  const body = ['New enquiry from the wmhb page.', '', 'Name: Test Client', 'Event: Wedding', '', 'Reply from the wmhb app: tap Enquiries. It is also on the Enquiries tab of the tracker.'].join('\n');
+  const thread = GmailApp.createDraft(me, alertSubject_('Test Client', 'Wedding', ''), body, { name: 'wmhb enquiries' }).send().getThread();
+  let made = null;
+  try {
+    made = replyIn_(thread, GMAIL.testTo, 'Hi! This is a test of the booking email.', { htmlBody: '<p>Hi! This is a test of the booking email.</p>',
+      attachments: [pdf('Test invoice.pdf'), pdf('Test hire agreement.pdf')], name: EMAIL.from });
+    const said = ['Stayed in the chain: ' + yes(made.checks.chain), 'Right address: ' + yes(made.checks.to), 'No quoted text: ' + yes(made.checks.clean), 'Both files attached: ' + yes(made.checks.files)];
+    console.log(said.join('\n'));
+    return said.join('\n');
+  } finally {
+    if (made) made.draft.deleteDraft();
+    thread.moveToTrash();
+  }
 }
 
 /** Lists the headings a tab should have and hasn't. */
@@ -1126,6 +1543,7 @@ function enquire_(arg) {
   };
   if (!enquiry['Name'] || !enquiry['Instagram or phone']) throw new Error('Please add your name and a way to reach you.');
 
+  let row = 0;
   withLock_(() => {
     const tab = enquiryTab_(), sheet = tab.sheet, last = sheet.getLastRow(), now = new Date();
     if (last > 1) {
@@ -1133,7 +1551,7 @@ function enquire_(arg) {
       const lastHour = recent.filter(r => isDate_(r[0]) && now - r[0] < 3600000).length;
       if (lastHour >= ENQUIRY_LIMIT_PER_HOUR) throw new Error('We are getting a lot of enquiries right now. Please message us on Instagram instead.');
     }
-    const row = last + 1;
+    row = last + 1;
     // Enquiries only: this tab does not line up with the booking tabs, so adding rows at the bottom is safe.
     if (row > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), 50);
 
@@ -1150,7 +1568,10 @@ function enquire_(arg) {
     sheet.getRange(row, firstCol, 1, width).setNumberFormats([formats]).setValues([values]);
   });
 
-  if (String(arg.copy) !== 'true') emailAlert_(enquiry);     // copy: true = the page's second send, a copy of an enquiry the current back end has already saved and alerted (version 33)
+  if (String(arg.copy) !== 'true') {                   // copy: true = the page's second send, a copy of an enquiry the current back end has already saved and alerted (version 33)
+    const thread = emailAlert_(enquiry);
+    if (thread) keepAlertThread_(row, enquiry['Name'], thread);     // version 68
+  }
   return 'ok';
 }
 
@@ -1183,11 +1604,13 @@ function noteLines_(value) {
   return lines.map(line => typed_(line, NOTE_LINE_MAX)).filter(Boolean).join('\n').slice(0, NOTES_MAX).trim();
 }
 
-/** Emails the business inbox about a new enquiry. If the email fails, the enquiry is still saved. */
+/** Emails the business inbox about a new enquiry. If the email fails, the enquiry is still saved. Version 68: the subject is the one
+    the client sees once we reply in this thread (alertSubject_), and it goes through Gmail so its thread comes back, kept under the
+    enquiry's "Gmail thread"; MailApp as before if Gmail fails. Gives back the thread's id, or ''. */
 function emailAlert_(enquiry) {
   try {
     const to = PropertiesService.getScriptProperties().getProperty('ALERT_TO');
-    if (!to) return;
+    if (!to) return '';
     const name = enquiry['Name'], type = enquiry['Event type'], date = enquiry['Event date'];
     const lines = [
       'New enquiry from the wmhb page.', '',
@@ -1198,9 +1621,12 @@ function emailAlert_(enquiry) {
     ];
     if (enquiry['Message']) lines.push('Message: ' + enquiry['Message']);
     lines.push('', 'Reply from the wmhb app: tap Enquiries. It is also on the Enquiries tab of the tracker.');   // version 45: enquiries have their own tab since version 44
-    MailApp.sendEmail(to, 'New enquiry: ' + [name, type, date].filter(Boolean).join(', '), lines.join('\n'), { name: 'wmhb enquiries' });
+    const subject = alertSubject_(name, type, date), options = { name: 'wmhb enquiries' };
+    try { return GmailApp.createDraft(to, subject, lines.join('\n'), options).send().getThread().getId(); }
+    catch (err) { MailApp.sendEmail(to, subject, lines.join('\n'), options); return ''; }
   } catch (err) {
     console.error('Enquiry alert not sent: ' + err);
+    return '';
   }
 }
 
@@ -1231,8 +1657,9 @@ function setEnquiryStatus_(arg) {
   });
 
   const booking = status === 'Waiting on deposit' ? planBooking_(bookingFromEnquiry_(cell, arg.eventDate, lists), lists) : { id: '', row: 0, invoice: '', writes: [] };
-  const skipped = [];
-  writeAll_(booking.writes.concat(closeWrites_(tab, row, status, booking.id, { keep: arg.keep === true, reason: arg.reason, closedOn: arg.closedOn, note: arg.note, lists: lists, skipped: skipped })));      // version 47: the booking and the enquiry, all or nothing
+  const skipped = [], chain = booking.row && tab.col[GMAIL.thread] ? String(cell(GMAIL.thread)).trim() : '';      // version 68: the enquiry's chain goes with it
+  writeAll_(booking.writes.concat(closeWrites_(tab, row, status, booking.id, { keep: arg.keep === true, reason: arg.reason, closedOn: arg.closedOn, note: arg.note, lists: lists, skipped: skipped }),
+    booking.row ? chainWrites_(booking.row, chain, lists) : []));      // version 47: the booking and the enquiry, all or nothing
   if (booking.row) folderAtBooking_(booking.row);
   SpreadsheetApp.flush();
   return { id: booking.id, row: booking.row, invoice: booking.invoice, skipped: skipped, data: read_(lists) };
@@ -1434,6 +1861,7 @@ function bookingFromEnquiry_(cell, askedDate, lists) {
  * Since version 34 arg may also hold times: {'Start time': '18:00'}, written on the Event day tab as Edit writes it (saveClient);
  * an empty time is left out. It sits beside fields, not in them, so a script from before version 34 simply ignores it.
  * Version 46: arg.free = true makes a free event (see FREE_EVENT): no invoice number, the Package "Free event", no money fields.
+ * Version 68: the enquiry's chain (its "Gmail thread") goes on the booking's "Booking email" cell, so the booking email replies in it.
  */
 function addBooking_(arg) {
   const lists = lists_(), fields = Object.assign({}, arg && arg.fields ? arg.fields : arg);
@@ -1444,7 +1872,8 @@ function addBooking_(arg) {
     if (!String(fields['Handle or number'] || '').trim() && source.handle) fields['Handle or number'] = source.handle;
   }
   const booking = planBooking_(fields, lists, arg && arg.fields && arg.times, !!(arg && arg.fields && arg.free));
-  writeAll_(booking.writes.concat(from ? closeWrites_(from.tab, from.row, 'Waiting on deposit', booking.id, { lists: lists }) : []));      // version 47: all or nothing
+  writeAll_(booking.writes.concat(from ? closeWrites_(from.tab, from.row, 'Waiting on deposit', booking.id, { lists: lists }) : [],
+    chainWrites_(booking.row, from ? String(from.cell(GMAIL.thread)).trim() : '', lists)));      // version 47: all or nothing
   folderAtBooking_(booking.row);
   SpreadsheetApp.flush();
   return { id: booking.id, row: booking.row, invoice: booking.invoice, data: read_(lists) };
