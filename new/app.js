@@ -416,6 +416,7 @@ const footHtml = () => "<p class=\"foot\" id=\"fresh\"></p>";
 
 /** Shows a tab. Draws the whole screen again, so its parts arrive one after another. */
 function go(tab) {
+  scrollTo(0, 0);      /* first, while the old page is still there: after the swap, Chrome's scroll anchoring put the new page back part way down */
   S.tab = tab;
   const t = TABS.find(x => x.id === tab), screen = SCREENS[tab], name = tab === "designs" && phone() ? (S.dz.side === "board" ? "Board" : "Screen") : t.label, title = name.toLowerCase();      /* Designs is two sections on a phone: Screen and Board (version 27) */
   let body;
@@ -426,7 +427,7 @@ function go(tab) {
   /* a screen with no laptop design keeps the phone layout, in a centred column */
   $("#view").innerHTML = "<section class=\"view wm-scroll" + (screen && screen.narrow ? " narrow" : "") + (screen && screen.cls && S.data ? screen.cls() : "") + "\" aria-label=\"" + esc(name) + "\">" + body + "</section>";
   if (screen && S.data && !t.next) screen.fill(true);
-  drawMenu(); drawBar(); barFull(); stamp(); scrollTo(0, 0);
+  drawMenu(); drawBar(); barFull(); stamp();
 }
 /** Brings the screen up to date after the data changes, without drawing it all again. */
 function refresh() {

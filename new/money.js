@@ -229,7 +229,13 @@ function moPlotHtml(D, B, v, L, W) {
     if (last >= 0) { solidP = path(P.slice(0, last + 1)); area = solidP + "L" + P[last][0].toFixed(1) + " " + zy + "L" + P[0][0].toFixed(1) + " " + zy + "z"; dots = P.slice(0, last + 1).map(dot).join(""); }
     if (P.length > last + 1) { soon = path(P.slice(Math.max(0, last))); rings = P.slice(last + 1).map(dot).join(""); }
     if (sel >= 0) here = dot(P[sel]);
-    const mark = n => "<span class=\"mo-v\" style=\"bottom:" + px(H - P[n][1] + 10) + ";left:" + px((n + .5) * cw) + "\">" + money(L.solid[n]) + "</span>";
+    /* a dot's amount: over it, or to its left or right where the line would cross it, and always above the line */
+    const yAt = x => { const f = Math.max(0, Math.min(P.length - 1, x / cw - .5)), i = Math.floor(f), a = P[i][1]; return a + (P[Math.min(i + 1, P.length - 1)][1] - a) * (f - i); };
+    const mark = n => {
+      const t = money(L.solid[n]), w = t.length * 7, x = P[n][0], top = l => Math.min(yAt(l), yAt(l + w), ...P.filter(q => q[0] > l && q[0] < l + w).map(q => q[1]));
+      const l = [x - w / 2, x - w, x].map(a => Math.max(-8, Math.min(W + 8 - w, a))).sort((a, b) => top(b) - top(a))[0];
+      return "<span class=\"mo-v\" style=\"bottom:" + px(H - top(l) + 10) + ";left:" + px(l + w / 2) + "\">" + t + "</span>";
+    };
     const marks = sel >= 0 ? [sel] : [last].concat(P.length - 1 - last > 1 ? [P.length - 1] : []).filter(n => n >= 0);
     line = "<div class=\"mo-zero\" style=\"bottom:" + px(H - +zy) + "\"></div>" +
       "<svg class=\"mo-line " + ink + "\" aria-hidden=\"true\" width=\"" + W + "\" height=\"" + H + "\" viewBox=\"0 0 " + W + " " + H + "\"><path class=\"a\" d=\"" + area + "\"/><path class=\"s\" d=\"" + solidP + "\"/><path class=\"d\" d=\"" + soon + "\"/>" +
@@ -275,6 +281,7 @@ function moDrawChart(D) {
   const sig = [S.mo.at, S.mo.type, S.mo.view, S.mo.basis, moZoom(), B.length].join("|");
   plot.classList.toggle("mo-grow", !!moSig && sig !== moSig && !moDrag); moSig = sig;
   $("#mo-top").innerHTML = moTopHtml(D, B, L);
+  const lab = $(".mo-lab"); if (lab.offsetHeight > 44) lab.firstChild.data = MONTHS.reduce((s, m) => s.replace(m, m.slice(0, 3)), lab.firstChild.data);      /* two lines: the short month */
   $("#mo-keys").innerHTML = moKeysHtml(D, B, L);
   plot.dataset.w = W; plot.innerHTML = moPlotHtml(D, B, v, L, W);
   $("#mo-ctl").innerHTML = moCtlHtml(L); moG = { B, first: B[0].ix, months: B[0].key[0] === "m" && !(S.mo.pick && S.mo.pick.year) };

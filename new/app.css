@@ -2337,7 +2337,7 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 .mo-card{position:relative;padding:15px 15px 10px}
 .mo-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
 .mo-hero{min-width:0}
-.mo-lab{display:inline-flex;align-items:center;gap:6px;min-height:44px;max-width:calc(100% + 4px);margin:-12px 0 -8px -4px;padding:0 4px;border:0;background:none;color:#BEC2C7;font:700 14px var(--font);text-align:left;cursor:pointer}
+.mo-lab{display:inline-flex;align-items:center;gap:6px;min-height:44px;max-width:calc(100% + 4px);margin:-12px 0 -8px -4px;padding:9px 4px;border:0;background:none;color:#BEC2C7;font:700 14px var(--font);text-align:left;cursor:pointer}
 .mo-num{margin:0;font-size:42px;font-weight:900;letter-spacing:-.035em;line-height:1.05;font-variant-numeric:tabular-nums;color:#FAFAF7}
 .mo-vws{flex:none;display:flex;gap:2px;padding:2px;border-radius:12px}
 .mo-vw{width:44px;height:44px;display:flex;align-items:center;justify-content:center;margin:0;padding:0;border:0;border-radius:10px;background:none;color:#BEC2C7;cursor:pointer}
