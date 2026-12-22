@@ -1229,10 +1229,12 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
    tint eases to 70% over 200 ms, so its icons keep 3:1 there (1.7:1 over a gold folder at 36%; 62% left a light screen
    picture at 2.6:1), then back. */
 .tbar{position:fixed;z-index:35;left:14px;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));height:64px;padding:6px;box-sizing:border-box;display:flex;border-radius:32px;
-  background-image:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.03));background-color:rgba(26,27,30,.36);transition:background-color 200ms ease;
+  background-image:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.03));background-color:rgba(26,27,30,.36);transform-origin:50% 100%;transition:transform 300ms cubic-bezier(.32,.72,0,1),background-color 200ms ease;
   -webkit-backdrop-filter:blur(14px) saturate(1.9) brightness(1.1);backdrop-filter:blur(14px) saturate(1.9) brightness(1.1);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.44),inset 0 -1px 0 rgba(255,255,255,.13),inset 1px 0 0 rgba(255,255,255,.1),inset -1px 0 0 rgba(255,255,255,.1),0 12px 32px rgba(0,0,0,.5),0 2px 6px rgba(0,0,0,.3)}
 .tbar.dim{background-color:rgba(26,27,30,.7)}
+/* version 70: a little smaller while the page scrolls down, full size again on the way up (nav.js). Its icons stay 44 px tall to tap, so no smaller */
+.tbar.small{transform:translateY(5px) scale(.86)}
 .tbar button{position:relative;z-index:1;flex:1;min-width:0;min-height:44px;display:flex;align-items:center;justify-content:center;margin:0;padding:0;border:0;border-radius:26px;background:none;color:#C9CCD1;-webkit-tap-highlight-color:transparent;transition:color 180ms ease}
 .tbar button.on{color:#fff}
 .wm-root .tbar button:active{transform:none}
@@ -1311,7 +1313,7 @@ dialog.findd::backdrop{background:#0E0E0F}
   .mbar .mfilt.on,.mbar .mfilt.on:active{padding:0 14px;background:linear-gradient(180deg,#FFFFFF 0%,#EDF0F2 40%,#DCE0E4 62%,#CBD0D5 100%);color:#1C1B15;text-shadow:none}
 }
 @media (min-width:1000px){.tbar,.ptr,dialog.findd{display:none!important}}
-@media (prefers-reduced-motion:reduce){.tbar,.tbar .lens,.parrow{transition:none!important}.tbar .lens.go i{animation:none!important}.pullanim .view>:not(.head),.pullanim .view>.head>:not(.bar){transition:none!important}}
+@media (prefers-reduced-motion:reduce){.tbar.small{transform:none}.tbar,.tbar .lens,.parrow{transition:none!important}.tbar .lens.go i{animation:none!important}.pullanim .view>:not(.head),.pullanim .view>.head>:not(.bar){transition:none!important}}
 
 /* ======================================================================
    Version 28 (Aadil, 30 Nov 2026): the calendar in frosted glass (his pick B), phone and laptop; a day's add card; the
@@ -2376,7 +2378,7 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 .mo-far{position:absolute;top:-12px;right:0;z-index:1;display:flex;align-items:center;gap:6px;min-height:44px;margin:0;padding:0 2px;border:0;background:none;color:#FAFAF7;font:700 12.5px var(--font);cursor:pointer}
 .mo-tip{display:none}
 /* a picked bar's menu (the front page, bars): In, Out, To come, Events */
-.mo-menu{position:absolute;top:0;z-index:2;padding:4px 0;border-radius:12px;background:#FAFAF7;color:#1C1B15;box-shadow:0 10px 24px rgba(0,0,0,.55)}
+.mo-menu{position:absolute;top:0;z-index:2;padding:4px 0;border-radius:12px;background:#FAFAF7;color:#1C1B15;text-shadow:none;box-shadow:0 10px 24px rgba(0,0,0,.55)}
 .mo-menu p{margin:0;padding:6px 12px 2px;font-size:13px;font-weight:900}
 .mo-menu button{display:flex;align-items:center;gap:7px;width:100%;min-height:44px;margin:0;padding:0 10px 0 12px;border:0;border-top:1px solid rgba(28,27,21,.13);background:none;white-space:nowrap;color:inherit;font:700 14px var(--font);text-align:left;cursor:pointer}
 .mo-menu button b{margin-left:auto;font-weight:900;font-variant-numeric:tabular-nums}
@@ -2445,7 +2447,7 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 .mo-gh[aria-expanded=true] .mo-chev,.mo-ih[aria-expanded=true] .mo-chev{transform:rotate(90deg)}
 .mo-who{min-height:56px;padding:8px 0 8px 12px;border-top:1px solid rgba(250,250,247,.06)}
 .mo-wt{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
-.mo-wt>span{display:flex;justify-content:space-between;gap:10px}
+.mo-wt>span:not(.mo-two){display:flex;justify-content:space-between;gap:10px}
 .mo-wt>span:first-child b{font-size:15px;font-weight:800}
 .mo-wt>span:nth-child(2){font-size:13px;font-weight:600;color:#BEC2C7}
 .mo-two{display:flex;height:7px;border-radius:4px;overflow:hidden;background:rgba(250,250,247,.08)}
@@ -2461,6 +2463,7 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 
 /* an expense, open in place (a phone) or in its sheet (a laptop): the receipt, then what it was */
 .xi{display:flex;flex-direction:column;gap:12px}
+.sub+.xi{margin-top:14px}
 .xi-top{display:flex;align-items:flex-start;gap:14px}
 .xi-pic{flex:none;width:104px;display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--text);font:700 13px var(--font);text-align:center;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .xi-thumb{display:flex;align-items:center;justify-content:center;width:104px;height:138px;border-radius:10px;overflow:hidden;background:rgba(250,250,247,.08);box-shadow:inset 0 0 0 1px rgba(250,250,247,.14)}

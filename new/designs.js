@@ -352,7 +352,7 @@ document.addEventListener("focusout", e => {
 function dzFresh() {
   const b = S.tab === "designs" && S.dz.page !== "brief" ? dzClient() : null, changed = dzFollow();
   dzRetry().forEach(row => changed.add(row));
-  if (b && changed.has(String(b.row))) { const y = scrollY; go("designs"); scrollTo(0, y); }
+  if (b && changed.has(String(b.row))) { const y = scrollY, small = $("#tbar").classList.contains("small"); go("designs"); scrollTo(0, y); $("#tbar").classList.toggle("small", small); }
 }
 document.addEventListener("change", e => {
   const el = e.target, b = S.tab === "designs" && S.data ? dzClient() : null; if (!b) return;

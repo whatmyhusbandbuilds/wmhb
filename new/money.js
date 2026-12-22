@@ -215,7 +215,7 @@ function moPlotHtml(D, B, v, L, W) {
       (so ? bar("mo-so", "bottom:" + px(zero + 1 + solid * k) + ";height:" + px(so * k) + ";") : "") +
       (solid ? bar("mo-up " + (out ? "blue" : "gold") + (so ? " flat" : ""), "bottom:" + px(zero + 1) + ";height:" + px(solid * k) + ";") : "") +
       (dn[n] ? bar("mo-dn", "top:" + px(H - zero + 1) + ";height:" + px(dn[n] * k) + ";") : "") +
-      (val ? "<span class=\"mo-v\" style=\"bottom:" + px(zero + total * k + 5) + "\">" + val + "</span>" : "") +
+      (val && !(home && !L && n === sel) ? "<span class=\"mo-v\" style=\"bottom:" + px(zero + total * k + 5) + "\">" + val + "</span>" : "") +
       "<span class=\"mo-lb\">" + esc(b.lab) + "</span><span class=\"mo-y\">" + esc(b.yr || "") + "</span>" +
       (wide ? "<span class=\"mo-tip\" aria-hidden=\"true\">" + esc(words.join(", ")) + "</span>" : "") + "</button>";
   }).join("");
@@ -396,7 +396,7 @@ const moLate = e => e.dep || e.x.f.stage !== "waiting" ? lateOf(e.x.b) : null;
 function moDueWords(e) {
   const late = moLate(e), h = e.dep && !late && heldOf(e.x.b);
   if (late) return "<span class=\"mo-red\">" + esc(late.what + " " + moCount(late.days, "day") + " late") + "</span>";
-  if (h) return h.ended ? "<span class=\"mo-amber\">" + esc(h.short) + "</span>" : esc(h.short);
+  if (h && h.ended) return "<span class=\"mo-amber\">" + esc(h.short) + "</span>";
   return esc(e.what + (e.due ? (e.due < todayIso() ? ", was due " : " due ") + moShort(e.due) : ", no date yet"));
 }
 /** Still to come: the late ones on top, then those whose day has gone by, then the soonest; those with no date are on their own. */
@@ -545,7 +545,7 @@ function openMoCard(row) {
   const f = x.f, b = x.b, pays = D.ins.filter(e => e.x === x).sort((a, c) => -moNewest(a, c)), dues = D.dues.filter(e => e.x === x);
   const step = (cls, name, when, amt) => "<li><i class=\"mo-dot " + cls + "\" aria-hidden=\"true\"></i><span><b>" + esc(name) + "</b><span>" + when + "</span></span><b>" + amt + "</b></li>";
   const dueWhen = e => { const h = e.dep && heldOf(b), late = moLate(e); if (late) return "<span class=\"mo-red\">" + esc(moCount(late.days, "day") + " late, due " + moLong(late.what === "Deposit" ? f.next.due : e.due)) + "</span>";
-    if (h) return h.ended ? "<span class=\"mo-amber\">" + esc("Overdue since " + moLong(h.day)) + "</span>" : esc("Due " + moLong(h.day)); return esc(e.due ? "Due " + moLong(e.due) : "No date yet"); };
+    if (h && h.ended) return "<span class=\"mo-amber\">" + esc("Overdue since " + moLong(h.day)) + "</span>"; return esc(e.due ? (e.due < todayIso() ? "Was due " : "Due ") + moLong(e.due) : "No date yet"); };
   const bond = f.bond === "none" ? "" : step("grey", "Bond", esc(bondState(f)[1]), money(f.bond === "held" ? f.bondHeld : num(f.bondAmount)));
   const left = f.cancelled ? "Cancelled, owes nothing" : f.free ? "Free event" : f.owing > 0 ? money(f.owing) + " to go" : "All paid";
   show("mocard", "<h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">" + esc(b.client) + "</h2><p class=\"sub\">" + esc(moKind(b) + ", " + (f.date ? moLong(f.date) : "no date yet")) + "</p>" +

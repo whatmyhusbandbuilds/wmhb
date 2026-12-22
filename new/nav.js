@@ -48,6 +48,18 @@ function drawBar() {
   lens.classList.remove("go"); void lens.offsetWidth; lens.classList.add("go");
   lens.style.transform = "translateX(" + at * 100 + "%)"; lensAt = at;
 }
+/* ---------- the toolbar shrinks a little as the page scrolls down (version 70) ----------
+   Down more than 24 px: 86% of its size (app.css, .tbar.small). Up more than 12 px, near the top or on another page: full
+   size. A wobble or the iPhone's bounce at either end doesn't flip it, and neither does a sheet or a page that got shorter. */
+let tbAt = null, tbRun = 0;                /* where the page last was (null: just opened), and how far it has gone one way */
+function barFull() { $("#tbar").classList.remove("small"); tbAt = null; tbRun = 0; }
+addEventListener("scroll", () => {
+  const root = document.documentElement; if (root.classList.contains("held")) return;                 /* a sheet is open: the page isn't really moving */
+  const end = root.scrollHeight - innerHeight, y = Math.min(Math.max(0, scrollY), end), d = tbAt === null ? 0 : y - Math.min(tbAt, end); tbAt = y;
+  if (d) tbRun = d > 0 === tbRun > 0 ? tbRun + d : d; else return;
+  if (y < 40 || tbRun < -12) $("#tbar").classList.remove("small"); else if (tbRun > 24) $("#tbar").classList.add("small");
+}, { passive: true });
+
 /** A screen's first page: its own pages (Designs' client, a big price card) are one level in. */
 const atFirstPage = tab => tab === "designs" ? !S.dz.row : tab === "prices" ? !(S.pc && S.pc.open >= 0) : tab === "money" ? S.mo.at === "home" : true;
 function goSection(sec) {
@@ -70,7 +82,7 @@ function brightWatch() {
   const bar = $("#tbar"); if (!bar) return;
   if (brightIO) { brightIO.disconnect(); brightIO = null; } brightOn.clear();
   if (!phone() || typeof IntersectionObserver !== "function") { bar.classList.remove("dim"); return; }
-  const r = bar.getBoundingClientRect(), top = Math.max(0, Math.floor(r.top)), below = Math.max(0, Math.floor(innerHeight - r.bottom));
+  const top = Math.max(0, bar.offsetTop), below = Math.max(0, innerHeight - bar.offsetTop - bar.offsetHeight);      /* its place at full size, even while it is small */
   brightIO = new IntersectionObserver(seen => {
     seen.forEach(e => { if (e.isIntersecting) brightOn.add(e.target); else brightOn.delete(e.target); });
     bar.classList.toggle("dim", brightOn.size > 0);

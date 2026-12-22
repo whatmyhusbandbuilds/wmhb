@@ -426,7 +426,7 @@ function go(tab) {
   /* a screen with no laptop design keeps the phone layout, in a centred column */
   $("#view").innerHTML = "<section class=\"view wm-scroll" + (screen && screen.narrow ? " narrow" : "") + (screen && screen.cls && S.data ? screen.cls() : "") + "\" aria-label=\"" + esc(name) + "\">" + body + "</section>";
   if (screen && S.data && !t.next) screen.fill(true);
-  drawMenu(); drawBar(); stamp(); scrollTo(0, 0);
+  drawMenu(); drawBar(); barFull(); stamp(); scrollTo(0, 0);
 }
 /** Brings the screen up to date after the data changes, without drawing it all again. */
 function refresh() {
