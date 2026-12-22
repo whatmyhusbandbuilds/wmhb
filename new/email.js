@@ -42,8 +42,8 @@ const emMoney = n => Number.isInteger(n) ? money(n) : pdfMoney(n);
 const EM_FORMAL = ["Brand / corporate", "Expo / show", "Market / fair"];
 const emFormal = b => EM_FORMAL.some(t => sameWords(t, b.type));
 const emIsDay = v => /^\d{4}-\d{2}-\d{2}$/.test(txt(v));
-/** "Saturday 10 April": the booking email's days have no year (the subject has it). */
-const emDay = iso => FULL_DAYS[new Date(ms(iso)).getUTCDay()] + " " + dParts(iso).d + " " + MONTHS[dParts(iso).m];
+/** "Saturday 10 April": the emails' days have no year (the subject has it), unless more than 330 days away (farOff). */
+const emDay = iso => FULL_DAYS[new Date(ms(iso)).getUTCDay()] + " " + dParts(iso).d + " " + MONTHS[dParts(iso).m] + (farOff(iso) ? " " + dParts(iso).y : "");
 const EM_MAX = 1500;                           /* characters a box */
 const EM_FROM = "From the booking, so it matches the invoice.", EM_FROM_DUE = "From the booking. Use Deposit due to change the day.";
 const emEd = (key, def) => ({ key, def }), emFx = (fix, note) => ({ fix, note: note || EM_FROM });
@@ -88,18 +88,22 @@ function bookingWords(b, who) {
   if (!venue) out.push(emPara("p", emEd("venue", "Once your venue is confirmed, just let us know so we can plan your setup.")));      /* version 58 */
   /* the steps: the deposit line by when it's due (Part C's table), then the balance (Part D); the bond on its own after them */
   const note = heldOf(b) ? EM_FROM_DUE : EM_FROM, steps = [];
-  if (together) steps.push([emFx(["Your event is close, so your deposit and balance are both due by ", [emDay(due)], ": ", [emMoney(left)], " in total."], note)]);
+  /* version 69 review: a day that has gone by is "now"; a draft is always made today, so today and tomorrow are counted from it */
+  if (together) steps.push([emFx(["Your event is close, so your deposit and balance are both due "].concat(dayGone(due) ? ["now: "] : ["by ", [emDay(due)], ": "], [[emMoney(left)], " in total."]), note)]);
   else {
     if (owing) {
-      const d = [emMoney(deposit)], from = emIsDay(b.invoiceSent) ? b.invoiceSent : todayIso(), day = told.day, typed = f.hold.typed;
-      if (told.kind === "held" && day && !typed) steps.push([emFx(["Pay your ", d, " deposit by "].concat(day === addDays(from, 1) ? ["tomorrow (", [emDay(day)], ")."] : [[emDay(day)], "."]), note),
+      const today = todayIso(), day = told.day, typed = f.hold.typed, part = received > 0;
+      const pay = part ? [(formal ? "We’ve received " : "We’ve got "), [emMoney(received)], " of your deposit, thank you. Pay the last ", [emMoney(Math.max(0, Math.min(deposit, total) - received))]]
+        : ["Pay your ", [emMoney(deposit)], " deposit"];      /* part of it already in: what is left of it, as the invoice's Rest of the deposit */
+      if (told.kind === "held" && day && !typed) steps.push([emFx(pay.concat(day === today ? [" by today (", [emDay(day)], ")."] : day === addDays(today, 1) ? [" by tomorrow (", [emDay(day)], ")."] : [" by ", [emDay(day)], "."]), note),
         emEd("dep", "That’s how long we can hold your date for you. After that we can’t promise it’ll still be free, so if you need a bit longer, just reply with a day that suits you.")]);
-      else if (told.kind === "held" && day) steps.push([emFx(["Pay your ", d, " deposit by ", [emDay(day)], "."], note), emEd("dep", "We’ll hold your date for you until then. If anything changes, just reply and let us know.")]);
-      else if (told.kind === "free") steps.push([emFx(["Pay your ", d, " deposit to lock in your date."], note), emEd("dep", "It’s still free right now, but we can’t promise for how long.")]);
-      else steps.push([emFx(["Pay your ", d, " deposit."], note), emEd("dep", "It locks in your date and comes off your total.")]);      /* taken: with the sheet's warning note */
-    } else if (deposit != null && received > 0) steps.push([emFx(["Your ", [emMoney(deposit)], " deposit is in, thank you, and your date is locked in."])]);
-    if (balance > 0) steps.push([emFx(["Pay the balance of ", [emMoney(balance)]].concat(due ? [" by ", [emDay(due)]] : [" before your " + what], ["."],
-      owing ? [" If you’d rather pay it all now, the full hire is ", [emMoney(left)], "."] : []))]);
+      else if (told.kind === "held" && day) steps.push([emFx(pay.concat([" by ", [emDay(day)], "."]), note), emEd("dep", "We’ll hold your date for you until then. If anything changes, just reply and let us know.")]);
+      else if (told.kind === "free") steps.push([emFx(pay.concat([" to lock in your date."]), note), emEd("dep", "It’s still free right now, but we can’t promise for how long.")]);
+      else steps.push([emFx(pay.concat(["."]), note), emEd("dep", "It locks in your date and comes off your total.")]);      /* taken: with the sheet's warning note */
+    } else if (deposit != null && received > 0) steps.push([emFx(left < 0.005 ? ["Your payment of ", [emMoney(received)], " is in, thank you, so you’re all paid up and your date is locked in."]
+      : received - deposit > 0.005 ? ["Your payment of ", [emMoney(received)], " is in, thank you, and your date is locked in."] : ["Your ", [emMoney(deposit)], " deposit is in, thank you, and your date is locked in."])]);
+    if (balance > 0) steps.push([emFx(["Pay the balance of ", [emMoney(balance)]].concat(!due ? [" before your " + what + "."] : dayGone(due) ? [" now, as your event is close."] : [" by ", [emDay(due)], "."],
+      owing ? [" If you’d rather pay it all now, " + (received > 0 ? "that’s " : "the full hire is "), [emMoney(left)], "."] : []))]);
   }
   if (owing) out.push(emPara("h", emFx(["Here’s how to lock in " + (date ? emDay(date) : "your date")], note)));
   steps.forEach((s, i) => { if (steps.length > 1) s[0] = emFx([(i + 1) + ". "].concat(s[0].fix), s[0].note); out.push(emPara("p", ...s)); });
@@ -127,7 +131,7 @@ function lockedWords(b, who) {
     emPara("p", emEd("open", formal ? "Your booking" + (date ? " for " + emDay(date) : "") + " is confirmed." : "It’s official, " + (date ? pdfDay(date, true) : "your date") + " is all yours! 🎉"), emFx(got)),
     emPara("h", emEd("next", "What happens next"))];
   if (emIncluded(b, p).some(x => x.k === "board")) out.push(emPara("li", emEd("board", emBoard(who, true))));
-  if (owing > 0) out.push(emPara("li", emFx(["The balance of ", [emMoney(owing)], " is due " + (due ? "by " : "before your event.")].concat(due ? [[emDay(due)], "."] : []))));
+  if (owing > 0) out.push(emPara("li", emFx(["The balance of ", [emMoney(owing)], " is due "].concat(!due ? ["before your event."] : dayGone(due) ? ["now, as your event is close."] : ["by ", [emDay(due)], "."]))));
   if (bond != null) out.push(emPara("li", emFx(["Your ", [emMoney(bond)], owing > 0 ? " refundable bond is separate, and you can pay it at the same time." : " refundable bond is separate from your hire, and you can pay it any time before your event."])));
   out.push(emPara("li", emEd("change", "If your venue or times change, just reply here and we’ll sort it.")),
     emPara("p", emEd("inv", "Your updated invoice is attached, with your " + (dep ? "deposit" : "payment") + " taken off.")),
@@ -293,7 +297,8 @@ function emEditHtml(e, s) {
   flush();
   const ask = s.askStart ? "<div class=\"la-ask em-askstart\" role=\"alertdialog\" aria-labelledby=\"em-ask-h\" aria-describedby=\"em-ask-p\"><p class=\"la-ask-h\" id=\"em-ask-h\">Put the standard words back?</p><p class=\"la-ask-p\" id=\"em-ask-p\">What you changed for " + esc(e.first) + " goes.</p>" +
     "<div class=\"la-ask-b\"><button type=\"button\" class=\"btn la-keep\" data-do=\"em-start-no\" data-fid=\"em-start-no\">Keep my words</button><button type=\"button\" class=\"la-yes\" data-do=\"em-start-yes\" data-fid=\"em-start-yes\">Start again</button></div></div>" : "";
-  return "<div class=\"em-eh\"><h3 class=\"em-t\" id=\"em-t\" tabindex=\"-1\">Change the words, for " + esc(e.first) + " only</h3>" + (s.askStart || s.saving ? "" : "<button type=\"button\" class=\"linkbtn\" data-do=\"em-start\" data-fid=\"em-start\">Start again</button>") + "</div>" + ask +
+  return "<div class=\"em-eh\"><h3 class=\"em-t\" id=\"em-t\" tabindex=\"-1\">Change the words, for " + esc(e.first) + " only</h3>" + (s.askStart || s.saving ? "" : "<span class=\"em-ehb\"><button type=\"button\" class=\"linkbtn\" data-do=\"em-start\" data-fid=\"em-start\">Start again</button>" +
+      "<button type=\"button\" class=\"linkbtn\" data-do=\"em-see\" data-fid=\"em-see\">See the email</button></span>") + "</div>" + ask +
     "<div class=\"em-boxes\" role=\"group\" aria-labelledby=\"em-t\">" + html + "<button type=\"button\" class=\"linkbtn em-add\" data-do=\"em-add\" data-fid=\"em-add\"" + (s.saving ? " disabled" : "") + ">+ Add a line</button></div>";
 }
 /** The boxes grow with their words. */
@@ -382,6 +387,8 @@ Object.assign(TAPS, {
   /* who signs: the name, phone and words follow at once; boxes he changed stay as typed */
   "em-by": el => { const s = pd && pd.email; if (!s || s.saving) return; emHeld(s.row, s.kind).by = +el.dataset.by; pdDraw(); },
   "em-edit": () => { const s = pd && pd.email; if (!s) return; s.edit = true; pdDraw(); focusQuietly($("#em-t", dlg)); },
+  /* version 69 review: the email as it will read, with the typed words kept; Change the words goes back to the boxes */
+  "em-see": () => { const s = pd && pd.email; if (!s) return; s.edit = false; pdDraw(); focusQuietly($("#em-t", dlg)); },
   "em-start": () => {
     const s = pd && pd.email; if (!s) return;
     const t = emHeld(s.row, s.kind);

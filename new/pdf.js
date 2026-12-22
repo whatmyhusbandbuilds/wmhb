@@ -26,6 +26,7 @@ const PDF_WORDS = {
   payAll: "Or pay your full hire now",
   /* version 69 (Aadil, 22 Dec): the bond on its own, never in a total */
   bondDue: "Separate from your hire. Pay it with your balance and it comes back within 7 days of your event.",
+  bondAny: "Separate from your hire. Pay it any time before your event and it comes back within 7 days of your event.",      /* nothing left of the hire to pay it with */
   bondHeld: "Paid, thank you. It comes back within 7 days of your event.",
   bondBack: "Returned, thank you.",
   thanks: "Thank you for booking with us.",
@@ -191,6 +192,10 @@ function dateTaken(b) {
 }
 /* a hold day as the client reads it, with the year only when it isn't this year: "Thursday 17 December", "Thu 17 Dec", "17 Dec" */
 const otherYear = iso => dParts(iso).y !== +todayIso().slice(0, 4);
+/* version 69 review (Aadil, 22 Dec): a day more than 330 days after today has its year, so it never reads as next year's; and a
+   balance day that has gone by while money is still owed reads as now (the event is close) */
+const farOff = iso => iso > addDays(todayIso(), 330);
+const dayGone = iso => !!iso && iso < todayIso();
 const holdLong = iso => { const p = dParts(iso); return FULL_DAYS[new Date(ms(iso)).getUTCDay()] + " " + p.d + " " + MONTHS[p.m] + (otherYear(iso) ? " " + p.y : ""); };
 
 /**
@@ -203,7 +208,7 @@ function invoiceOf(b) {
   const total = num(b.total), received = f.received, deposit = f.deposit != null ? f.deposit : p.deposit, bondPaid = f.bond === "held" || f.bond === "back";
   const lines = p.rows.map(r => ({ title: r.key === "package" ? r.label + (b.date ? " (" + pdfLong(b.date) + ")" : "") : r.key === "Custom board and screen" ? "Custom board design" : r.label,
     note: r.key === "package" ? PDF_NOTES.package.replace(" and every", emIncluded(b, p, true).map(x => ", " + x.w).join("") + " and every") : PDF_NOTES[r.key] || "", amount: r.amount }));      /* version 58: what the package includes. shortcut: needs " and every" in PDF_NOTES.package, build the line from parts if those words change */
-  const words = iso => pdfDay(iso).replace(/^(\w{3})\w*/, "$1"), by = due ? words(due) : PDF_WORDS.beforeEvent, rows = [];      /* due: the day after the email goes when close in, as a day */
+  const words = iso => dayGone(iso) ? "Now" : pdfDay(iso).replace(/^(\w{3})\w*/, "$1"), by = due ? words(due) : PDF_WORDS.beforeEvent, rows = [];      /* due: the day after the email goes when close in, as a day */
   if (received > 0) rows.push({ what: "Paid so far", note: ", " + (received >= total ? "in full" : deposit != null && received > deposit ? "your deposit and part of the balance" : deposit != null && received < deposit ? "part of your deposit" : "your deposit"), due: "Paid, thank you", amount: received, paid: true });
   const depositLeft = deposit == null ? 0 : Math.max(0, Math.min(deposit, total) - received), balance = Math.max(0, total - Math.max(received, deposit == null ? 0 : Math.min(deposit, total)));
   if (depositLeft > 0) rows.push({ what: received > 0 ? "Rest of the deposit" : "Deposit", note: "", due: told.kind === "soon" ? words(told.day) : told.day ? heldDay(told.day) : PDF_WORDS.lockIn, amount: depositLeft });      /* version 49: the day the date is held until (close in, the day everything is due, as the rows under it say it) */
@@ -211,15 +216,16 @@ function invoiceOf(b) {
   /* version 69 (Aadil, 22 Dec): the yellow box is the next thing to pay, not a sum, and the bond is never in it. Close in, the
      whole hire is due together. "Or pay your full hire now" only while the deposit is owing and there is a balance after it. */
   const left = Math.max(0, total - received), soon = told.day;
-  const next = !left ? { label: PDF_WORDS.paidUp, amount: null } : closeIn ? { label: due ? "Due " + pdfShort(due) : PDF_WORDS.lockIn, amount: left }
+  const short = iso => dayGone(iso) ? "now" : pdfShort(iso, farOff(iso));
+  const next = !left ? { label: PDF_WORDS.paidUp, amount: null } : closeIn ? { label: due ? "Due " + short(due) : PDF_WORDS.lockIn, amount: left }
     : depositLeft > 0 ? { label: soon ? "Deposit due " + pdfShort(soon, otherYear(soon)) : PDF_WORDS.lockIn, amount: depositLeft }
-    : { label: due ? "Balance due " + pdfShort(due) : "Due " + PDF_WORDS.beforeEvent.toLowerCase(), amount: balance };
+    : { label: due ? "Balance due " + short(due) : "Due " + PDF_WORDS.beforeEvent.toLowerCase(), amount: balance };
   const payAll = !closeIn && depositLeft > 0 && balance > 0 ? left : 0, bondOwed = p.bond != null && !bondPaid;
-  const bond = p.bond == null ? null : { amount: p.bond, note: f.bond === "back" ? PDF_WORDS.bondBack : bondPaid ? PDF_WORDS.bondHeld : PDF_WORDS.bondDue };
-  const last = balance > 0 ? "Pay your balance" + (due ? " by " + pdfShort(due) : " before your event") + (bondOwed ? ", and your bond at the same time." : ".")
+  const bond = p.bond == null ? null : { amount: p.bond, note: f.bond === "back" ? PDF_WORDS.bondBack : bondPaid ? PDF_WORDS.bondHeld : balance > 0 ? PDF_WORDS.bondDue : PDF_WORDS.bondAny };
+  const last = balance > 0 ? "Pay your balance" + (!due ? " before your event" : dayGone(due) ? " now" : " by " + short(due)) + (bondOwed ? ", and your bond at the same time." : ".")
     : bondOwed ? "Pay your bond before your event." : left ? "" : "Everything is paid, thank you.";
   const first = told.kind === "held" ? "Pay your deposit by " + heldDay(told.day) + " to lock in your date. We’re holding it for you until then."      /* version 62: we never hold a date; version 69: until the day it names */
-    : told.kind === "soon" ? "Pay your deposit by " + heldDay(told.day) + " to lock in your date." : told.kind === "free" ? "Your date is still free. Pay your deposit to lock it in."
+    : told.kind === "soon" ? "Pay your deposit " + (dayGone(told.day) ? "now" : "by " + heldDay(told.day)) + " to lock in your date." : told.kind === "free" ? "Your date is still free. Pay your deposit to lock it in."
     : told.kind === "taken" ? "Your deposit locks in your date." : "Pay your deposit to lock in your date.";
   const steps = [depositLeft > 0 || (deposit == null && !received) ? first : "Deposit received: your date is locked in.",
     venueUnknown(b.venue) || !txt(b.venue) ? "Tell us the venue and if there’s power nearby." : "",      /* version 62: only while the venue is unknown */
@@ -340,8 +346,11 @@ function drawInvoice(P, v, t) {
   /* what is due next, in the yellow box (version 69), the bond on its own to its left, and the small print */
   y += 14; const bx = R - 340, bw = bx - 24 - L;
   P.box(bx, y, 340, 60.3, PDF_C.yellow, 4);
-  P.text(v.next.label, bx + 18, y + 12, { size: 16, weight: 800, lh: 36.3 });
-  if (v.next.amount != null) P.text(pdfMoney(v.next.amount), R - 18, y + 12, { size: 30, weight: 900, lh: 36.3, ls: -1, align: "right" });
+  const amt = v.next.amount != null ? pdfMoney(v.next.amount) : "", room = 340 - 36 - (amt ? P.width(amt, 30, 900, -1) + 4 : 0);
+  const two = P.width(v.next.label, 16, 800) > room && /^(.*?\bdue) (.+)$/i.exec(v.next.label);      /* version 69 review: a day with its year that would touch the amount goes under the words */
+  if (two) two.slice(1).forEach((line, i) => P.text(line, bx + 18, y + 12 + i * 18.15, { size: 16, weight: 800, lh: 18.15 }));
+  else P.text(v.next.label, bx + 18, y + 12, { size: 16, weight: 800, lh: 36.3 });
+  if (amt) P.text(amt, R - 18, y + 12, { size: 30, weight: 900, lh: 36.3, ls: -1, align: "right" });
   let bondEnd = y;
   if (v.bond) { bondEnd += 10; bondEnd += P.para("Refundable bond, " + money(v.bond.amount), L, bondEnd, bw, { size: 15, weight: 800, lh: 15 * 1.55 }); bondEnd += P.para(v.bond.note, L, bondEnd, bw, { size: 13, lh: 13 * 1.55, color: PDF_C.grey }); }
   y += 60.3;
