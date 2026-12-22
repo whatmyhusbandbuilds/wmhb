@@ -325,7 +325,7 @@ function enquiryAct(act, item) {
     /* version 55: with the tracker's Lost reason list, the enquiry's sheet asks, and why (it scrolls, so a small phone fits the reasons) */
     if (settingsList("Lost reason").length) { fcEnd(true); openSheet(item.id); TAPS["et-cancel"](); return; }
     /* the same question as the enquiry sheet's Cancelled (version 46) */
-    cardPanel("<p class=\"fask\">Cancel " + esc(item.name) + "’s enquiry?</p><p class=\"fask fasksub\">It leaves the Timeline and goes into Cancelled. You can set it back to New any time.</p><button type=\"button\" class=\"fact fyes\" data-act=\"nope-yes\">Yes, cancel</button><button type=\"button\" class=\"fact fback2\" data-act=\"back\">Keep it</button>");
+    cardPanel("<p class=\"fask\">Cancel " + esc(item.name) + "’s enquiry?</p><p class=\"fask fasksub\">It leaves the Timeline and goes into Cancelled. You can set it back to Open any time.</p><button type=\"button\" class=\"fact fyes\" data-act=\"nope-yes\">Yes, cancel</button><button type=\"button\" class=\"fact fback2\" data-act=\"back\">Keep it</button>");
     return;
   }
   if (act === "nope-yes") { saveNotGoingAhead(item); return; }
@@ -335,8 +335,8 @@ function enquiryAct(act, item) {
 async function saveNotGoingAhead(item) {
   const q = item.ref;
   closeDayCard();
-  const res = await save("saveClient", { kind: "enquiry", row: q.row, name: q.name, status: "Cancelled", was: txt(q.status) }, data => { const e = data.enquiries.find(r => r.row === q.row); if (e) { e.status = "Cancelled"; e.what = "Cancelled"; } });
-  if (res) toast(item.name + "’s enquiry is cancelled. You can set it back to New from Enquiries.");
+  const res = await save("saveClient", { kind: "enquiry", row: q.row, name: q.name, status: "Cancelled", was: txt(q.status) }, data => { const e = data.enquiries.find(r => r.row === q.row); if (e) { e.status = "Cancelled"; e.what = "Cancelled"; e.closedUntil = ""; } });
+  if (res) toast(item.name + "’s enquiry is cancelled. You can set it back to Open from Enquiries.");
 }
 /** The calendar was drawn again while the card was out: its day stays empty. */
 function cardRedrawn() {

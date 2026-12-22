@@ -473,7 +473,7 @@ dlg.addEventListener("submit", async e => {
   const res = await save("addBooking", arg, data => {
     data.bookings.push({ row: -Date.now(), client: out["Client name"], date: out["Event date"], status: free ? "Booked" : "Waiting on deposit", type: out["Event type"] || "", venue: out["Venue"] || "", suburb: "", pkg: free ? FREE_EVENT : out["Package"], email: out["Email"] || "",
       cancelled: "", total: p.total, received: 0, owing: p.total, invoice: "", gotInTouch: out["Got in touch by"] || "", handle: out["Handle or number"] || "", source: out["How they found us"] || "" });
-    const q = from && data.enquiries.find(x => x.row === from.row); if (q) { q.status = "Waiting on deposit"; q.what = "Moved to bookings"; }
+    const q = from && data.enquiries.find(x => x.row === from.row); if (q) { q.status = "Waiting on deposit"; q.what = "Moved to bookings"; q.closedUntil = ""; }
   });
   if (!form || sheetKind !== "new") return;
   if (!res) {                                               /* not saved: everything typed stays, with the reason, and Book can be tapped again (the same save, made once) */

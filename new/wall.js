@@ -100,7 +100,7 @@ function todoNames(i) {
   if (!todoLeft(i)) return "";
   return readyOf({ b: i.ref, f: moneyOf(i.ref) }).filter(r => !r.done && !["deposit", "fee", "bond"].includes(r.key)).map(r => r.label.toLowerCase()).join(", ");
 }
-/** Why a month needs him (the red "!"): money late, a hold that has ended, a follow-up due or an enquiry so close it would be
+/** Why a month needs him (the red "!"): money late, a hold that has ended, an open enquiry so close it would be
     due now, a day with more bookings than guestbooks (or an enquiry on a day both are out), a bond to return; and since version
     52, money due soon and things still to do close to the day. In words. */
 function needsOf(its) {
@@ -113,10 +113,7 @@ function needsOf(its) {
       if (left && todoClose(i)) add(plain(i) + " has " + left + " thing" + (left === 1 ? "" : "s") + " to do before " + fmt(i.date));
       if (hold && hold.ended) add(own(i) + " deposit overdue");
       if (f.past && !f.cancelled && f.bond === "held") add(own(i) + " bond to return");
-    } else {
-      if (i.due) add(own(i) + " follow-up due");
-      if (urgentEnquiry(i.ref)) add(plain(i) + " is close in");
-    }
+    } else if (!i.shut && urgentEnquiry(i.ref)) add(plain(i) + " is close in");
     const gb = gbWarn(i.date);
     if (gb) add((gb === "over" ? "more bookings than guestbooks on " : "both guestbooks out on ") + fmt(i.date));
   });
@@ -137,10 +134,7 @@ function rowParts(i, full) {
     if (hold) put(hold.words, "", hold.ended);
     if (i.kind === "booked") { if (f.bond === "held" || f.bond === "back") put("Bond paid"); else if (f.bond === "due" && !f.past) put("Bond not in yet"); }      /* version 69: optional, never due */
     if (f.past && !f.cancelled && f.bond === "held") put("Bond to return", "", true);
-  } else {
-    if (i.due) put("Follow-up due", "", true);
-    if (urgentEnquiry(i.ref)) put("Close in: everything due when they book", "", true);
-  }
+  } else if (!i.shut && urgentEnquiry(i.ref)) put("Close in: everything due when they book", "", true);
   if (clashes(i)) put(i.booking ? "No guestbook free" : "Both guestbooks out", "", true);
   const out = lead.map(x => Object.assign(x, { lead: true })).concat({ w: status, tone: "" }, rest);
   const left = full && todoNames(i);
@@ -149,8 +143,8 @@ function rowParts(i, full) {
 }
 /** The words alone, as a list (spoken, and the laptop's list). */
 const rowWords = (i, full) => rowParts(i, full).map(x => x.w);
-/** A day's dot (a tile's) or round day (the opened month's): the most urgent booking on it, else an enquiry (red when a follow-up is due). */
-const dayTone = its => { const bk = its.filter(i => i.booking).sort((a, b) => URGENT[a.kind] - URGENT[b.kind])[0]; return bk ? bk.kind : its.length ? (its.some(i => i.due) ? "fu" : "enquiry") : ""; };
+/** A day's dot (a tile's) or round day (the opened month's): the most urgent booking on it, else an enquiry (quieter when closed). */
+const dayTone = its => { const bk = its.filter(i => i.booking).sort((a, b) => URGENT[a.kind] - URGENT[b.kind])[0]; return bk ? bk.kind : its.length ? "enquiry" + (its.every(i => i.shut) ? " shut" : "") : ""; };
 const CHEV_R = "<svg aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\"><path d=\"M9 5l7 7-7 7\"/></svg>";
 const CHEV_L = "<svg aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\"><path d=\"M15 5l-7 7 7 7\"/></svg>";
 
@@ -202,7 +196,7 @@ function wrowHtml(i, where) {
   const line = parts.map(x => x.tone ? "<b class=\"y" + x.tone + "\">" + (x.tone === "soon" ? CLOCK : "") + esc(x.w) + "</b>" : esc(x.w)).join(" · ");
   return "<button type=\"button\" class=\"yrow\" data-do=\"yrow\" data-item=\"" + i.id + "\" data-iso=\"" + i.date + "\" data-fid=\"" + where + "-" + i.id + "\" aria-haspopup=\"dialog\" aria-label=\"" + esc(label) + "\">" +
     "<span class=\"yrd\" aria-hidden=\"true\"><span>" + p.wd + "</span><b>" + p.d + "</b></span>" +
-    "<span class=\"yrw\" aria-hidden=\"true\"><span class=\"yrnl\"><span class=\"yrn\">" + esc(title) + "</span>" + (inv ? "<span class=\"yinv\">" + esc(inv) + "</span>" : "") + todoChip(i) + "</span><span class=\"yrs\"><i class=\"yd " + (i.booking ? i.kind : i.due ? "fu" : "enquiry") + "\"></i><span class=\"yrt\">" + line + "</span></span></span>" + CHEV_R + "</button>";
+    "<span class=\"yrw\" aria-hidden=\"true\"><span class=\"yrnl\"><span class=\"yrn\">" + esc(title) + "</span>" + (inv ? "<span class=\"yinv\">" + esc(inv) + "</span>" : "") + todoChip(i) + "</span><span class=\"yrs\"><i class=\"yd " + (i.kind + (i.shut ? " shut" : "")) + "\"></i><span class=\"yrt\">" + line + "</span></span></span>" + CHEV_R + "</button>";
 }
 /** What an empty month says: on Past, with a filter on, or free. */
 function emptyWords(n) {

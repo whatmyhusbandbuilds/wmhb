@@ -50,7 +50,7 @@ function openPayment(row, amount) {
  */
 function openSheet(id, keep, said, part) {
   const x = whoOf(id); if (!x) { hide(); return; }
-  if (keep && id === sheetFor && cnTyping()) { laStale = true; return; }      /* version 59: never redrawn under her while she types call notes */
+  if (keep && id === sheetFor && (cnTyping() || actAt[0] === "p")) { laStale = true; return; }      /* version 59: never redrawn under her while she types call notes (version 72: or the action line) */
   if (!keep || !held || held.id !== id) { held = freshHeld(id); histOpen = false; sheetPart = part || ""; laSaid = null; laAsk = 0; holdEd = null; laSide = ""; laStale = false; bkAsk = ""; }
   const again = sheetKind === "client" && sheetFor === id;
   const slotSaid = again && $("#said", dlg) ? $("#said", dlg).textContent : "", slotErr = again && $("#err", dlg) ? $("#err", dlg).textContent : "";
@@ -276,7 +276,7 @@ function changesOf(x) {
     if (h.status && h.status !== now) { arg.status = h.status; out.words.push("the status"); }
     out.any = !!(arg.source || arg.status);
     out.change = data => { const q = data.enquiries.find(r => r.row === x.row); if (!q) return; edits.forEach(e => e(q));
-      if (arg.status) { q.status = arg.status; q.what = arg.status === "Waiting on deposit" ? "Moved to bookings" : arg.status === "Cancelled" ? "Cancelled" : ""; } };
+      if (arg.status) { q.status = arg.status; q.what = arg.status === "Waiting on deposit" ? "Moved to bookings" : arg.status === "Cancelled" ? "Cancelled" : ""; q.closedUntil = ""; } };
     return out;
   }
   infoChanges(x, out, edits);                                       /* the info sheet's Edit: details, notes and times (version 30) */
