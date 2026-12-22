@@ -32,7 +32,6 @@
 @keyframes wmUpBox{from{transform:translateY(100%);opacity:0}to{transform:none;opacity:1}}
 @keyframes wmFade{from{opacity:0}to{opacity:1}}
 @keyframes wmIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-@keyframes wmGrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @media (prefers-reduced-motion:reduce){.wm-root *,.wm-sheet,.wm-scrim{animation:none !important}.wm-root button:active{transform:none}.wm-slide{transition:none !important}
   .wm-root .wm-sheet,.wm-sheet,.wm-root .wm-scrim,.wm-scrim,.wm-root .ymscrim{animation:wmFade 200ms ease backwards !important}.wm-root .wm-sheet.held,.wm-sheet.held{animation:none !important}
   .wm-root .view.pg-fwd,.wm-root .view.pg-back,.wm-root #dz-body.tab-r,.wm-root #dz-body.tab-l,.wm-root .w-r,.wm-root .w-l,.wm-root .wfade{animation:wmFade 200ms ease !important}}      /* version 52: Reduce Motion fades in 200 ms, never a cut */
@@ -2294,7 +2293,7 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 .td-k{flex:none;font-size:15px;font-weight:900;color:#F1C22D}
 .td-t{flex:1;min-width:0;font-size:14.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .td-n{flex:none;font-size:13px;font-weight:800;color:#F1C22D}
-.td-chev,.mo-chev{flex:none;fill:none;stroke:#C9CCD1;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.mo-chev{flex:none;fill:none;stroke:#C9CCD1;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 #db-rows{margin-top:12px}
 .db-list{list-style:none;margin:0;padding:2px 16px}
 .db-list li{display:flex;border-bottom:1px solid rgba(250,250,247,.1)}
@@ -2551,7 +2550,7 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 .yrnl .ytodo{margin-left:auto}
 .ymrows .yrnl{flex-wrap:wrap;row-gap:4px}     /* the opened month says it all: a long name wraps rather than being cut */
 .ymrows .yrn{white-space:normal}
-.mq-nl{display:flex;align-items:baseline;gap:8px;max-width:100%;min-width:0}
+.mq-nl{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;max-width:100%;min-width:0}
 .mq-nl b{min-width:0}
 .mq-inv{flex:none;font-size:12px;font-weight:700;color:var(--mute)}
 /* version 63: "Getting the latest…" under the top bar while the tracker is read by itself */

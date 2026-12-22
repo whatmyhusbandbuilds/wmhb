@@ -9,7 +9,6 @@
 
 const DB_DONE = "wmhb2.dash.done.";                  /* + the day: the rows ticked off on this device that day (the Dashboard's key, so its ticks hold) */
 const dbIsTest = name => /^test$/i.test(txt(name));     /* the enquiry called "Test" is never counted */
-const dbPlural = (n, one, many) => n + " " + (n === 1 ? one : many || one + "s");
 /** Every booking that isn't cancelled, with its money (moneyOf). */
 const dbBooked = () => (S.data.bookings || []).filter(b => txt(b.client)).map(b => ({ b, f: moneyOf(b) })).filter(x => !x.f.cancelled);
 /** The enquiries still open, as the Enquiries tab counts them (New and Waiting on response), "Test" left out. */
@@ -35,7 +34,7 @@ function dbTasks() {
   const id = x => txt(x.b.id) || "r" + x.b.row, add = (kind, key, title, detail, open) => out.push({ kind, key: kind + ":" + key, title, detail, open });
   booked.filter(x => x.f.date && x.f.date >= today && x.f.date <= addDays(today, 2)).forEach(x => {
     const hours = firstNumber(x.b.eventDay && x.b.eventDay.hours), where = [txt(x.b.venue), txt(x.b.suburb)].filter(Boolean).join(", "), w = dbWall(x.b), left = w && todoLeft(w);
-    add("event", id(x), "Pack and test the board for " + x.b.client, [dbDayWords(x.f.date, today), where, hours ? dbPlural(hours, "hour") : "", x.f.free ? "free event" : "", left ? left + "\u00a0to\u00a0do" : ""      /* the wall's chip, kept on one line */].filter(Boolean).join(", "), "b" + x.b.row);
+    add("event", id(x), "Pack and test the board for " + x.b.client, [dbDayWords(x.f.date, today), where, hours ? moCount(hours, "hour") : "", x.f.free ? "free event" : "", left ? left + "\u00a0to\u00a0do" : ""      /* the wall's chip, kept on one line */].filter(Boolean).join(", "), "b" + x.b.row);
   });
   dbOpenEnquiries().filter(e => e.kind === "new" || (e.follow && e.follow.due)).sort((a, b) => (a.key || "9") < (b.key || "9") ? -1 : (a.key || "9") > (b.key || "9") ? 1 : a.q.row - b.q.row).forEach(e => {
     const type = txt(e.q.type), when = e.day ? "on " + fmt(e.day) : e.month ? "in " + MONTHS[+e.month.slice(5, 7) - 1] : "";
@@ -69,13 +68,12 @@ const dbRowHtml = t => "<li data-key=\"" + esc(t.key) + "\">" +
 const dbListHtml = rows => rows.length ? "<ul class=\"db-list db-today wm-card\">" + rows.map(dbRowHtml).join("") + "</ul>" : "<p class=\"db-empty wm-card\">Nothing needs you today.</p>";
 
 /* ---------- the line on the Calendar ---------- */
-const TD_CHEV = "<svg class=\"td-chev\" aria-hidden=\"true\" width=\"8\" height=\"14\" viewBox=\"0 0 8 14\"><path d=\"M1 1l6 6-6 6\"/></svg>";
 function drawTodayLine() {
   const host = $("#tdl"); if (!host || !S.data) return;
   const rows = dbRows(), n = rows.length + " to do";
   S.dbDay = todayIso();
   host.innerHTML = rows.length ? "<button type=\"button\" class=\"td-line\" data-do=\"today-open\" data-fid=\"tdl\" aria-haspopup=\"dialog\" aria-label=\"" + esc("Today, " + n + ". First: " + rows[0].title) + "\">" +
-    "<b class=\"td-k\">Today</b><span class=\"td-t\">" + esc(rows[0].title) + "</span><span class=\"td-n\">" + n + "</span>" + TD_CHEV + "</button>" : "";
+    "<b class=\"td-k\">Today</b><span class=\"td-t\">" + esc(rows[0].title) + "</span><span class=\"td-n\">" + n + "</span>" + MO_CHEV + "</button>" : "";
 }
 /* left open overnight: coming back to it on a new day gives that day's line */
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.tab === "clients" && S.data && S.dbDay && S.dbDay !== todayIso()) drawTodayLine(); });

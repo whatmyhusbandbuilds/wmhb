@@ -41,7 +41,7 @@ const moCount = (n, one, many) => n + " " + (n === 1 ? one : many || one + "s");
 const moShop = what => { const t = txt(what), i = t.indexOf(": "); return i > 0 && t.slice(i + 2).trim() ? { shop: t.slice(0, i), name: t.slice(i + 2).trim() } : { shop: "", name: t }; };
 const moType = x => txt(x.type) || "No type";
 /** A booking's kind of event, one and many: Wedding and Weddings; a corporate one is Corporate (as Event day says it). */
-const moKind = b => { const t = typeShown(b); return t || "Event"; };
+const moKind = b => typeShown(b) || "Event";
 function moKinds(b) {
   const t = typeShown(b); if (!t) return "Not filled in";
   return t === "Corporate" ? t : t.split(" / ").map(part => part.replace(/(\w+)$/, w => /[^aeiou]y$/i.test(w) ? w.slice(0, -1) + "ies" : /(s|x|ch|sh)$/i.test(w) ? w + "es" : w + "s")).join(" / ");
@@ -79,10 +79,11 @@ function moData() {
   return { books, ins, outs, dues };
 }
 const moDay = (e, paid) => paid ? e.day : e.ev;
-/** What a range holds (a bar, a month, a year; all time when r is null) in the basis showing: kept entries only. type: one
-    expense type. */
+/** Is an entry in this range (a bar, a month, a year; everything when r is null), in the basis showing? */
+const moAt = r => { const paid = moPaid(); return e => { if (!r) return true; const d = moDay(e, paid); return !!d && d >= r.from && d <= r.to; }; };
+/** What a range holds: kept entries only. type: one expense type. */
 function moIn(D, r, type) {
-  const paid = moPaid(), at = e => { if (!r) return true; const d = moDay(e, paid); return !!d && d >= r.from && d <= r.to; };
+  const at = moAt(r);
   const ins = D.ins.filter(at), outs = D.outs.filter(e => !e.gone && (type == null || moType(e.e) === type) && at(e)), dues = D.dues.filter(at);
   return { ins, outs, dues, i: sum(ins), o: sum(outs), s: sum(dues) };
 }
@@ -141,7 +142,7 @@ function moBuckets(D) {
   return years(Array.from({ length: n }, (x, k) => month(off + k, n)));
 }
 /** Each bar's money in (i), out (o) and still to come (s). */
-const moCols = (D, B) => B.map(b => { const r = moIn(D, b, S.mo.at === "type" ? S.mo.type : null); return { i: r.i, o: r.o, s: r.s }; });
+const moCols = (D, B) => B.map(b => moIn(D, b, S.mo.at === "type" ? S.mo.type : null));
 /**
  * The line: everything before the first bar, then each bar added on. This month's dot holds only what has happened; what is
  * still to come this month joins the dotted part (if everyone pays). added: what each bar's dot adds to the one before.
@@ -276,7 +277,7 @@ function moDrawChart(D) {
   $("#mo-top").innerHTML = moTopHtml(D, B, L);
   $("#mo-keys").innerHTML = moKeysHtml(D, B, L);
   plot.dataset.w = W; plot.innerHTML = moPlotHtml(D, B, v, L, W);
-  $("#mo-ctl").innerHTML = moCtlHtml(L); moG = { B, first: B[0].ix, months: B[0].key[0] === "m" && !(S.mo.pick && S.mo.pick.year), lo: moSpan(D).lo };
+  $("#mo-ctl").innerHTML = moCtlHtml(L); moG = { B, first: B[0].ix, months: B[0].key[0] === "m" && !(S.mo.pick && S.mo.pick.year) };
 }
 let moG = null;
 if (typeof ResizeObserver === "function") {
@@ -327,6 +328,13 @@ function moNoneHtml(D) {
   for (let ix = now + 1; ix <= now + 3; ix++) if (!ev.has(ix)) return "<button class=\"mo-gap\" type=\"button\" data-do=\"mo-gap\" data-ix=\"" + ix + "\" data-fid=\"mo-gap\">" + MO_CAL + "<span>Nothing booked in " + MONTHS[ixYm(ix)[1]] + " yet</span>" + MO_CHEV + "</button>";
   return "";
 }
+/** A kind's line: its name, how many, its total, and a bar against the biggest. */
+const moGroupHtml = (g, unit, top, ink) => "<span class=\"mo-gt\"><span><b>" + esc(g.name) + " <small>" + moCount(g.n, unit) + "</small></b><b>" + money(g.v) + "</b></span><span class=\"mo-gb\" aria-hidden=\"true\"><i class=\"" + ink + "\" style=\"width:" + Math.max(2, 100 * g.v / top).toFixed(1) + "%\"></i></span></span>";
+/** What a client has paid (solid) and has to go (open), as a bar. */
+function moTwoHtml(f, cls) {
+  const whole = f.received + f.owing, pc = whole ? 100 * f.received / whole : 0;
+  return "<span class=\"mo-two" + cls + "\" aria-hidden=\"true\"><i style=\"width:" + pc.toFixed(1) + "%\"></i>" + (f.owing > 0 ? "<i class=\"to\" style=\"width:" + (100 - pc).toFixed(1) + "%\"></i>" : "") + "</span>";
+}
 /** Income: where it came from (Kind of event, or How they found us), biggest first; a line opens with each client in it. */
 function moGroupsHtml(D) {
   const m = S.mo, r = moIn(D, m.pick, null), G = {};
@@ -337,16 +345,16 @@ function moGroupsHtml(D) {
   const gs = Object.values(G).sort((a, b) => (a.name === "Not filled in") - (b.name === "Not filled in") || b.v - a.v), top = Math.max(1, ...gs.map(g => g.v));
   const seg = (v, words) => "<button class=\"wm-seg\" type=\"button\" data-do=\"mo-by\" data-by=\"" + v + "\" data-fid=\"mo-by-" + v + "\" aria-pressed=\"" + (m.by === v) + "\">" + words + "</button>";
   const who = (row, amt) => {
-    const x = D.books.find(y => y.b.row === +row), f = x.f, whole = f.received + f.owing, paidPc = whole ? 100 * f.received / whole : 0;
+    const x = D.books.find(y => y.b.row === +row), f = x.f;
     const left = f.cancelled ? "Cancelled" : f.owing > 0 ? money(f.owing) + " to go" : "All paid";
     return "<button class=\"mo-who\" type=\"button\" data-do=\"mo-card\" data-row=\"" + row + "\" data-fid=\"mw-" + row + "\" aria-haspopup=\"dialog\"><span class=\"mo-wt\"><span><b>" + esc(x.b.client) + "</b><b>" + money(amt) + "</b></span>" +
       "<span><span>" + esc(moKind(x.b) + (f.date ? " " + moShort(f.date) : "")) + "</span><span>" + esc(left) + "</span></span>" +
-      "<span class=\"mo-two\" aria-hidden=\"true\"><i style=\"width:" + paidPc.toFixed(1) + "%\"></i>" + (f.owing > 0 ? "<i class=\"to\" style=\"width:" + (100 - paidPc).toFixed(1) + "%\"></i>" : "") + "</span></span>" + MO_CHEV + "</button>";
+      moTwoHtml(f, "") + "</span>" + MO_CHEV + "</button>";
   };
   const rows = gs.map(g => {
     const open = m.group === g.name, ws = Object.keys(g.who).sort((a, b) => { const fa = D.books.find(y => y.b.row === +a).f.date || "9", fb = D.books.find(y => y.b.row === +b).f.date || "9"; return fa < fb ? -1 : fa > fb ? 1 : 0; });
     return "<div class=\"mo-grp\"><button class=\"mo-gh\" type=\"button\" data-do=\"mo-group\" data-g=\"" + esc(g.name) + "\" data-fid=\"mg-" + esc(g.name) + "\" aria-expanded=\"" + open + "\">" +
-      "<span class=\"mo-gt\"><span><b>" + esc(g.name) + " <small>" + moCount(g.n, "payment") + "</small></b><b>" + money(g.v) + "</b></span><span class=\"mo-gb\" aria-hidden=\"true\"><i class=\"gold\" style=\"width:" + Math.max(2, 100 * g.v / top).toFixed(1) + "%\"></i></span></span>" + MO_CHEV + "</button>" +
+      moGroupHtml(g, "payment", top, "gold") + MO_CHEV + "</button>" +
       (open ? "<div class=\"mo-ws\">" + ws.map(row => who(row, g.who[row])).join("") + "</div>" : "") + "</div>";
   }).join("");
   return "<section class=\"mo-sec\"><h2>Where it came from</h2><div class=\"wm-track mo-seg\" role=\"group\" aria-label=\"Group by\">" + seg("event", "Kind of event") + seg("from", "How they found us") + "</div>" +
@@ -361,18 +369,17 @@ function moTypesHtml(D) {
   const r = moIn(D, S.mo.pick, null), T = {};
   r.outs.forEach(e => { const t = moType(e.e), o = T[t] = T[t] || { name: t, n: 0, v: 0 }; o.n++; o.v += e.amount; });
   const ts = Object.values(T).sort((a, b) => b.v - a.v), top = Math.max(1, ...ts.map(t => t.v));
-  return "<section class=\"mo-sec\"><h2>Where it went</h2>" + (ts.length ? "<div class=\"mo-groups\">" + ts.map(t => "<button class=\"mo-gh\" type=\"button\" data-do=\"mo-type\" data-t=\"" + esc(t.name) + "\" data-fid=\"mty-" + esc(t.name) + "\">" + moTypeIcon(t.name) +
-    "<span class=\"mo-gt\"><span><b>" + esc(t.name) + " <small>" + moCount(t.n, "item") + "</small></b><b>" + money(t.v) + "</b></span><span class=\"mo-gb\" aria-hidden=\"true\"><i class=\"blue\" style=\"width:" + Math.max(2, 100 * t.v / top).toFixed(1) + "%\"></i></span></span>" + MO_CHEV + "</button>").join("") + "</div>"
+  return "<section class=\"mo-sec\"><h2>Where it went</h2>" + (ts.length ? "<div class=\"mo-groups\">" + ts.map(t => "<button class=\"mo-gh\" type=\"button\" data-do=\"mo-type\" data-t=\"" + esc(t.name) + "\" data-fid=\"mty-" + esc(t.name) + "\">" + moTypeIcon(t.name) + moGroupHtml(t, "item", top, "blue") + MO_CHEV + "</button>").join("") + "</div>"
     : "<p class=\"mo-none0\">Nothing spent" + (S.mo.pick ? " in " + esc(S.mo.pick.name) : " yet") + ".</p>") + "</section>";
 }
 /** Every expense in what is showing, newest first; a removed one stays in the list, greyed. */
 function moCostsHtml(D) {
-  const p = S.mo.pick, paid = moPaid(), rows = D.outs.filter(e => { if (!p) return true; const d = moDay(e, paid); return !!d && d >= p.from && d <= p.to; }).sort(moNewest).map(moCostRow);
+  const p = S.mo.pick, rows = D.outs.filter(moAt(p)).sort(moNewest).map(moCostRow);
   return moListHtml(p ? p.name : "Every expense", rows, "No expenses" + (p ? " in " + p.name : " yet") + ".");
 }
 /** A type's page: each thing bought, biggest first, with a bar; a tap opens it in place (receipts.js, xItemHtml). */
 function moItemsHtml(D) {
-  const m = S.mo, p = m.pick, paid = moPaid(), list = D.outs.filter(e => moType(e.e) === m.type && (!p || ((d => !!d && d >= p.from && d <= p.to)(moDay(e, paid)))))
+  const m = S.mo, p = m.pick, list = D.outs.filter(moAt(p)).filter(e => moType(e.e) === m.type)
     .sort((a, b) => a.gone - b.gone || b.amount - a.amount || b.row - a.row), big = Math.max(1, ...list.filter(e => !e.gone).map(e => e.amount));
   const row = e => {
     const x = e.e, s = moShop(x.what), open = m.open === x.row && phone(), sub = [s.shop, x.date ? moShort(x.date) : ""].filter(Boolean).join(", ") + (e.gone ? ", removed" : "");
@@ -535,14 +542,14 @@ let moCardRow = 0;
 function openMoCard(row) {
   const D = moData(), x = D.books.find(y => y.b.row === row); if (!x) { hide(); return; }
   moCardRow = row;
-  const f = x.f, b = x.b, pays = D.ins.filter(e => e.x === x).sort((a, c) => -moNewest(a, c)), dues = D.dues.filter(e => e.x === x), whole = f.received + f.owing, paidPc = whole ? 100 * f.received / whole : 0;
+  const f = x.f, b = x.b, pays = D.ins.filter(e => e.x === x).sort((a, c) => -moNewest(a, c)), dues = D.dues.filter(e => e.x === x);
   const step = (cls, name, when, amt) => "<li><i class=\"mo-dot " + cls + "\" aria-hidden=\"true\"></i><span><b>" + esc(name) + "</b><span>" + when + "</span></span><b>" + amt + "</b></li>";
   const dueWhen = e => { const h = e.dep && heldOf(b), late = moLate(e); if (late) return "<span class=\"mo-red\">" + esc(moCount(late.days, "day") + " late, due " + moLong(late.what === "Deposit" ? f.next.due : e.due)) + "</span>";
     if (h) return h.ended ? "<span class=\"mo-amber\">" + esc("Overdue since " + moLong(h.day)) + "</span>" : esc("Due " + moLong(h.day)); return esc(e.due ? "Due " + moLong(e.due) : "No date yet"); };
   const bond = f.bond === "none" ? "" : step("grey", "Bond", esc(bondState(f)[1]), money(f.bond === "held" ? f.bondHeld : num(f.bondAmount)));
   const left = f.cancelled ? "Cancelled, owes nothing" : f.free ? "Free event" : f.owing > 0 ? money(f.owing) + " to go" : "All paid";
   show("mocard", "<h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">" + esc(b.client) + "</h2><p class=\"sub\">" + esc(moKind(b) + ", " + (f.date ? moLong(f.date) : "no date yet")) + "</p>" +
-    "<div class=\"mo-two big\" aria-hidden=\"true\"><i style=\"width:" + paidPc.toFixed(1) + "%\"></i>" + (f.owing > 0 ? "<i class=\"to\" style=\"width:" + (100 - paidPc).toFixed(1) + "%\"></i>" : "") + "</div>" +
+    moTwoHtml(f, " big") +
     "<p class=\"mo-paid\"><span>" + money(f.received) + " paid</span><span>" + esc(left) + "</span></p>" +
     "<ul class=\"mo-steps\">" + pays.map(e => step("gold", e.what, esc("Paid " + moLong(e.day)), money(e.amount))).join("") + dues.map(e => step("open", e.what, dueWhen(e), money(e.amount))).join("") + bond + "</ul>" +
     "<div class=\"mo-cb\"><button class=\"k k-gold\" type=\"button\" data-do=\"mo-log\" data-row=\"" + row + "\" data-fid=\"mo-log\" aria-haspopup=\"dialog\">Log a payment</button>" +
