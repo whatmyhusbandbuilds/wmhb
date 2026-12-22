@@ -23,7 +23,7 @@
  *     made when missing), renamed and moved when its expense changes. Reading a receipt makes a temporary Google Doc
  *     (Drive's text reading), which is deleted straight away.
  *   - Enquiries tab, version 68: the "Gmail thread" cell of a new enquiry (the thread of its alert email).
- *   - Gmail, version 68: drafts (the booking email, You're booked), and the labels of a client's threads, with archiving
+ *   - Gmail, version 68: drafts (the booking email, the locked in email), and the labels of a client's threads, with archiving
  *     when a stage ends and back to the inbox when one is set back (see "Gmail follows the app").
  *
  * What it never does
@@ -698,7 +698,8 @@ function read_(lists, problems) {
  * that heading is there), not by row. Only read_ gives them out, and read_ answers only requests that carry the key: never the
  * public enquiry form. Nothing about them is in this file.
  */
-const PAY_LABELS = { bank: 'Bank', accountName: 'Account name', accountNumber: 'Account number', signedBy: 'Signed by', phone: 'Phone' };      // Phone: version 40's email signature
+const PAY_LABELS = { bank: 'Bank', accountName: 'Account name', accountNumber: 'Account number', signedBy: 'Signed by', phone: 'Phone',      // Phone: version 40's email signature
+  signer2: 'Second signer', signer2Phone: 'Second signer phone' };      // version 69: who else can sign the emails (the invoice and agreement keep Signed by)
 function payDetails_() {
   const rows = tab_(TAB.settings).getDataRange().getDisplayValues(), label = row => String(row[1] == null ? '' : row[1]).trim().toLowerCase();
   const from = Math.max(0, rows.findIndex(row => label(row) === 'how to pay')), out = payDetails_.none();
@@ -708,7 +709,7 @@ function payDetails_() {
   });
   return out;
 }
-payDetails_.none = () => ({ bank: '', accountName: '', accountNumber: '', signedBy: '', phone: '' });
+payDetails_.none = () => ({ bank: '', accountName: '', accountNumber: '', signedBy: '', phone: '', signer2: '', signer2Phone: '' });
 
 /* Version 49: the day the date is held until for the deposit, typed on the Money tab when it differs from the worked-out day
    (the day the booking email went plus the Prices tab's "Date held for (days)"). Read when the heading is there; saving needs it. */
@@ -725,8 +726,9 @@ const EMAIL = { heading: 'Booking email', sent: 'Invoice sent', from: 'What My H
 const gmailRefused_ = err => /permission|authori[sz]/i.test(String((err && err.message) || err));
 /* The Money "Booking email" cell: "draft:… thread:…" (version 40), then the You're booked draft (version 41): "booked:… bookedThread:…
    bookedAt:… bookedSent:…". Version 68: "enquiry:…", the enquiry's email chain, put there when the booking is made from it, and
-   "draftAt:…", when the booking email's draft was made. No other heading is needed. */
-const EMAIL_PARTS = ['draft', 'thread', 'booked', 'bookedThread', 'bookedAt', 'bookedSent', 'enquiry', 'draftAt'];
+   "draftAt:…", when the booking email's draft was made. Version 69: "by:1" or "by:2", who signed the booking email (Signed by, or
+   Second signer), so the locked in email starts on them. No other heading is needed. */
+const EMAIL_PARTS = ['draft', 'thread', 'booked', 'bookedThread', 'bookedAt', 'bookedSent', 'enquiry', 'draftAt', 'by'];
 const emailIds_ = text => EMAIL_PARTS.reduce((out, k) => { const m = new RegExp('(?:^|\\s)' + k + ':(\\S+)').exec(String(text == null ? '' : text)); out[k] = m ? m[1] : ''; return out; }, {});
 const emailCell_ = ids => EMAIL_PARTS.filter(k => ids[k]).map(k => k + ':' + ids[k]).join(' ');
 
@@ -748,7 +750,7 @@ function gmailReady_() {
  * the two PDFs as its only attachments. A draft already made for the booking: {exists: true}, unless replace, which deletes it
  * first, so there is one draft per client. Never sends.
  * Version 68: a reply in the client's own chain when there is one (chainOf_), addressed to the booking's Email and nobody else,
- * with no quoted history; otherwise a new email with the page's subject, as before.
+ * with no quoted history; otherwise a new email with the page's subject, as before. Version 69: arg.by = 1 or 2, who signed it.
  */
 function createBookingDraft_(arg) {
   const row = bookingRow_(arg), clients = bookingTab_(TAB.clients), money = sideTab_(TAB.money);
@@ -766,7 +768,8 @@ function createBookingDraft_(arg) {
       try { GmailApp.getDraft(was.draft).deleteDraft(); } catch (err) { if (gmailRefused_(err)) throw err; /* already sent or deleted */ }
     }
     const made = draftTo_(to, subject, plain, { htmlBody: html, attachments: attachments, name: EMAIL.from }, chainOf_(row, was, to));
-    cell.text = emailCell_(Object.assign(was, { draft: made.id, thread: made.thread, draftAt: String(Date.now()) })); writeValue_(cell);      /* a You're booked draft's parts are kept */
+    const by = arg.by === 2 || arg.by === 1 ? String(arg.by) : was.by;      // version 69: a page from before it sends none
+    cell.text = emailCell_(Object.assign(was, { draft: made.id, thread: made.thread, draftAt: String(Date.now()), by: by })); writeValue_(cell);      /* a locked in draft's parts are kept */
     SpreadsheetApp.flush();
     return { draft: made.id, thread: made.thread, reply: made.reply, data: read_() };
   } catch (err) {
@@ -780,7 +783,8 @@ function createBookingDraft_(arg) {
  * (no booking email, never sent, or gone), a new draft to the booking's email. Only the invoice is attached. A You're booked draft
  * already made: {exists: true}, unless replace, which deletes it first. Never sends.
  * Version 68: the reply is addressed to the booking's Email and nobody else, as the booking email is; with no booking email
- * thread, the enquiry's chain or the client's own address (chainOf_).
+ * thread, the enquiry's chain or the client's own address (chainOf_). Version 69, the locked in email: with no chain at all, a new
+ * email with the page's subject (arg.subject) when it sends one.
  */
 const BOOKED_SUBJECT = 'You’re booked: your wmhb video guestbook';
 function createBookedDraft_(arg) {
@@ -790,7 +794,7 @@ function createBookedDraft_(arg) {
   const cell = checked_(money, row, [{ heading: EMAIL.heading, type: 'text', text: '' }], lists_())[0];
   const files = Array.isArray(arg.files) ? arg.files : [];
   const plain = String(arg.plain == null ? '' : arg.plain).slice(0, 20000), html = String(arg.html == null ? '' : arg.html).slice(0, 60000);
-  if (!plain.trim() || !html.trim() || files.length !== 1 || !/\.pdf$/i.test(String(files[0] && files[0].name)) || !files[0].data) throw new Error('The You’re booked email needs its words and the updated invoice.');
+  if (!plain.trim() || !html.trim() || files.length !== 1 || !/\.pdf$/i.test(String(files[0] && files[0].name)) || !files[0].data) throw new Error('The locked in email needs its words and the updated invoice.');
   const options = { htmlBody: html, attachments: [Utilities.newBlob(Utilities.base64Decode(String(files[0].data)), 'application/pdf', tidy_(files[0].name, 150))], name: EMAIL.from };
   const ids = emailIds_(cell.cell.getDisplayValue());
   try {
@@ -798,7 +802,7 @@ function createBookedDraft_(arg) {
       if (!arg.replace) return { exists: true, draft: ids.booked };
       try { GmailApp.getDraft(ids.booked).deleteDraft(); } catch (err) { if (gmailRefused_(err)) throw err; /* already sent or deleted */ }
     }
-    const made = draftTo_(to, BOOKED_SUBJECT, plain, options, ids.thread || chainOf_(row, ids, to));
+    const made = draftTo_(to, tidy_(arg.subject, 200) || BOOKED_SUBJECT, plain, options, ids.thread || chainOf_(row, ids, to));
     Object.assign(ids, { booked: made.id, bookedThread: made.thread, bookedAt: String(Date.now()), bookedSent: '' });
     cell.text = emailCell_(ids); writeValue_(cell);
     SpreadsheetApp.flush();
@@ -822,6 +826,8 @@ function bookedSentDay_(ids, zone, to, us) {
  * and no "Invoice sent" date gets the date its email went, once that thread has it, and its two PDFs are filed. Quiet when it can't.
  * Version 68: the booking email can be a reply in the enquiry's chain, whose first message is the alert itself, so the sent email
  * is the one from us, to the booking's Email, sent after the draft was made (draftAt, when kept), with a PDF attached.
+ * Version 69, in the hourly run only: when the kept thread has no sent invoice (the email went from another chain, finished by
+ * hand), the first email from us to the booking's Email with a PDF named with its invoice number (sentByInvoice_).
  */
 function checkSentEmails_(always) {
   try {
@@ -836,9 +842,11 @@ function checkSentEmails_(always) {
     const ids = money.sheet.getRange(first, money.col[EMAIL.heading], count, 1).getDisplayValues();
     const sent = money.sheet.getRange(first, money.col[EMAIL.sent], count, 1).getDisplayValues();
     const emails = clients.sheet.getRange(first, need_(clients, 'Email'), count, 1).getDisplayValues();
+    const invoices = money.sheet.getRange(first, need_(money, 'Invoice no.'), count, 1).getDisplayValues().map(v => String(v[0]).trim());
+    const address = i => String(emails[i][0]).trim().toLowerCase();
     let lists = null, us = null;
     for (let i = 0; i < count; i++) {
-      const part = emailIds_(ids[i][0]), to = String(emails[i][0]).trim().toLowerCase();
+      const part = emailIds_(ids[i][0]), to = address(i);
       if (!part.thread && !part.booked) continue;
       try { us = us || us_(); } catch (err) { return; }
       if (part.booked && !part.bookedSent) {                 /* version 41: the You're booked draft, once it has gone */
@@ -850,7 +858,11 @@ function checkSentEmails_(always) {
       if (!thread || String(sent[i][0]).trim()) continue;
       let message = null;
       try { const found = GmailApp.getThreadById(thread); message = found ? sentInvoice_(found, to, Number(part.draftAt) || 0, us) : null; }
-      catch (err) { if (gmailRefused_(err)) return; continue; }
+      catch (err) { if (gmailRefused_(err)) return; /* the thread is gone */ }
+      if (!message && always) {
+        const others = invoices.filter((n, j) => j !== i && n && address(j) === to);      // another booking's on the same address
+        try { message = sentByInvoice_(to, invoices[i], others, us); } catch (err) { if (gmailRefused_(err)) return; }
+      }
       if (!message) continue;
       fileInvoices_(first + i, message);                 // never stops the date being written
       lists = lists || lists_();
@@ -863,6 +875,22 @@ function checkSentEmails_(always) {
 function sentInvoice_(thread, to, since, us) {
   return thread.getMessages().find(m => !m.isDraft() && (!since || m.getDate().getTime() >= since - 60000) && fromUs_(m, us) &&
     addresses_(m.getTo()).includes(to) && m.getAttachments().some(a => /\.pdf$/i.test(a.getName()))) || null;
+}
+/**
+ * Version 69: the booking email that went from another chain: the first email from us (not a draft) to the client's address, with
+ * a PDF whose name has this booking's invoice number (INV-0031, never INV-00310) and none with another booking's at that address,
+ * so an address two bookings share is settled by the file name alone. null without an invoice number, or when there is none.
+ */
+function sentByInvoice_(to, invoice, others, us) {
+  if (!/^INV-\d+$/i.test(invoice) || !/^[\w.+'-]+@[\w.-]+\.\w+$/.test(to)) return null;
+  const named = n => new RegExp('(?:^|[^a-z0-9])' + n + '(?![0-9])', 'i'), mine = named(invoice), theirs = others.map(named);
+  const found = [];
+  GmailApp.search('to:' + to + ' has:attachment filename:pdf', 0, 20).forEach(t => t.getMessages().forEach(m => {
+    if (m.isDraft() || !fromUs_(m, us) || !addresses_(m.getTo()).includes(to)) return;
+    const pdfs = m.getAttachments().map(a => a.getName()).filter(n => /\.pdf$/i.test(n));
+    if (pdfs.some(n => mine.test(n)) && !pdfs.some(n => theirs.some(r => r.test(n)))) found.push(m);
+  }));
+  return found.sort((a, b) => a.getDate().getTime() - b.getDate().getTime())[0] || null;
 }
 /** 02 Client Invoices: the script property INVOICES_FOLDER (a link or an id) if set, otherwise found by its name. */
 function invoicesFolder_() {
@@ -1370,6 +1398,7 @@ function readBookings_(day, problems) {
       holdUntil: day(money.cell(i, HOLD_UNTIL)),          // version 49: a typed "Hold until", or '' (also when the heading isn't there)
       bookedDraft: emailIds_(money.cell(i, EMAIL.heading)).booked,          // version 41: the You're booked draft, and when it went
       bookedSent: emailIds_(money.cell(i, EMAIL.heading)).bookedSent,
+      emailBy: emailIds_(money.cell(i, EMAIL.heading)).by,          // version 69: who signed the booking email, 1 or 2 ('' before)
 
       eventDay: {
         hours: text(eventDay.cell(i, 'Hours')),
@@ -1862,6 +1891,8 @@ function bookingFromEnquiry_(cell, askedDate, lists) {
  * an empty time is left out. It sits beside fields, not in them, so a script from before version 34 simply ignores it.
  * Version 46: arg.free = true makes a free event (see FREE_EVENT): no invoice number, the Package "Free event", no money fields.
  * Version 68: the enquiry's chain (its "Gmail thread") goes on the booking's "Booking email" cell, so the booking email replies in it.
+ * Version 69: arg.fields.holdUntil ('yyyy-mm-dd', beside the headings) is the deposit's due day picked on the form, written on Money
+ * "Hold until" as Change due day writes it; one after the event is refused. None: the worked-out day, as before.
  */
 function addBooking_(arg) {
   const lists = lists_(), fields = Object.assign({}, arg && arg.fields ? arg.fields : arg);
@@ -1871,9 +1902,14 @@ function addBooking_(arg) {
     if (!String(fields['Got in touch by'] || '').trim() && source.source) fields['Got in touch by'] = source.source;
     if (!String(fields['Handle or number'] || '').trim() && source.handle) fields['Handle or number'] = source.handle;
   }
-  const booking = planBooking_(fields, lists, arg && arg.fields && arg.times, !!(arg && arg.fields && arg.free));
-  writeAll_(booking.writes.concat(from ? closeWrites_(from.tab, from.row, 'Waiting on deposit', booking.id, { lists: lists }) : [],
-    chainWrites_(booking.row, from ? String(from.cell(GMAIL.thread)).trim() : '', lists)));      // version 47: all or nothing
+  const free = !!(arg && arg.fields && arg.free), hold = String(fields.holdUntil || '').trim();
+  delete fields.holdUntil;
+  if (hold && (!realDay_(hold) || free)) throw new Error(free ? 'A free event has no deposit to be due.' : 'Pick the day the deposit is due.');
+  if (hold && /^\d{4}-\d{2}-\d{2}$/.test(String(fields['Event date'] || '').trim()) && hold > String(fields['Event date']).trim()) throw new Error('The deposit can’t be due after the event.');
+  const booking = planBooking_(fields, lists, arg && arg.fields && arg.times, free);
+  const more = chainWrites_(booking.row, from ? String(from.cell(GMAIL.thread)).trim() : '', lists)
+    .concat(hold ? checked_(bookingTab_(TAB.money), booking.row, [{ heading: HOLD_UNTIL, type: 'date', text: hold }], lists) : []);
+  writeAll_(booking.writes.concat(from ? closeWrites_(from.tab, from.row, 'Waiting on deposit', booking.id, { lists: lists }) : [], more));      // version 47: all or nothing
   folderAtBooking_(booking.row);
   SpreadsheetApp.flush();
   return { id: booking.id, row: booking.row, invoice: booking.invoice, data: read_(lists) };

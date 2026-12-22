@@ -141,6 +141,7 @@ h2,h3,p{margin:0}
 .btn:disabled{opacity:.45;cursor:default}
 .cardbtn{display:inline-flex;align-items:center;gap:8px;flex-shrink:0;min-height:44px;padding:0 14px;border:1.5px solid var(--text);border-radius:4px;font:800 15px var(--font);color:var(--text)}
 .linkbtn{min-height:44px;padding:0 4px;border:0;background:transparent;font:800 15px var(--font);color:var(--text);text-decoration:underline;text-underline-offset:3px}
+a.linkbtn{display:inline-flex;align-items:center}      /* version 69: Text a reminder is a link to the phone's messages */
 h1{margin:16px 0 0;font-size:36px;font-weight:900;letter-spacing:-.05em;line-height:.95}
 .note{margin:0 20px 12px;padding:10px 12px;border:1.5px dashed var(--text);border-radius:6px;font-size:14px;font-weight:600;line-height:1.35}
 .note .linkbtn{display:block;margin:0 0 -8px;padding:0;font-size:14px}
@@ -1231,9 +1232,6 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 /* ======================================================================
    Version 25 (Aadil, 30 Nov 2026): a bond not paid yet says when it is due, just left of the shield
    ====================================================================== */
-.fshb.hasdue{display:flex;align-items:center;gap:7px;line-height:1}
-.fbdue{font-size:13px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
-.fbdue.late{padding:3px 8px;border-radius:999px;background:#fff;color:#A3251A;text-shadow:none}
 /* the top row keeps to one line (card.js fitCardRow): nothing in it shrinks or breaks; the date loses its weekday first */
 .fbt>*{flex:none;white-space:nowrap}
 .fbt.wrap{flex-wrap:wrap;row-gap:6px}
@@ -1890,7 +1888,7 @@ body.hq-on input,body.hq-on textarea{-webkit-user-select:text;user-select:text} 
 .la-ask{scroll-margin-bottom:110px}
 /* version 55: questions from a tracker list (why it didn't go ahead, the review) use the docket's chips, 44 px to tap */
 .la-ask,.cx-why,.ci-review{--raise:#1D1E21;--dkline:rgba(250,250,247,.14)}
-.la-ask .dk-chip,.cx-why .dk-chip,.ci-review .dk-chip,.dk-in[data-p=found] .dk-chip,.dk-free [data-p=found] .dk-chip{min-height:44px}
+.la-ask .dk-chip,.cx-why .dk-chip,.ci-review .dk-chip,.dk-in[data-p=found] .dk-chip,.dk-free [data-p=found] .dk-chip,.em-due .dk-chip,.dk-due .dk-chip{min-height:44px}
 .la-why-h{margin:14px 0 8px;font-size:15px;font-weight:800;color:#fff}
 .la-why-e{margin:8px 0 0;font-size:14.5px;font-weight:700;color:#FFD2CB}
 .la-why-e:empty{display:none}
@@ -2224,7 +2222,6 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 .eb-box{margin:14px 0 0}
 .eb-box+.k.wide{margin-top:10px}
 .eb-hold{margin:12px 0 0;font-size:14px;font-weight:700;color:#BDB8A8}
-.eb-said{margin:10px 0 0;font-size:14px;font-weight:800;color:#9FDDB8}
 .eb-err{margin:8px 0 0}
 .eb-err:empty{display:none}
 .eb .em-taken{margin:0 0 12px}
@@ -2232,6 +2229,40 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 .em-logo{display:grid;place-items:center;width:116px;height:116px;border-radius:10px;background:#1C1B15;color:#F1C22D;font:900 30px var(--font);letter-spacing:-.05em}
 .em-card table{max-width:100%}
 .em-card td>a{text-decoration:none}
+/* version 69: the email sheet's Signed by, Deposit due and Change the words (partD-1.png), and the booking's page's email keys */
+.em-by{display:flex;align-items:center;gap:14px;margin-top:14px}
+.em-l{flex:none;font-size:15px;font-weight:700;color:var(--mute)}
+.em-seg{flex:1;grid-template-columns:repeat(2,minmax(0,1fr))}
+.em-seg .wm-seg[aria-pressed=true]{background:linear-gradient(180deg,#F9D65C,#EFBF30) !important;color:#1C1B15;box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 2px 8px rgba(0,0,0,.5)}
+.em-due{margin-top:14px}
+.em-due .em-l{display:block;margin-bottom:8px}
+.em-day{display:flex;gap:10px;margin-top:10px}
+.em-day .inp{flex:1;min-width:0}
+.em-due-err{margin:8px 0 0}
+.em-due-said{margin:8px 0 0;font-size:13.5px;font-weight:700;line-height:1.4;color:#9FDDB8}
+.em-due-err:empty,.em-due-said:empty{display:none}
+.em-eh{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px}
+.em-t{margin:0;font-size:17px;font-weight:900;line-height:1.3}
+.em-eh .linkbtn{flex:none;color:#F1C22D}
+.em-eh+.em-card{margin-top:6px}
+.em-askstart{margin-top:10px}
+.em-boxes{display:grid;gap:10px;margin-top:10px;padding:14px;border-radius:16px;background:#FAFAF7;color:#1C1B15}
+.em-box{display:block;width:100%;min-height:48px;padding:10px 12px;border:1.5px solid #CFCBBF;border-radius:12px;background:#fff;color:#1C1B15;font:500 16px/1.45 var(--font);resize:none;overflow:hidden}
+.em-box:focus{outline:none;border-color:#E2B21C;box-shadow:0 0 0 3px rgba(241,194,45,.4)}
+.em-fix{padding:10px 12px;border-radius:12px;background:#EDEAE0;color:#3D3B33;font-size:15px;line-height:1.45;overflow-wrap:anywhere}
+.em-fix p{margin:0}
+.em-fix p+p{margin-top:6px}
+.em-fix .em-fx-h{font-weight:800}
+.em-fix .em-fx-li{position:relative;padding-left:14px}
+.em-fix .em-fx-li::before{content:"\2022";position:absolute;left:0}
+.em-fix small{display:block;margin-top:4px;font-size:13px;line-height:1.35;color:#625F55}
+.em-add{justify-self:start;color:#6E5100;text-decoration:none}
+.dk-due{display:grid;gap:8px}
+.dk-due-l{font-size:15px;color:var(--mute)}
+.dk-due-d[hidden]{display:none}
+.bk-em{margin-top:12px}
+.bk-em-p{margin:0 0 6px;text-align:center;font-size:15px;font-weight:700;line-height:1.35;color:var(--mute)}
+.hold-mail{margin-top:10px}
 
 /* ======================================================================
    Version 51: the calendar as a year wall (wall.js). Three keys in a sunk track, the key row, twelve month tiles drawn small
@@ -2443,7 +2474,6 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 .db-t span{font-size:13px;font-weight:600;color:rgba(250,250,247,.66)}
 .db-tag{flex:none;margin-top:1px;font-size:11px;font-weight:800;padding:3px 8px;border-radius:9px}
 .db-event{color:#F1C22D;background:rgba(241,194,45,.16)}
-.db-video,.db-review{color:#C9CDD3;background:rgba(138,142,149,.22)}
 .db-enquiry{color:#F1A91E;background:rgba(241,169,30,.16)}
 .db-deposit,.db-bond{color:#5FC08A;background:rgba(43,123,79,.28)}
 .db-empty{margin:0;padding:16px;font-size:15px;font-weight:700;color:#FAFAF7}

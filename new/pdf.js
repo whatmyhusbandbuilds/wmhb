@@ -21,6 +21,13 @@ const PDF_WORDS = {
   making: "Making the PDF…",
   failed: "Couldn’t make the PDF. Check your internet, then close this and try again.",
   gst: "Not GST registered, no GST charged.",
+  gstBond: "Totals don’t include the bond. Not GST registered, no GST charged.",
+  paidUp: "Paid in full, thank you",
+  payAll: "Or pay your full hire now",
+  /* version 69 (Aadil, 22 Dec): the bond on its own, never in a total */
+  bondDue: "Separate from your hire. Pay it with your balance and it comes back within 7 days of your event.",
+  bondHeld: "Paid, thank you. It comes back within 7 days of your event.",
+  bondBack: "Returned, thank you.",
   thanks: "Thank you for booking with us.",
   lockIn: "To lock in your date",              /* version 49: the deposit with no day to name (its hold has ended) */
   beforeEvent: "Before your event"
@@ -196,23 +203,29 @@ function invoiceOf(b) {
   const total = num(b.total), received = f.received, deposit = f.deposit != null ? f.deposit : p.deposit, bondPaid = f.bond === "held" || f.bond === "back";
   const lines = p.rows.map(r => ({ title: r.key === "package" ? r.label + (b.date ? " (" + pdfLong(b.date) + ")" : "") : r.key === "Custom board and screen" ? "Custom board design" : r.label,
     note: r.key === "package" ? PDF_NOTES.package.replace(" and every", emIncluded(b, p, true).map(x => ", " + x.w).join("") + " and every") : PDF_NOTES[r.key] || "", amount: r.amount }));      /* version 58: what the package includes. shortcut: needs " and every" in PDF_NOTES.package, build the line from parts if those words change */
-  const words = iso => pdfDay(iso).replace(/^(\w{3})\w*/, "$1"), by = due ? words(due) : PDF_WORDS.beforeEvent, rows = [];      /* due: 48 hours after the email goes when close in, as a day */
+  const words = iso => pdfDay(iso).replace(/^(\w{3})\w*/, "$1"), by = due ? words(due) : PDF_WORDS.beforeEvent, rows = [];      /* due: the day after the email goes when close in, as a day */
   if (received > 0) rows.push({ what: "Paid so far", note: ", " + (received >= total ? "in full" : deposit != null && received > deposit ? "your deposit and part of the balance" : deposit != null && received < deposit ? "part of your deposit" : "your deposit"), due: "Paid, thank you", amount: received, paid: true });
   const depositLeft = deposit == null ? 0 : Math.max(0, Math.min(deposit, total) - received), balance = Math.max(0, total - Math.max(received, deposit == null ? 0 : Math.min(deposit, total)));
   if (depositLeft > 0) rows.push({ what: received > 0 ? "Rest of the deposit" : "Deposit", note: "", due: told.kind === "soon" ? words(told.day) : told.day ? heldDay(told.day) : PDF_WORDS.lockIn, amount: depositLeft });      /* version 49: the day the date is held until (close in, the day everything is due, as the rows under it say it) */
   if (balance > 0) rows.push({ what: "Balance remaining", note: "", due: by, amount: balance });
-  if (p.bond != null) rows.push({ what: "Refundable bond", note: ", returned within 7 days of your event", due: bondPaid ? "Paid, thank you" : by, amount: p.bond, paid: bondPaid });
-  const dueTotal = rows.filter(r => !r.paid).reduce((s, r) => s + r.amount, 0), later = balance > 0 || (p.bond != null && !bondPaid);
-  const soon = told.day, dueLabel = !dueTotal ? "Nothing to pay" : later && due ? "Due by " + pdfShort(due) : soon ? "Due by " + pdfShort(soon, otherYear(soon)) : depositLeft > 0 ? PDF_WORDS.lockIn : "Due " + PDF_WORDS.beforeEvent.toLowerCase();
-  const owed = balance > 0 && p.bond != null && !bondPaid ? "the balance and bond" : balance > 0 ? "the balance" : p.bond != null && !bondPaid ? "the bond" : "";
-  const first = told.kind === "held" ? "Pay your deposit by " + heldDay(told.day) + " to lock in your date."      /* version 62: we never hold a date */
+  /* version 69 (Aadil, 22 Dec): the yellow box is the next thing to pay, not a sum, and the bond is never in it. Close in, the
+     whole hire is due together. "Or pay your full hire now" only while the deposit is owing and there is a balance after it. */
+  const left = Math.max(0, total - received), soon = told.day;
+  const next = !left ? { label: PDF_WORDS.paidUp, amount: null } : closeIn ? { label: due ? "Due " + pdfShort(due) : PDF_WORDS.lockIn, amount: left }
+    : depositLeft > 0 ? { label: soon ? "Deposit due " + pdfShort(soon, otherYear(soon)) : PDF_WORDS.lockIn, amount: depositLeft }
+    : { label: due ? "Balance due " + pdfShort(due) : "Due " + PDF_WORDS.beforeEvent.toLowerCase(), amount: balance };
+  const payAll = !closeIn && depositLeft > 0 && balance > 0 ? left : 0, bondOwed = p.bond != null && !bondPaid;
+  const bond = p.bond == null ? null : { amount: p.bond, note: f.bond === "back" ? PDF_WORDS.bondBack : bondPaid ? PDF_WORDS.bondHeld : PDF_WORDS.bondDue };
+  const last = balance > 0 ? "Pay your balance" + (due ? " by " + pdfShort(due) : " before your event") + (bondOwed ? ", and your bond at the same time." : ".")
+    : bondOwed ? "Pay your bond before your event." : left ? "" : "Everything is paid, thank you.";
+  const first = told.kind === "held" ? "Pay your deposit by " + heldDay(told.day) + " to lock in your date. We’re holding it for you until then."      /* version 62: we never hold a date; version 69: until the day it names */
     : told.kind === "soon" ? "Pay your deposit by " + heldDay(told.day) + " to lock in your date." : told.kind === "free" ? "Your date is still free. Pay your deposit to lock it in."
     : told.kind === "taken" ? "Your deposit locks in your date." : "Pay your deposit to lock in your date.";
   const steps = [depositLeft > 0 || (deposit == null && !received) ? first : "Deposit received: your date is locked in.",
     venueUnknown(b.venue) || !txt(b.venue) ? "Tell us the venue and if there’s power nearby." : "",      /* version 62: only while the venue is unknown */
-    !owed ? "Everything is paid, thank you." : "Pay " + owed + (due ? " by " + pdfShort(due) + "." : " before your event.")].filter(Boolean);
+    last].filter(Boolean);
   return { number: txt(b.invoice), client: txt(b.client), email: txt(b.email), type: typeShown(b) || "", day: b.date ? pdfDay(b.date) : "Date to be confirmed", venue: pdfVenue(b),
-    issued: pdfShort(todayIso(), true), lines, total, rows, dueLabel, dueTotal, steps, closeIn,
+    issued: pdfShort(todayIso(), true), lines, total, rows, next, payAll, bond, small: bond ? PDF_WORDS.gstBond : PDF_WORDS.gst, steps, closeIn,
     pay: { bank: txt(pay.bank), name: txt(pay.accountName), number: txt(pay.accountNumber) }, file: pdfInvoiceName(b) };
 }
 
@@ -221,13 +234,12 @@ function pdfClauses(a) {
   const bond = a.bond != null ? money(a.bond) : "", when = a.closeIn ? "with your deposit" : a.days != null ? kfSpan(a.days) + " before your event" : "before your event";
   return [
     ["Your booking", "Your non-refundable deposit locks in your date and comes off your total. Our prices are set for each type of event, so please tell us exactly what you're celebrating." +
-      (bond ? " If it turns out to be something different (for example, a wedding booked as an engagement), your " + bond + " bond covers the difference instead of being refunded." : "")],
-    ["Paying the balance", bond ? "Your full balance and a " + bond + " refundable bond are due " + when + ". If they aren't paid by then, we may release your date."
-      : "Your full balance is due " + when + ". If it isn't paid by then, we may release your date."],
+      (bond ? " If it turns out to be something different (for example, a wedding booked as an engagement), your bond covers the difference, or we'll invoice you for it." : "")],
+    ["Paying the balance", "Your full balance is due " + when + ". If it isn't paid by then, we may release your date." + (bond ? " Your " + bond + " refundable bond is separate from your hire and is due at the same time." : "")],      /* version 69: the bond on its own */
     ["Cancelling", "Cancel before your balance is due and we refund everything except your deposit. Cancel after that and your balance is non-refundable, unless we rebook your date, in which case we refund your balance." +
       (bond ? " Your bond is always refunded in full if you cancel." : "") + " If we ever have to cancel, we refund everything you've paid." +
       (a.wedding ? " Weddings can change date once for free with 3 months' notice, if we're free. If not, keep your date or cancel as above." : "")],
-    bond ? ["The bond", "Your " + bond + " bond covers damage to our guestbook, phone, board, screen or lighting during your hire. If something is damaged, we use the bond towards the repair and send you photos and receipts. If any equipment is lost or stolen, or the damage costs more than your bond, you're responsible for the full cost of repair or replacement. This doesn't include normal wear or damage caused by us. If everything comes back as it left, we return your bond in full within 7 days of your event."]
+    bond ? ["The bond", "Your " + bond + " bond covers damage to our guestbook, phone, board, screen or lighting during your hire. If something is damaged, we use the bond towards the repair and send you photos and receipts. If any equipment is lost or stolen, or the damage costs more than your bond, you're responsible for the full cost of repair or replacement. This applies whether or not a bond has been paid. This doesn't include normal wear or damage caused by us. If everything comes back as it left, we return your bond in full within 7 days of your event."]
       : ["Equipment", "One of us hosts the whole time, so there is no bond. If any equipment is lost or damaged by your guests, you're responsible for the cost of repair or replacement."],
     ["On the day", "We arrive 30 minutes before your guests to set up, and your hours start when guests arrive. Please make sure we can get into the venue. Venues outside Auckland have a travel fee."],
     ["Power and location", "The guestbook needs a power point within 10 metres. Outside, it needs a flat spot with cover from rain and direct sun. Please check your venue is happy for us to set up, and tell us about any rules they have for outside suppliers. We'll confirm your setup with you before your event."],
@@ -241,7 +253,7 @@ function agreementOf(b) {
   const p = keenPay(pdfValues(b), true), { due, closeIn } = pdfDue(b, p), date = /^\d{4}-\d{2}-\d{2}$/.test(txt(b.date)) ? b.date : null, pay = S.data.pay || {};
   const extras = p.rows.slice(1).filter(r => r.amount > 0 && PDF_WITH[r.key]).map(r => PDF_WITH[r.key](r));
   return { closeIn, bond: p.bond, wedding: p.kind === EVENT_KINDS[0], days: date && due ? Math.round((ms(date) - ms(due)) / DAY) : p.dueDays,
-    fields: { client: txt(b.client), date: date ? pdfDay(date, true) : "", venue: pdfVenue(b) || "To be confirmed", pkg: p.rows[0].label + (extras.length ? ", with " + listAnd(extras) : ""), total: pdfMoney(num(b.total)) + (p.bond != null ? " plus " + money(p.bond) + " bond" : "") },      /* the tracker's total, as the invoice */
+    fields: { client: txt(b.client), date: date ? pdfDay(date, true) : "", venue: pdfVenue(b) || "To be confirmed", pkg: p.rows[0].label + (extras.length ? ", with " + listAnd(extras) : ""), total: pdfMoney(num(b.total)) },      /* the tracker's total, as the invoice: the hire only (version 69) */
     signed: txt(pay.signedBy) ? txt(pay.signedBy) + ", " + pdfShort(todayIso(), true) : "", file: pdfAgreementName(txt(b.client)) };
 }
 /** A blank agreement for one kind of event (Prices, Hire agreements): its weeks and bond from that kind's packages. */
@@ -325,11 +337,16 @@ function drawInvoice(P, v, t) {
     P.text(pdfMoney(row.amount), R, top, { weight: 700, lh: 21, align: "right", color: row.paid ? PDF_C.grey : PDF_C.ink });
     y = top + 21 + t.sched; P.box(L, y, 682, 1, PDF_C.rule); y += 1;
   });
-  /* what is due, in the yellow box, and the GST line */
-  y += 14; P.box(R - 320, y, 320, 60.3, PDF_C.yellow, 4);
-  P.text(v.dueLabel, R - 302, y + 12, { size: 16, weight: 800, lh: 36.3 });
-  P.text(pdfMoney(v.dueTotal), R - 18, y + 12, { size: 30, weight: 900, lh: 36.3, ls: -1, align: "right" });
-  y += 60.3 + 8; P.text(PDF_WORDS.gst, R, y, { size: 12, color: PDF_C.grey, align: "right" }); y += 12 * 1.21;
+  /* what is due next, in the yellow box (version 69), the bond on its own to its left, and the small print */
+  y += 14; const bx = R - 340, bw = bx - 24 - L;
+  P.box(bx, y, 340, 60.3, PDF_C.yellow, 4);
+  P.text(v.next.label, bx + 18, y + 12, { size: 16, weight: 800, lh: 36.3 });
+  if (v.next.amount != null) P.text(pdfMoney(v.next.amount), R - 18, y + 12, { size: 30, weight: 900, lh: 36.3, ls: -1, align: "right" });
+  let bondEnd = y;
+  if (v.bond) { bondEnd += 10; bondEnd += P.para("Refundable bond, " + money(v.bond.amount), L, bondEnd, bw, { size: 15, weight: 800, lh: 15 * 1.55 }); bondEnd += P.para(v.bond.note, L, bondEnd, bw, { size: 13, lh: 13 * 1.55, color: PDF_C.grey }); }
+  y += 60.3;
+  if (v.payAll) { y += 8; P.text(PDF_WORDS.payAll, bx + 18, y, { size: 15, weight: 800, lh: 21 }); P.text(pdfMoney(v.payAll), R - 18, y, { size: 15, weight: 800, lh: 21, align: "right" }); y += 21; }
+  y = Math.max(y + 8, bondEnd + 4); P.text(v.small, R, y, { size: 12, color: PDF_C.grey, align: "right" }); y += 12 * 1.21;
   /* How to pay and Next steps, in a ruled box */
   const top = y + 14, x1 = L + 1.5 + 26, cw = (682 - 3 - 52 - 24) / 2, x2 = x1 + cw + 24;
   let p1 = top + 1.5 + 16; P.text("How to pay", x1, p1, { size: 15, weight: 800, lh: 15 * 1.55 }); p1 += 15 * 1.55 + 8;
@@ -380,8 +397,10 @@ function drawAgreement(P, a, t) {
   const f = a.fields, r1 = top + 16, r2 = r1 + 34.2 + 14;
   field("CLIENT NAME", f.client, fx[0], r1, cw); field("EVENT DATE", f.date, fx[1], r1, cw); field("VENUE", f.venue, fx[2], r1, cw);
   field("PACKAGE AND HOURS", f.pkg, fx[0], r2, 2 * cw + 24); field("TOTAL", f.total, fx[2], r2, cw);
+  /* version 69: the bond on its own line under the box, never in the total */
+  if (a.bond != null) P.text("Refundable bond: " + money(a.bond) + ", separate from the hire", L, top + 116.4 + 10, { size: 13, weight: 700, lh: 18 });
   /* the nine clauses, numbered as they fall: 1 to 4 on the left, 5 to 9 on the right */
-  const clauses = pdfClauses(a), y0 = top + 116.4 + 18, colX = [L, L + 333 + 32], ends = [y0, y0];
+  const clauses = pdfClauses(a), y0 = top + 116.4 + (a.bond != null ? 38 : 18), colX = [L, L + 333 + 32], ends = [y0, y0];
   clauses.forEach(([title, words], i) => {
     const c = i < 4 ? 0 : 1, x = colX[c], y = ends[c] + (ends[c] > y0 ? t.gap : 0);
     P.box(x, y, 22, 22, PDF_C.yellow, 3); P.text(String(i + 1), x + 11, y, { size: 12, weight: 900, lh: 22, align: "center" });
@@ -400,17 +419,22 @@ function pdHtml() {
       "<div class=\"ds-two pd-two\"><a class=\"btn big pd-open\" href=\"" + it.url + "\" target=\"_blank\" rel=\"noopener\" data-fid=\"pd-open-" + it.key + "\" aria-label=\"Open " + esc(it.name) + "\">Open</a>" +
       "<button class=\"btn big pd-share\" type=\"button\" data-do=\"pd-share\" data-i=\"" + i + "\" data-fid=\"pd-share-" + it.key + "\" aria-label=\"" + (pdCanShare() ? "Share " : "Download ") + esc(it.name) + "\">" + (pdCanShare() ? "Share" : "Download") + "</button></div>") + "</div>";
   return "<h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">" + esc(pd.title) + "</h2><p class=\"sub\">" + esc(pd.sub) + "</p>" +
-    (pd.older ? "<p class=\"warn soft pd-older\">" + PDF_WORDS.older + "</p>" : "") + (pd.head ? pd.head() : "") + pd.items.map(row).join("") + (pd.foot ? pd.foot() : "") + (pd.note ? "<p class=\"dnote left\">" + pd.note + "</p>" : "") +      /* head, foot: the booking email's parts (version 40, email.js) */
+    (pd.older ? "<p class=\"warn soft pd-older\">" + PDF_WORDS.older + "</p>" : "") + (pd.head ? pd.head() : "") + (pd.hideItems && pd.hideItems() ? "" : pd.items.map(row).join("")) + (pd.foot ? pd.foot() : "") + (pd.note ? "<p class=\"dnote left\">" + pd.note + "</p>" : "") +      /* head, foot: the booking email's parts (version 40, email.js) */
     "<p class=\"err\" id=\"err\" role=\"alert\"></p>";
 }
-function pdDraw() { if (!pd) return; if (dlg.open && sheetKind === "docs") keepFocus(() => show("docs", pdHtml())); else { show("docs", pdHtml()); focusQuietly($("#dlg-title", dlg)); } dlg.setAttribute("aria-label", pd.title); }
-function pdOpen(x) {
-  pdDone(); pd = x; pdDraw();
-  pd.items.forEach(async it => {
-    if (it.stop) return;
-    try { it.blob = await it.make(); it.url = URL.createObjectURL(it.blob); } catch (e) { it.error = PDF_WORDS.failed; }
-    if (pd && pd.items.includes(it)) pdDraw(); else if (it.url) URL.revokeObjectURL(it.url);
-  });
+function pdDraw() { if (!pd) return; if (dlg.open && sheetKind === "docs") keepFocus(() => show("docs", pdHtml())); else { show("docs", pdHtml()); focusQuietly($("#dlg-title", dlg)); } dlg.setAttribute("aria-label", pd.title); if (pd.after) pd.after(); }
+/* each PDF is made as the sheet opens, and drawn in once it is ready */
+const pdMake = async it => {
+  if (it.stop) return;
+  try { it.blob = await it.make(); it.url = URL.createObjectURL(it.blob); } catch (e) { it.error = PDF_WORDS.failed; }
+  if (pd && pd.items.includes(it)) pdDraw(); else if (it.url) URL.revokeObjectURL(it.url);
+};
+function pdOpen(x) { pdDone(); pd = x; pdDraw(); pd.items.forEach(pdMake); }
+/** Version 69: the PDFs made again (the booking email's due day changed on its sheet). */
+function pdRemake() {
+  if (!pd) return;
+  pd.items = pd.items.map(it => { if (it.url) URL.revokeObjectURL(it.url); return { key: it.key, name: it.name, stop: it.stop, make: it.make }; });
+  pd.items.forEach(pdMake);
 }
 function pdDone() { if (pd) pd.items.forEach(it => { if (it.url) setTimeout(() => URL.revokeObjectURL(it.url), 60000); }); pd = null; }
 SHEETS.docs = { closed() { pdDone(); } };

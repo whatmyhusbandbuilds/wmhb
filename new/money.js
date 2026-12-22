@@ -173,18 +173,18 @@ function costRow(x) {
 function bondState(f) {
   if (f.bond === "back") return ["back", "Given back"];
   if (f.bond === "held") return ["held", "Holding " + money(f.bondHeld) + (f.date ? ". Give back after " + fmt(f.date) : "")];
-  return ["due", "Not paid yet" + (f.balanceDue ? ". Due " + fmt(f.balanceDue) : "")];
+  return ["due", "Not in yet"];                                  /* version 69: the bond is optional, so it is never due or late */
 }
-/** The bonds' summary, leaving out any part that is nothing: "Holding $X · 1 to give back · 1 late · 5 not in yet". Late (not in,
-    past its due date) and not in yet (not in, not due yet) are counted apart, so the parts add up. */
+/** The bonds' summary, leaving out any part that is nothing: "Holding $X · 1 to give back · 5 not in yet". Version 69: a bond not
+    in is never late. */
 function bondSummary(M, list) {
   const today = todayIso(), giveBack = list.filter(x => x.f.bond === "held" && x.f.date && x.f.date < today).length;
-  const notIn = list.filter(x => x.f.bond === "due"), late = notIn.filter(x => x.f.balanceDue && x.f.balanceDue < today).length, waiting = notIn.length - late;
-  const parts = [M.all.held > 0 ? esc("Holding " + money(M.all.held)) : "", giveBack ? giveBack + " to give back" : "", late ? "<span class=\"mq-red\">" + late + " late</span>" : "", waiting ? waiting + " not in yet" : ""].filter(Boolean);
+  const waiting = list.filter(x => x.f.bond === "due").length;
+  const parts = [M.all.held > 0 ? esc("Holding " + money(M.all.held)) : "", giveBack ? giveBack + " to give back" : "", waiting ? waiting + " not in yet" : ""].filter(Boolean);
   return parts.length ? parts.join(" · ") : "None held, none to come";
 }
 function drawBonds(M) {
-  const list = M.books.filter(x => x.f.bond !== "none").sort(byDate);
+  const list = M.books.filter(x => x.f.bond !== "none" && !(x.f.bond === "due" && x.f.past)).sort(byDate);      /* version 69: a bond never paid drops off once the event has been */
   $("#m-bonds").innerHTML = "<div class=\"mq-bonds\">" + msecHtml("bonds", "Bonds", bondSummary(M, list), "<p class=\"mq-bnote\">Not your money, so never counted as income. Holding " + money(M.all.held) + " now.</p><div class=\"brows\">" +
     list.map(x => { const st = bondState(x.f); return "<button class=\"brow\" type=\"button\" data-do=\"client\" data-row=\"" + x.b.row + "\" data-fid=\"br-" + x.b.row + "\" aria-haspopup=\"dialog\"><i class=\"" + st[0] + "\" aria-hidden=\"true\"></i><span class=\"t\"><span>" + esc(x.b.client) + "</span><span class=\"" + st[0] + "\">" + esc(st[1]) + "</span></span><span class=\"inv\">" + esc(x.b.invoice) + "</span></button>"; }).join("") + "</div>") + "</div>";
 }

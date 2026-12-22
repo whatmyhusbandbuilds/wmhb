@@ -164,13 +164,25 @@ function bondState_(b) {
 function bondTick(b, on, tap, fid) {
   const st = bondState_(b); if (!st) return "";
   if (st.none) return "<p class=\"none\">No bond was paid, so there is nothing to give back.</p>";
-  const words = on ? (st.after ? "Given back" : "Paid") : st.after ? "Not given back yet" : "Not paid yet";
+  const words = on ? (st.after ? "Given back" : "Paid") : st.after ? "Not given back yet" : "Not in yet";
   return "<button class=\"tickf bondtick" + (on ? " on" : "") + "\" type=\"button\" data-do=\"" + tap + "\" data-fid=\"" + fid + "\" aria-pressed=\"" + on + "\"><span class=\"box\" aria-hidden=\"true\">" + CHECK + "</span><span class=\"bl\">" + esc(st.label) + "</span><span class=\"bs\">" + words + "</span></button>";
 }
-function bondPart(b) {
+function bondPart(b, page) {
   const st = bondState_(b); if (!st) return "";
   const h = holding(), on = h.bond == null ? !!st.was : h.bond;
-  return "<h3 class=\"sh\">Bond, held apart</h3>" + bondTick(b, on, "cs-bond", "cs-bond");
+  return "<h3 class=\"sh\">Bond, held apart</h3>" + bondTick(b, on, "cs-bond", "cs-bond") + (page ? bondText(b) : "");
+}
+/**
+ * Version 69 (Aadil, 22 Dec): the bond is optional, so a friendly text, never a chase. On the booking's page, from 7 days before the
+ * balance is due until the event, while the bond isn't in and there is a phone number: Text a reminder opens the phone's own
+ * messages with the words ready. Nothing is sent from here, and no bank details are in it.
+ */
+function bondText(b) {
+  const f = moneyOf(b), today = todayIso(), phone = contactRows(b, false).find(r => r[0] === "Phone");
+  if (f.bond !== "due" || f.cancelled || f.free || !f.date || !f.balanceDue || today < addDays(f.balanceDue, -7) || today > f.date || !phone) return "";
+  const words = "Hi " + calendarName(txt(b.client)) + "! Just a friendly reminder about the " + money(f.bondAmount) + " refundable bond for your " + (EMAIL_EVENT[txt(b.type)] || "event") + " on " + holdLong(f.date) +
+    ". You can pay it to the same account with the reference " + txt(b.invoice) + ", and it comes straight back within 7 days of your event. Thank you, wmhb";
+  return "<div class=\"bk-links\"><a class=\"linkbtn\" href=\"sms:" + esc(telOf(phone[1])) + "?&body=" + esc(encodeURIComponent(words)) + "\" data-fid=\"bk-text\">Text a reminder</a></div>";
 }
 /* ---------- the day the date is held until (version 49, brief section 4) ----------
    While a booking waits on its deposit, its Money sheet says "Date held until Thu 17 Dec" (amber "Hold ended …" once it has
@@ -189,7 +201,8 @@ function holdPart(b) {
   return "<div class=\"hold" + (w.ended ? " ended" : "") + "\" role=\"group\" aria-labelledby=\"hold-w\"><div class=\"hold-top\"><p class=\"hold-w\" id=\"hold-w\">" + esc(w.words) + "</p>" +
     (st.open ? "" : "<button class=\"btn line hold-ch\" type=\"button\" data-do=\"hold-open\" data-fid=\"hold-open\" aria-expanded=\"false\" aria-controls=\"hold-ed\" aria-label=\"Change the day the deposit is due\">Change</button>") + "</div>" +
     (h.typed && !st.open ? "<p class=\"hold-n\">Typed in on the Money tab" + (worked ? ". Worked out, it would be " + esc(heldDay(worked)) : "") + ".</p>" : "") + edit +
-    "<p class=\"hold-said\" role=\"status\">" + (st.said ? esc(st.said) + (st.undo !== undefined ? " <button type=\"button\" class=\"la-undo\" data-do=\"hold-undo\" data-fid=\"hold-undo\">Undo</button>" : "") : "") + "</p></div>";
+    "<p class=\"hold-said\" role=\"status\">" + (st.said ? esc(st.said) + (st.undo !== undefined ? " <button type=\"button\" class=\"la-undo\" data-do=\"hold-undo\" data-fid=\"hold-undo\">Undo</button>" : "") : "") + "</p>" +
+    (st.said && txt(b.emailDraft) && !/^\d{4}-\d{2}-\d{2}$/.test(txt(b.invoiceSent)) ? "<button class=\"k k-ivory wide hold-mail\" type=\"button\" data-do=\"hold-mail\" data-fid=\"hold-mail\">Make the email again</button>" : "") + "</div>";      /* version 69: the draft says the old day */
 }
 /** Saves Hold until (an ISO day, or "" to go back to the worked-out day) at once. undo = what to put back after, or undefined for none. */
 async function saveHold(b, value, said, undo) {
@@ -288,7 +301,8 @@ function changesOf(x) {
   };
   return out;
 }
-async function confirmClient() {
+/** quiet (version 69, Deposit in): the page is drawn without its "Saved" line, and what was saved comes back ({res, said, arg}). */
+async function confirmClient(quiet) {
   const x = whoOf(sheetFor); if (!x || !held || held.saving) return;
   const id = sheetFor, booking = id[0] === "b", ch = changesOf(x);
   if (ch.problem) { say(ch.problem); return; }
@@ -312,9 +326,10 @@ async function confirmClient() {
   if (!res) { if (sheetKind === "client" && sheetFor === id) SHEETS.client.sync(); return; }       /* it didn't save: the sheet stays, with what it held and why */
   const edited = !!held.edit; held = freshHeld(id);
   if (converting) { hide(); toast(x.name + " is now a booking" + (res.invoice ? ", " + res.invoice : "") + ", waiting on deposit."); return; }
-  const y = whoOf(id), booked = waiting && y && moneyOf(y).stage !== "waiting" ? " " + bkWho(y) : "";
+  const y = whoOf(id), booked = waiting && y && moneyOf(y).stage !== "waiting" ? " " + bkWho(y) : "", said = "Saved: " + listAnd(ch.words) + "." + booked;
+  if (quiet) return { res, said, arg };
   if (sheetKind === "client" && sheetFor === id && y) {
-    openSheet(id, true, "Saved: " + listAnd(ch.words) + "." + booked);
+    openSheet(id, true, said);
     if (edited) { dlg.scrollTop = 0; focusQuietly($("[data-fid=ci-edit]", dlg)); }        /* Edit saved: the view, with the new details */
   }
 }
@@ -326,10 +341,11 @@ async function confirmClient() {
 async function bkSave(part) {
   const id = sheetFor; if (!held || held.id !== id || held.saving) return;
   if (!part && txt(held.pay) === "") { say("Type the amount that came in."); return; }
-  const box = { pay: held.pay, prefill: held.prefill, once: held.once };
+  const box = { pay: held.pay, prefill: held.prefill, once: held.once }, x = whoOf(id), deposit = !part && !!x && moneyOf(x).stage === "waiting";
   if (part) held = Object.assign(freshHeld(id), part);
-  await confirmClient();
+  const out = await confirmClient(deposit);
   if (!held || held.id !== id || sheetKind !== "client" || sheetFor !== id) return;
+  if (out) { bkDeposited(id, out); return; }
   if (part) {
     if (held.bond != null || held.remove.length) held = Object.assign(freshHeld(id), box);          /* it didn't save: the tick and the row as they were */
     else if (box.pay !== box.prefill) Object.assign(held, { pay: box.pay, once: box.once });          /* saved: what was typed stays in the box */
@@ -337,6 +353,26 @@ async function bkSave(part) {
   }
   focusQuietly($(part ? (part.bond != null ? "[data-fid=cs-bond]" : "#bk-pays") : "[data-fid=bk-deposit], [data-fid=bk-log]", dlg) || $("#dlg-title", dlg));
 }
+
+/**
+ * Version 69, Deposit in: saved, then the locked in email's sheet opens with the email ready (once the deposit moves the booking
+ * on, with an email to send it to). Closing it, or making the draft, comes back to the page, which says what was saved with Undo
+ * for about 10 seconds from then. Undo takes the payment back (its rows marked removed, as History's Remove does) and leaves a
+ * draft he chose to make alone, saying so.
+ */
+function bkDeposited(id, out) {
+  const y = whoOf(id), rows = (out.res && out.res.rows) || [], pays = out.arg.payments || [];
+  const undo = y && rows.length && rows.length === pays.length ? { remove: pays.map((p, i) => ({ tab: "Payments", row: rows[i], amount: p.amount, invoice: y.invoice, what: p.what })) } : null;
+  const back = made => {
+    if (!whoOf(id)) { hide(); toast(out.said); return; }
+    laSay(id, out.said + (made ? " The locked in email is in Gmail drafts." : ""), undo, "pay");
+    openSheet(id, true); etCxRedraw(id, undo ? "[data-fid=la-undo]" : "#dlg-title"); laInView(".et-said");
+  };
+  if (y && bookedOffered(y) && dkEmailOk(y.email)) { openEmailSheet(y.row, "booked", back); return; }
+  back("");
+}
+/** What Undo of a deposit says: the locked in email made since stays in Gmail drafts. */
+const bkUndoWords = id => "Put back as it was." + (txt((whoOf(id) || {}).bookedDraft) ? " The locked in email is still in Gmail drafts. Delete it there if you don’t need it." : "");
 
 /* ---------- how they got in touch: picked on its own small sheet, then held on the client sheet until Confirm ---------- */
 let srcFor = "", srcPick = "", srcBack = "";
@@ -437,6 +473,7 @@ Object.assign(TAPS, {
     saveHold(b, value, "Deposit due " + heldDay(value) + ".", was);
   },
   "hold-auto": () => { const b = whoOf(sheetFor); if (b && sheetFor[0] === "b") saveHold(b, "", "Back to the worked-out day.", txt(b.holdUntil)); },
+  "hold-mail": () => { const id = sheetFor, b = whoOf(id); if (b && id[0] === "b") emailFrom(b.row, "booking", "[data-fid=hold-mail], [data-fid=hold-open], [data-fid=bk-hold]", made => { if (made) holdState(id).said = ""; }); },
   "hold-undo": () => {
     const b = whoOf(sheetFor), st = holdState(sheetFor); if (!b || st.undo === undefined) return;
     const back = st.undo; saveHold(b, back, "Put back as it was.", undefined);
@@ -448,6 +485,13 @@ Object.assign(TAPS, {
      no total yet; Cancel booking, which comes back to the page when the cancel sheet is closed */
   "h-yes": el => { bkAsk = ""; bkSave({ remove: [el.dataset.key] }); },
   "bk-pay": () => bkSave(),
+  /* version 69: the booking's page, with no booking email yet or no locked in email yet: its sheet, back to the page after */
+  "bk-email": () => {
+    const b = whoOf(sheetFor); if (!b || sheetFor[0] !== "b") return;
+    if (!dkEmailOk(b.email)) { TAPS["bk-det"]({ dataset: { fid: "bk-mail" } }); return; }      /* no email yet: Details, where the email block has its box */
+    emailFrom(b.row, "booking", "[data-fid=bk-email], [data-fid=bk-mail], #dlg-title");
+  },
+  "bk-locked": () => { const b = whoOf(sheetFor); if (b && sheetFor[0] === "b") emailFrom(b.row, "booked", "[data-fid=bk-locked], #dlg-title"); },
   "bk-det": el => {
     TAPS["la-side"]({ dataset: { side: "details" } });
     const eb = el.dataset.fid === "bk-mail" && $("#dlg .eb"); if (eb) eb.scrollIntoView({ block: "start", behavior: lessMotion() ? "auto" : "smooth" });

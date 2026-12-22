@@ -446,8 +446,8 @@ function refresh() {
   if (S.data && typeof dsSoon === "function") dsSoon();                  /* the coming events' boards, quietly in the background (version 32) */
 }
 function keepFocus(fn) {
-  const a = document.activeElement, id = a && a.dataset && a.dataset.fid; fn();
-  if (id) { const el = document.querySelector("[data-fid=\"" + id + "\"]"); if (el) focusQuietly(el); }      /* never scrolls: a plain focus() scrolled a swiped row's box sideways in WebKit (version 22) */
+  const a = document.activeElement, id = a && a.dataset && a.dataset.fid, at = a && a.tagName === "TEXTAREA" ? [a.selectionStart, a.selectionEnd] : null; fn();
+  if (id) { const el = document.querySelector("[data-fid=\"" + id + "\"]"); if (el) { focusQuietly(el); if (at && el.tagName === "TEXTAREA") el.setSelectionRange(at[0], at[1]); } }      /* never scrolls: a plain focus() scrolled a swiped row's box sideways in WebKit (version 22); a box typed in keeps its place (version 69) */
 }
 /* How the last thing was done: by a key, or by a touch or a click. Focus is moved for someone using keys; after a touch or
    a click it stays where it is, since Safari draws its focus ring on whatever a script focuses (the white box round Board,
@@ -865,6 +865,8 @@ function settle() {
 }
 /**
  * For things that are tapped quickly, such as ticks: the change shows at once and saves behind the scenes.
+ * Once one lands, what was last read no longer matches the screen, so the next read always draws (version 69): a tick
+ * undone on the other phone within the minute still shows.
  * Saves for the same thing go one at a time, and only the newest is sent, so a late answer can't undo a newer tap.
  * value = what to show. get() reads what the screen shows now. set(value) shows a value.
  * If a save fails the screen goes back to what was last saved, and says so.
@@ -879,7 +881,7 @@ async function saveLatest(key, fn, arg, value, get, set) {
   let job = { arg, value }, failed = null;
   while (job) {
     lane.next = null;
-    try { await server(fn, job.arg); lane.saved = job.value; if (newest || answers) mixed = true; gmailFollow(fn, job.arg); }      /* an answer read before this landed would undo it: read the tracker again instead */
+    try { await server(fn, job.arg); lane.saved = job.value; S.seen = ""; if (newest || answers) mixed = true; gmailFollow(fn, job.arg); }      /* an answer read before this landed would undo it: read the tracker again instead */
     catch (x) { failed = x; break; }
     job = lane.next;
   }

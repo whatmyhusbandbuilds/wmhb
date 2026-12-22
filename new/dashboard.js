@@ -146,13 +146,13 @@ function dbIdeasHtml() {
 }
 
 /* ---------- Today: what to do, most urgent first, six at most ----------
-   The same checks as Aadil's morning brief, in its order: events in the next two days, videos to send, enquiries to answer or
-   follow up, deposits not in, bonds to give back, reviews to ask for (until the client sheet says one came in, version
-   55; "None yet" is not one, version 56). One row for each client, so each opens that client and
+   The same checks as Aadil's morning brief, in its order: events in the next two days, enquiries to answer or follow up,
+   deposits not in, bonds to give back. Sending the videos and asking for a review aren't rows: Aadil and Sara know when
+   (version 69). One row for each client, so each opens that client and
    ticks off by itself; when there are more than six, every kind that has rows gets one first, then the rest go in the brief's
    order. A tick hides a row for the rest of that day on this device. */
-const DB_KINDS = ["event", "video", "enquiry", "deposit", "bond", "review"];
-const DB_TAGS = { event: "Event", video: "Videos", enquiry: "Enquiry", deposit: "Money", bond: "Bond", review: "Review" };
+const DB_KINDS = ["event", "enquiry", "deposit", "bond"];
+const DB_TAGS = { event: "Event", enquiry: "Enquiry", deposit: "Money", bond: "Bond" };
 const dbDayWords = (iso, today) => iso === today ? "Today, " + fmt(iso) : iso === addDays(today, 1) ? "Tomorrow, " + fmt(iso) : fmt(iso);
 const dbWall = b => (S.items || []).find(i => i.id === "b" + b.row);       /* the wall's own row for a booking, to say things in its words */
 /** What a deposit row says, in the wall's words: late, due, the date held, or the hold ended. */
@@ -169,7 +169,6 @@ function dbTasks() {
     const hours = firstNumber(x.b.eventDay && x.b.eventDay.hours), where = [txt(x.b.venue), txt(x.b.suburb)].filter(Boolean).join(", "), w = dbWall(x.b), left = w && todoLeft(w);
     add("event", id(x), "Pack and test the board for " + x.b.client, [dbDayWords(x.f.date, today), where, hours ? dbPlural(hours, "hour") : "", x.f.free ? "free event" : "", left ? left + "\u00a0to\u00a0do" : ""      /* the wall's chip, kept on one line */].filter(Boolean).join(", "), "b" + x.b.row);
   });
-  booked.filter(x => /send\s+videos?/i.test(txt(x.b.nextStep))).sort(byDate).forEach(x => add("video", id(x), "Send videos to " + x.b.client, x.f.date ? "Their event was " + fmt(x.f.date) : "Next step on the tracker", "b" + x.b.row));
   dbOpenEnquiries().filter(e => e.kind === "new" || (e.follow && e.follow.due)).sort((a, b) => (a.key || "9") < (b.key || "9") ? -1 : (a.key || "9") > (b.key || "9") ? 1 : a.q.row - b.q.row).forEach(e => {
     const type = txt(e.q.type), when = e.day ? "on " + fmt(e.day) : e.month ? "in " + dbMonthLong(dbMonthKey(e.month)) : "";
     const what = type ? type + (when ? " " + when : ", no date yet") : when ? when.charAt(0).toUpperCase() + when.slice(1) : "No date yet";
@@ -179,7 +178,6 @@ function dbTasks() {
   booked.filter(x => x.f.stage === "waiting" && !x.f.free && x.f.total > 0).forEach(x =>
     add("deposit", id(x), "Remind " + x.b.client + " about their deposit", dbDepositWords(x) + (x.f.date ? ", event " + fmt(x.f.date) : ""), "m" + x.b.row));
   booked.filter(x => x.f.bond === "held" && x.f.date && x.f.date <= addDays(today, -3)).forEach(x => add("bond", id(x), "Return " + x.b.client + "’s bond", (x.f.bondHeld ? money(x.f.bondHeld) + " bond, " : "") + "event was " + fmt(x.f.date), "m" + x.b.row));
-  booked.filter(x => /ask\s+for\s+(a\s+)?reviews?/i.test(txt(x.b.nextStep)) && dbNoReview(x.b)).forEach(x => add("review", id(x), "Ask " + x.b.client + " for a review", x.f.date ? "Their event was " + fmt(x.f.date) : "Next step on the tracker", "b" + x.b.row));
   return out;
 }
 /** The six to show from what isn't ticked: one of each kind first, then the rest in the brief's order; shown in the brief's order. */

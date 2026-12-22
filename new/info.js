@@ -90,7 +90,7 @@ function notesView(b) {
     (lines.length < NOTES_MOST ? addNoteBtn("ci-add-note", "ci-add-note") : "");
 }
 /* Version 55: "Did a review come in?" While the tracker's Next step says Ask for review, the tracker's Review list as chips; a
-   tap saves it on the Videos tab at once (saveClient review), and the Dashboard's Review row and review idea follow it. Once
+   tap saves it on the Videos tab at once (saveClient review), and the Dashboard's review idea follows it. Once
    asked, it stays on the open sheet (held.rv) when Next step moves on, so a wrong tap can be changed and focus stays put. */
 const askingReview = b => /ask\s+for\s+(a\s+)?reviews?/i.test(txt(b.nextStep));
 let rvSaving = false;

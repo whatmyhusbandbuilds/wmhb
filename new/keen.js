@@ -263,7 +263,7 @@ function dkExtrasPanel() {
     step(KEEN_EXTRAS[3], v["Host"] === "Yes" ? kfNum(v["Host hours"]) : 0, kfPriceOf(KEEN_EXTRAS[3].name)) + step(KEEN_MORE[0], kfNum(v["Extra hours"]), hourly) + "</div>" + more;
 }
 function dkPanel(k) {
-  if (k === "who") return "<div class=\"dk-stack\">" + kfBox("Client name", "Name on the invoice", "text") + kfBox("Email", "Email", "email", { under: "<small>" + KEEN_WORDS.emailHint + "</small>" }) + "</div>";
+  if (k === "who") return "<div class=\"dk-stack\">" + kfBox("Client name", "Name on the invoice", "text") + kfBox("Email", "Email", "email", { under: "<small>" + KEEN_WORDS.emailHint + "</small>" }) + (form.free ? "" : dkDueHtml()) + "</div>";
   if (k === "type") return dkTypePanel();
   if (k === "found") return pickChips("dk-found", dkFoundList(), txt(form.values["How they found us"]), "How did they find you?", "dk-found");
   if (k === "date") return dkCalendar();
@@ -273,6 +273,14 @@ function dkPanel(k) {
   if (k === "extras") return dkExtrasPanel();
   return "";
 }
+/** Version 69: Deposit due, under the email box: Tomorrow (the worked-out day), 3 days, 1 week or a day picked. */
+function dkDueHtml() {
+  const v = form.dk.due || "1";
+  return "<div class=\"dk-due\" role=\"group\" aria-labelledby=\"dk-due-l\"><span class=\"dk-due-l\" id=\"dk-due-l\">Deposit due</span>" + emDueChips("dk-due", v, "dk-due", false) +
+    "<div class=\"fld dk-due-d\"" + (v === "day" ? "" : " hidden") + "><label class=\"sr\" for=\"dk-due-day\">The day the deposit is due</label><input class=\"inp wm-card\" id=\"dk-due-day\" data-fid=\"dk-due-day\" type=\"date\" min=\"" + todayIso() + "\" value=\"" + esc(form.dk.dueDay || "") + "\"></div></div>";
+}
+/** The day Book saves as Money "Hold until": "" for Tomorrow, null when Pick a day has no day yet. */
+const dkDueAt = () => { const v = form.dk.due || "1"; return v === "1" ? "" : v === "day" ? (/^\d{4}-\d{2}-\d{2}$/.test(txt(form.dk.dueDay)) ? form.dk.dueDay : null) : addDays(todayIso(), +v); };
 /* ---------- the money, the tear and the stub ---------- */
 const dkRow = (label, amount, sub, cls) => "<div class=\"dk-pr" + (cls ? " " + cls : "") + "\"><span>" + esc(label) + "</span><b>" + (amount < 0 ? "−" + money(-amount) : money(amount)) + "</b>" + (sub ? "<small>" + esc(sub) + "</small>" : "") + "</div>";
 function dkMoney(p) { return p.ready ? p.rows.map(r => dkRow(r.label, r.amount)).join("") + dkRow("Total", p.total, "", "tot") : "<p class=\"dk-quiet\">" + KEEN_WORDS.pick + "</p>"; }
@@ -284,7 +292,7 @@ function dkStub(p) {
 const dkReady = v => isClock(v["Start time"]) && !dkMissing(v, false);      /* version 55: Found us too, once the tracker has its list */
 function dkFoot() {
   const v = form.values, miss = dkMissing(v, form.free), saving = form.saving;
-  const note = saving ? form.saving : miss ? miss.words : form.free ? KEEN_WORDS.freeNote : dkEmailOk(v["Email"]) ? "Saves the booking and puts the booking email in Gmail drafts. Nothing is sent." : "No email yet, so no booking email will be made. You can add it afterwards.";
+  const note = saving ? form.saving : miss ? miss.words : form.free ? KEEN_WORDS.freeNote : dkEmailOk(v["Email"]) ? "Saves the booking, then shows the booking email to check before it goes in Gmail drafts. Nothing is sent." : "No email yet, so no booking email will be made. You can add it afterwards.";
   return "<p class=\"err\" id=\"err\" role=\"alert\">" + esc(form.problem || "") + "</p>" +
     "<button class=\"k " + (miss ? "k-dark" : "k-gold") + " wide dk-go" + (saving ? " busy" : "") + "\" type=\"submit\" data-fid=\"kf-save\" aria-disabled=\"" + (!!miss || !!saving) + "\"><span class=\"dk-fill\" aria-hidden=\"true\"></span><span class=\"dk-lbl\">" + esc(saving ? form.saving : form.free ? "Save free event" : dkGoWords()) + "</span></button>" +
     "<p class=\"dnote center dk-note\" id=\"dk-note\">" + esc(saving ? "" : note) + "</p>";
@@ -416,7 +424,12 @@ function kfRead(el) {
   if (value !== "") form.values[key] = value; else delete form.values[key];
   return key;
 }
-const kfChanged = e => { if (sheetKind !== "new" || !form || !e.target.dataset || !e.target.dataset.key || e.target.tagName === "BUTTON") return; kfFollow(kfRead(e.target)); };
+const kfChanged = e => {
+  if (sheetKind !== "new" || !form || !e.target.dataset) return;
+  if (e.target.id === "dk-due-day") { form.dk.dueDay = e.target.value; return; }      /* version 69: Deposit due, a day picked */
+  if (!e.target.dataset.key || e.target.tagName === "BUTTON") return;
+  kfFollow(kfRead(e.target));
+};
 dlg.addEventListener("input", kfChanged);
 dlg.addEventListener("change", kfChanged);
 
@@ -451,7 +464,10 @@ dlg.addEventListener("submit", async e => {
   const v = form.values, free = form.free, miss = dkMissing(v, free), err = () => $("#err", dlg);
   if (miss) { dkOpenTo(miss.k); const box = err(); if (box) box.textContent = ""; return; }      /* the line under the key already says what is missing */
   if (txt(v["Email"]) && !dkEmailOk(v["Email"])) { form.problem = KEEN_WORDS.badEmail; kfFollow("Email"); if (!free) dkOpenTo("who"); else focusQuietly($("#kf-email", dlg)); return; }
+  const dueAt = free ? "" : dkDueAt(), late = dueAt === null ? "Pick the day the deposit is due." : dueAt && txt(v["Event date"]) && dueAt > txt(v["Event date"]) ? "The deposit can’t be due after the event." : "";
+  if (late) { form.problem = late; kfFollow(""); dkOpenTo("who"); return; }      /* version 69: a day past the event is refused */
   const out = free ? freeFields(v) : keenFields(v), p = free ? { total: 0 } : keenPay(v), from = form.enquiry, once = form.once;
+  if (dueAt) out.holdUntil = dueAt;                          /* beside the headings: the script writes it on Money "Hold until" */
   const arg = Object.assign({ fields: out, once }, from ? { enquiry: from } : {}, isClock(v["Start time"]) ? { times: { "Start time": txt(v["Start time"]) } } : {}, free ? { free: true } : {});      /* the start time beside the fields: a script from before version 34 ignores it */
   form.problem = ""; dkBusy_(free ? "Saving the free event" : "Saving the booking");
   const res = await save("addBooking", arg, data => {
@@ -465,16 +481,13 @@ dlg.addEventListener("submit", async e => {
     form.saving = ""; form.problem = said; kfFollow(""); return;
   }
   if (free) { form = null; hide(); toast("Added " + out["Client name"] + " as a free event." + (from ? " The enquiry is closed." : "")); return; }
-  /* version 50: straight on to the booking email, with every check the Booking email sheet makes */
+  /* version 69: saved, then the booking email's sheet to check it (no draft by itself); closing it goes to the booking's page */
   const row = res.row || ((S.data.bookings || []).find(b => b.invoice === res.invoice) || {}).row;
-  if (row && dkEmailOk(out["Email"])) {
-    const made = await bookingDraft(row, once + "-email", dkBusy_, false);
-    ebState[row] = made.ok ? { said: "made" } : { why: made.why };
-  }
-  if (!form || sheetKind !== "new") return;
   form = null;
-  if (row && bookingAt(row)) { openSheet("b" + row); dlg.scrollTop = 0; const t = $("#dlg-title", dlg); if (t) focusQuietly(t); }
-  else { hide(); toast("Added " + out["Client name"] + (res.invoice ? " as " + res.invoice : "") + "." + (from ? " The enquiry is closed." : "")); }
+  if (row && bookingAt(row)) {
+    const page = made => { openSheet("b" + row, false, made || "", "steps"); dlg.scrollTop = 0; focusQuietly($("#dlg-title", dlg)); };
+    if (dkEmailOk(out["Email"])) openEmailSheet(row, "booking", page); else page("");
+  } else { hide(); toast("Added " + out["Client name"] + (res.invoice ? " as " + res.invoice : "") + "." + (from ? " The enquiry is closed." : "")); }
 });
 Object.assign(TAPS, {
   /* Paid booking | Free event: drawn again, with everything typed kept (the paid parts stay, hidden, until it is paid again) */
@@ -482,10 +495,18 @@ Object.assign(TAPS, {
     if (!form || sheetKind !== "new" || form.saving) return;
     const free = el.dataset.mode === "free"; if (free === form.free) return;
     $$("input[data-key]", dlg).forEach(x => kfRead(x));
-    openNew(form.values, "", form.enquiry, { free, once: form.once });
+    openNew(form.values, "", form.enquiry, { free, once: form.once, dk: { due: form.dk.due, dueDay: form.dk.dueDay } });
     focusQuietly($("[data-fid=kf-" + (free ? "free" : "paid") + "]", dlg));
   },
   "dk-row": el => { if (form && !form.saving) dkOpen(el.dataset.k, keyed); },
+  /* version 69: Deposit due; Pick a day shows its date box */
+  "dk-due": el => {
+    if (!form || form.saving) return;
+    form.dk.due = el.dataset.v; pickedChip(el);
+    const box = $(".dk-due-d", dlg); if (box) box.hidden = el.dataset.v !== "day";
+    if (el.dataset.v === "day") focusQuietly($("#dk-due-day", dlg));
+    if (form.problem) { form.problem = ""; kfFollow(""); }
+  },
   /* version 55: how they found you, picked; on the docket its row closes and the next empty one opens */
   "dk-found": el => {
     if (!form || form.saving) return;
