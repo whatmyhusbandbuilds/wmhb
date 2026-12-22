@@ -270,14 +270,13 @@ let moSig = "", moDrag = false;
 function moDrawChart(D) {
   const plot = $("#mo-plot"); if (!plot) return;
   const B = moBuckets(D), v = moCols(D, B), L = moLine() ? moLinePts(D, B, v) : null, W = Math.round(plot.clientWidth) || 326;
+  /* new bars (another zoom, view, basis or page) grow in under 300 ms; a slide or a pick doesn't move them */
+  const sig = [S.mo.at, S.mo.type, S.mo.view, S.mo.basis, moZoom(), B.length].join("|");
+  plot.classList.toggle("mo-grow", !!moSig && sig !== moSig && !moDrag); moSig = sig;
   $("#mo-top").innerHTML = moTopHtml(D, B, L);
   $("#mo-keys").innerHTML = moKeysHtml(D, B, L);
   plot.dataset.w = W; plot.innerHTML = moPlotHtml(D, B, v, L, W);
-  $("#mo-ctl").innerHTML = moCtlHtml(L);
-  /* new bars (another zoom, view, basis or page) grow in under 300 ms; a slide or a pick doesn't move them */
-  const sig = [S.mo.at, S.mo.type, S.mo.view, S.mo.basis, moZoom(), B.length].join("|");
-  if (moSig && sig !== moSig && !moDrag) { plot.classList.remove("mo-grow"); void plot.offsetWidth; plot.classList.add("mo-grow"); }
-  moSig = sig; moG = { B, first: B[0].ix, months: B[0].key[0] === "m" && !(S.mo.pick && S.mo.pick.year), lo: moSpan(D).lo };
+  $("#mo-ctl").innerHTML = moCtlHtml(L); moG = { B, first: B[0].ix, months: B[0].key[0] === "m" && !(S.mo.pick && S.mo.pick.year), lo: moSpan(D).lo };
 }
 let moG = null;
 if (typeof ResizeObserver === "function") {
@@ -288,7 +287,7 @@ if (typeof ResizeObserver === "function") {
 /* ---------- the rows ---------- */
 const moCell = iso => { if (!iso) return "<span class=\"mo-dc\"></span>"; const p = dParts(iso); return "<span class=\"mo-dc\"><b>" + p.d + "</b><span>" + p.mo + "</span></span>"; };
 const moRowHtml = (attrs, day, name, sub, amt, sw, cls) => "<button class=\"mo-row" + (cls || "") + "\" type=\"button\" " + attrs + ">" + moCell(day) +
-  "<span class=\"mo-rt\"><b>" + esc(name) + "</b><span>" + sub + "</span></span>" + moSw(sw) + "<span class=\"mo-ra\">" + amt + "</span></button>";
+  "<span class=\"mo-rt\"><b>" + esc(name) + "</b><span>" + sub + "</span></span><span class=\"mo-ra\">" + amt + "</span>" + moSw(sw) + "</button>";
 /** A payment: by the day paid it says the event, by event the day it was paid. A tap opens the client's card. */
 function moPayRow(e) {
   const x = e.x, sub = moPaid() ? e.what + (x ? ", " + moKind(x.b).toLowerCase() + (x.f.date ? " " + moShort(x.f.date) : "") : "") : e.what + (e.day ? ", paid " + moShort(e.day) : "");
@@ -350,7 +349,7 @@ function moGroupsHtml(D) {
       "<span class=\"mo-gt\"><span><b>" + esc(g.name) + " <small>" + moCount(g.n, "payment") + "</small></b><b>" + money(g.v) + "</b></span><span class=\"mo-gb\" aria-hidden=\"true\"><i class=\"gold\" style=\"width:" + Math.max(2, 100 * g.v / top).toFixed(1) + "%\"></i></span></span>" + MO_CHEV + "</button>" +
       (open ? "<div class=\"mo-ws\">" + ws.map(row => who(row, g.who[row])).join("") + "</div>" : "") + "</div>";
   }).join("");
-  return "<section class=\"mo-sec\"><h2>Where it came from</h2><div class=\"segs wm-track mo-seg\" role=\"group\" aria-label=\"Group by\">" + seg("event", "Kind of event") + seg("from", "How they found us") + "</div>" +
+  return "<section class=\"mo-sec\"><h2>Where it came from</h2><div class=\"wm-track mo-seg\" role=\"group\" aria-label=\"Group by\">" + seg("event", "Kind of event") + seg("from", "How they found us") + "</div>" +
     (rows ? "<div class=\"mo-groups\">" + rows + "</div>" : "<p class=\"mo-none0\">No payments" + (m.pick ? " in " + esc(m.pick.name) : " yet") + ".</p>") + "</section>";
 }
 const moPaysHtml = D => { const r = moIn(D, S.mo.pick, null); return moListHtml(S.mo.pick ? S.mo.pick.name : "Every payment", r.ins.slice().sort(moNewest).map(moPayRow), "No payments" + (S.mo.pick ? " in " + S.mo.pick.name : " yet") + "."); };
@@ -407,7 +406,7 @@ function moBankHtml(D) {
   const line = (name, amt, cls, left, width) => "<span class=\"mo-bl\"><span><span>" + name + "</span><b>" + amt + "</b></span><span class=\"mo-bt\" aria-hidden=\"true\"><i class=\"" + cls + "\" style=\"left:" + left + ";width:" + width + "\"></i></span></span>";
   return "<section class=\"mo-bank wm-card\"><p class=\"mo-lab0\">Should be in the bank</p><p class=\"mo-num\">" + money(all.bank) + "</p>" +
     line("Income", money(all.income), "gold", "0%", pc(all.income)) +
-    "<button class=\"mo-bondb\" type=\"button\" data-do=\"mo-bonds\" data-fid=\"mo-bonds\" aria-haspopup=\"dialog\">" + line("Bonds you’re holding", "+" + money(all.held), "grey", pc(all.income), pc(all.held)) + MO_CHEV + "</button>" +
+    "<button class=\"mo-bondb\" type=\"button\" data-do=\"mo-bonds\" data-fid=\"mo-bonds\" aria-haspopup=\"dialog\">" + line("Bonds you’re holding" + MO_CHEV, "+" + money(all.held), "grey", pc(all.income), pc(all.held)) + "</button>" +
     line("Expenses", "-" + money(all.spent), "blue", pc(whole - all.spent), pc(all.spent)) + "</section>" +
     "<p class=\"mo-check\">Check this against your bank app. If they differ, a payment or an expense hasn’t been logged.</p>";
 }

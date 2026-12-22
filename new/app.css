@@ -1300,7 +1300,7 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 .tbar b{position:absolute;top:5px;left:calc(50% + 7px);min-width:17px;height:17px;padding:0 4.5px;box-sizing:border-box;border-radius:9px;background:#F9D65C;color:#1C1B15;font:800 10.5px/17px var(--font);text-align:center;box-shadow:0 0 0 2px rgba(40,42,46,.9)}
 .tbar b[hidden]{display:none}
 /* the lens: lighter glass behind the section that is on, a fifth of the inside. It slides by its transform only */
-.tbar .lens{position:absolute;z-index:0;left:6px;top:6px;width:calc((100% - 12px)/5);height:calc(100% - 12px);pointer-events:none;transition:transform var(--slide,420ms) cubic-bezier(.3,.9,.25,1),opacity 200ms ease;will-change:transform}
+.tbar .lens{position:absolute;z-index:0;left:6px;top:6px;width:calc((100% - 12px)/4);height:calc(100% - 12px);pointer-events:none;transition:transform var(--slide,420ms) cubic-bezier(.3,.9,.25,1),opacity 200ms ease;will-change:transform}
 .tbar .lens.off{opacity:0}
 .tbar .lens i{position:absolute;inset:0;border-radius:26px;background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,.1));box-shadow:inset 0 1px 0 rgba(255,255,255,.8),inset 0 -1px 0 rgba(255,255,255,.2),inset 0 0 0 1px rgba(255,255,255,.16),0 4px 14px rgba(0,0,0,.3)}
 @keyframes lensgo{0%{transform:scale(1,1)}42%{transform:scale(1.22,.9)}100%{transform:scale(1,1)}}
@@ -1901,7 +1901,7 @@ body.hq-on input,body.hq-on textarea{-webkit-user-select:text;user-select:text} 
    ====================================================================== */
 /* the receipt step: one big button; then the photo's preview, "✓ Receipt added", the name it gets in Drive, and Retake */
 .rc{display:flex;align-items:center;gap:14px;width:100%;min-height:84px;padding:14px 16px;box-sizing:border-box;color:var(--text);cursor:pointer}
-.rc-take:has(input:focus-visible),.rc-again:has(input:focus-visible),.xd-add:has(input:focus-visible){outline:3px solid var(--text);outline-offset:2px}
+.rc-take:has(input:focus-visible),.rc-again:has(input:focus-visible){outline:3px solid var(--text);outline-offset:2px}
 .rc-cam{flex:0 0 auto;fill:none;stroke:#F1C22D;stroke-width:1.8;stroke-linejoin:round}
 .rc-t{display:flex;flex-direction:column;gap:2px;min-width:0}
 .rc-t b{font-size:18px;font-weight:900;line-height:1.2;letter-spacing:-.01em}
@@ -2408,61 +2408,23 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 @media (min-width:2400px){.wtiles{grid-template-columns:repeat(12,minmax(0,1fr))}}
 
 /* ======================================================================
-   Version 53 (Aadil, 11 Dec 2026): the Dashboard (dashboard.js). The headline, one line graph, How to grow and Today
+   Version 70 (Aadil, 22 Dec 2026): Money, one tab in place of the Dashboard and the old Money screen (money.js), and Today's
+   line on the Calendar (today.js). Values from his approved sketch.
    ====================================================================== */
-/* the toolbar has five sections: Calendar, Enquiries, Dashboard, Money, Prices (version 56: the Dashboard in the middle) */
+/* the toolbar has four sections: Calendar, Enquiries, Money, Prices */
 .tbar{left:max(14px,calc(50% - 206px));right:max(14px,calc(50% - 206px))}
-.tbar .lens{width:calc((100% - 12px)/5)}
 
-.db{display:flex;flex-direction:column;gap:24px;padding:4px 16px 0}
-.db-lead{margin:0;font-size:17px;line-height:1.4;font-weight:600;color:rgba(250,250,247,.82)}
-.db-lead b{font-weight:900;color:#FAFAF7}
-.db-lead b.db-gold{color:#F1C22D}
-.db-sh h2{margin:0;font-size:20px;font-weight:800;letter-spacing:-.01em;color:#FAFAF7}
-.db-sh h2:focus{outline:none}
-.db-sh p{margin:2px 0 0;font-size:13px;font-weight:600;color:rgba(250,250,247,.66)}
-.db-sh2{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
-.db-sh2 p{margin:0}
-.db-tw{display:flex;flex-direction:column;gap:10px}
-.db-trend{padding:16px 16px 12px;display:flex;flex-direction:column;gap:14px}
-/* version 56, layout 4: the picked month and its word, three figures, then twelve months (the figures stay in one row at 320) */
-.db-read p,.db-figs,.db-figs dd{margin:0}
-.db-mrow{display:flex;align-items:baseline;justify-content:space-between;gap:8px;white-space:nowrap}
-#db-mo{font-size:20px;font-weight:900;color:#FAFAF7}
-#db-st{font-size:13px;font-weight:700;color:#A9ADB3}
-/* under 360 "September 2026" and "Nothing booked yet" don't fit side by side: the word goes under the month for every month, so the graph never moves when another is picked */
-@media (max-width:359px){.db-mrow{flex-direction:column;align-items:flex-start;gap:2px}}
-#db-st.amber{color:#F1A91E}
-.db-figs{display:flex;justify-content:space-between;gap:8px;margin-top:12px}
-.db-figs dt{font-size:12px;font-weight:700;color:#A9ADB3}
-.db-figs dd{margin-top:2px;font-size:clamp(22px,7vw,26px);line-height:1.1;font-weight:900;font-variant-numeric:tabular-nums;white-space:nowrap;color:#FAFAF7}
-.db-plot{position:relative}
-.db-svg{display:block;overflow:visible;font-family:var(--font)}      /* the pill on the first and last months reaches a little into the card's padding */
-.db-edge{stroke:rgba(250,250,247,.14);stroke-width:1}
-.db-topv{fill:#A9ADB3;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
-.db-pill{fill:rgba(241,194,45,.16)}
-.db-past,.db-ahead{fill:none;stroke:#F1C22D;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.db-ahead{stroke-dasharray:4 4;stroke-linecap:butt;opacity:.7}
-.db-dot{fill:#F1C22D}
-.db-open{fill:#151618;stroke:#F1C22D;stroke-width:2}
-.db-mol{fill:#A9ADB3;font-size:13px;font-weight:700}
-.db-mol.db-this{fill:#FAFAF7}
-.db-mol.on{fill:#F1C22D;font-weight:900}
-.db-hits{position:absolute;inset:0}
-.db-hits button{position:absolute;top:0;bottom:0;margin:0;padding:0;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.db-hits button:focus-visible{outline-offset:-3px;border-radius:10px}
-.db-cols{display:flex;flex-direction:column;gap:24px}
-.db-cols section{display:flex;flex-direction:column;gap:8px}
-.db-cols .db-sh{padding:0 4px}
+/* Today: the line on the Calendar, and its sheet (the Dashboard's rows, ticks and tags) */
+#tdl:empty{display:none}
+.td-line{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;margin:0 0 12px;padding:8px 14px;color:var(--text);font-family:var(--font);text-align:left;cursor:pointer}
+.td-k{flex:none;font-size:15px;font-weight:900;color:#F1C22D}
+.td-t{flex:1;min-width:0;font-size:14.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.td-n{flex:none;font-size:13px;font-weight:800;color:#BEC2C7}
+.td-chev,.mo-chev{flex:none;fill:none;stroke:#C9CCD1;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#db-rows{margin-top:12px}
 .db-list{list-style:none;margin:0;padding:2px 16px}
 .db-list li{display:flex;border-bottom:1px solid rgba(250,250,247,.1)}
 .db-list li:last-child{border-bottom:0}
-.db-ideas li{gap:12px;padding:14px 0}
-.db-num{flex:none;width:26px;height:26px;border-radius:13px;background:rgba(241,194,45,.18);color:#F1C22D;font-size:14px;font-weight:900;display:flex;align-items:center;justify-content:center}
-.db-ideas li div{display:flex;flex-direction:column;gap:4px;min-width:0}
-.db-ideas b{font-size:16px;font-weight:800;color:#FAFAF7}
-.db-ideas span{font-size:14px;line-height:1.4;font-weight:500;color:rgba(250,250,247,.8)}
-.db-ideas .db-fact{font-size:12.5px;font-weight:700;color:#F1C22D}
 .db-today li{align-items:stretch}
 .db-today li.db-going{overflow:hidden;pointer-events:none}
 .db-tick{flex:none;width:44px;min-height:52px;margin:0 0 0 -11px;padding:0;border:0;background:none;display:flex;align-items:flex-start;justify-content:center;padding-top:13px;cursor:pointer}
@@ -2477,13 +2439,237 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 .db-enquiry{color:#F1A91E;background:rgba(241,169,30,.16)}
 .db-deposit,.db-bond{color:#5FC08A;background:rgba(43,123,79,.28)}
 .db-empty{margin:0;padding:16px;font-size:15px;font-weight:700;color:#FAFAF7}
-.db-note{margin:0 4px;font-size:13px;font-weight:600;color:rgba(250,250,247,.66)}
-@media (prefers-reduced-motion:reduce){.wm-root .dbv>*{animation:wmFade 200ms ease backwards !important}}      /* the screen comes in with a 200 ms fade, never a cut (version 52's rule) */
+.db-note{margin:12px 4px 0;font-size:13px;font-weight:600;color:rgba(250,250,247,.66)}
+
+/* Money: the page */
+.mo{display:flex;flex-direction:column;gap:14px;padding:0 16px}
+#mo-note:empty,#mo-under:empty{display:none}
+#mo-note .note{margin:0}
+.mo-head .titlerow{display:flex;align-items:center;gap:10px}
+.mo-head h1{flex:1;min-width:0;margin:0;font-size:28px;font-weight:900;letter-spacing:-.02em;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mo-back{flex:none;width:44px;height:44px;margin:0 -10px 0 -14px;display:flex;align-items:center;justify-content:center;padding:0;border:0;background:none;color:var(--text);cursor:pointer}
+.mo-back svg,.mo-up1 svg{fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.mo-addb{flex:none;min-height:44px;padding:0 14px;border-radius:12px;font-size:15px}
+.mo-caret{flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mo-sw{flex:none;display:inline-block;width:10px;height:10px;box-sizing:border-box;border-radius:3px}
+.mo-sw.gold{background:#F1C22D}
+.mo-sw.blue{background:#5B8DEF}
+.mo-sw.open{border:1.5px solid #F1C22D;background:rgba(241,194,45,.14)}
+.mo-sw.none{background:none}
+
+/* the graph card: the number, Bars or Line, the keys, the bars, then minus, the zoom, plus and Day paid */
+.mo-card{position:relative;padding:15px 15px 10px}
+.mo-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.mo-hero{min-width:0}
+.mo-lab{display:inline-flex;align-items:center;gap:6px;min-height:44px;max-width:100%;margin:-12px 0 -8px -4px;padding:0 4px;border:0;background:none;color:#BEC2C7;font:700 14px var(--font);text-align:left;cursor:pointer}
+.mo-num{margin:0;font-size:42px;font-weight:900;letter-spacing:-.035em;line-height:1.05;font-variant-numeric:tabular-nums;color:#FAFAF7}
+.mo-vws{flex:none;display:flex;gap:2px;padding:2px;border-radius:12px}
+.mo-vw{width:44px;height:44px;display:flex;align-items:center;justify-content:center;margin:0;padding:0;border:0;border-radius:10px;background:none;color:#BEC2C7;cursor:pointer}
+.mo-vw[aria-pressed=true]{background:linear-gradient(180deg,#FFFFFF 0%,#EDF0F2 40%,#CBD0D5 100%);color:#1C1B15}
+.mo-vw svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mo-vw rect{fill:currentColor;stroke:none}
+.mo-keys{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:13px;font-weight:600;color:#BEC2C7}
+.mo-k{display:inline-flex;align-items:center;gap:6px}
+.mo-plot{position:relative;height:194px;margin:12px -4px 0;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+.mo-bars{position:absolute;inset:0;display:flex}
+.mo-bar{position:relative;flex:1 1 0;min-width:0;height:100%;margin:0;padding:0;border:0;background:none;color:inherit;font-family:var(--font);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.mo-bar:focus-visible{outline:2px solid #FAFAF7;outline-offset:-2px;border-radius:12px}
+.mo-pill{position:absolute;top:0;bottom:0;left:50%;border-radius:12px;transition:background-color 160ms ease}
+.mo-bar[aria-pressed=true] .mo-pill{background:rgba(250,250,247,.14)}
+.mo-up,.mo-so,.mo-dn{position:absolute;left:50%;box-sizing:border-box}
+.mo-up{border-radius:5px 5px 0 0}
+.mo-up.flat{border-radius:0}
+.mo-up.gold{background:#F1C22D}
+.mo-up.blue{background:#5B8DEF}
+.mo-so{border:1.5px solid #F1C22D;border-bottom:0;border-radius:5px 5px 0 0;background:rgba(241,194,45,.14)}
+.mo-dn{background:#5B8DEF;border-radius:0 0 5px 5px}
+.mo-l{position:absolute;left:0;right:0;bottom:18px;font-size:12px;font-weight:700;color:#BEC2C7;text-align:center;white-space:nowrap}
+.mo-bar.now .mo-l,.mo-bar[aria-pressed=true] .mo-l{color:#FAFAF7}
+.mo-bar[aria-pressed=true] .mo-l{font-weight:900}
+.mo-y{position:absolute;left:50%;bottom:2px;transform:translateX(-50%);font-size:11px;font-weight:700;color:#9EA2A8;white-space:nowrap}
+.mo-v{position:absolute;left:50%;transform:translateX(-50%);font-size:11.5px;font-weight:800;color:#FAFAF7;white-space:nowrap;font-variant-numeric:tabular-nums;pointer-events:none}
+.mo-zero{position:absolute;left:0;right:0;height:1px;background:rgba(250,250,247,.28);pointer-events:none}
+.mo-line{position:absolute;inset:0;overflow:visible;pointer-events:none}
+.mo-line .a{fill:rgba(241,194,45,.12)}
+.mo-line .s,.mo-line .d{fill:none;stroke:#F1C22D;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.mo-line .d{stroke-dasharray:2 7}
+.mo-line .o{fill:#F1C22D}
+.mo-line .r{fill:#151618;stroke:#F1C22D;stroke-width:2}
+.mo-line .h{fill:#FAFAF7}
+.mo-line.blue .a{fill:rgba(91,141,239,.12)}
+.mo-line.blue .s,.mo-line.blue .d,.mo-line.blue .r{stroke:#5B8DEF}
+.mo-line.blue .o{fill:#5B8DEF}
+.mo-far{position:absolute;top:-12px;right:0;z-index:1;display:flex;align-items:center;gap:6px;min-height:44px;margin:0;padding:0 2px;border:0;background:none;color:#FAFAF7;font:700 12.5px var(--font);cursor:pointer}
+.mo-tip{display:none}
+/* a picked bar's menu (the front page, bars): In, Out, To come, Events */
+.mo-menu{position:absolute;top:0;z-index:2;width:164px;padding:4px 0;border-radius:12px;background:#FAFAF7;color:#1C1B15;box-shadow:0 10px 24px rgba(0,0,0,.55)}
+.mo-menu p{margin:0;padding:6px 12px 2px;font-size:13px;font-weight:900}
+.mo-menu button{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;margin:0;padding:0 10px 0 12px;border:0;background:none;color:inherit;font:700 14px var(--font);text-align:left;cursor:pointer}
+.mo-menu button b{margin-left:auto;font-weight:900;font-variant-numeric:tabular-nums}
+.mo-menu .mo-chev{stroke:#6B6F76}
+.mo-ctl{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}
+.mo-zm{display:flex;align-items:center;gap:4px}
+.mo-z{width:44px;height:44px;display:flex;align-items:center;justify-content:center;margin:0;padding:0;border:0;border-radius:50%;background:rgba(250,250,247,.12);color:#FAFAF7;cursor:pointer}
+.mo-z[aria-disabled=true]{opacity:.35;cursor:default}
+.mo-z svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+.mo-zn{min-width:78px;text-align:center;font-size:13px;font-weight:700;color:#FAFAF7}
+.mo-basis{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin:0;padding:0 14px;border:0;border-radius:999px;background:rgba(250,250,247,.12);color:#FAFAF7;font:700 13px var(--font);cursor:pointer}
+.mo-all{min-height:44px;margin:0;padding:0 16px;border:0;border-radius:999px;font:800 13px var(--font);cursor:pointer}
+/* new bars grow up from the line (down for money out) in 260 ms; with Reduce Motion they fade */
+.mo-grow .mo-up,.mo-grow .mo-so{transform-origin:bottom;animation:moGrow 260ms cubic-bezier(.23,1,.32,1) backwards}
+.mo-grow .mo-dn{transform-origin:top;animation:moGrow 260ms cubic-bezier(.23,1,.32,1) backwards}
+.mo-grow .mo-line{animation:wmFade 260ms ease backwards}
+@keyframes moGrow{from{transform:scaleY(0)}}
+@media (prefers-reduced-motion:reduce){.mo-grow .mo-up,.mo-grow .mo-so,.mo-grow .mo-dn{animation:wmFade 200ms ease backwards}}
+
+/* the four tiles, and the line for a month with nothing booked */
+.mo-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.mo-tile{display:flex;flex-direction:column;gap:2px;min-width:0;min-height:84px;margin:0;padding:11px 13px;color:var(--text);font-family:var(--font);text-align:left;cursor:pointer}
+.mo-tn{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:700;color:#DADCDF}
+.mo-tn .mo-chev{margin-left:auto}
+.mo-tv{font-size:26px;font-weight:900;letter-spacing:-.03em;line-height:1.15;font-variant-numeric:tabular-nums}
+.mo-ts{font-size:12.5px;font-weight:600;color:#BEC2C7}
+.mo-tile[aria-pressed=true]{outline:2px solid #F1C22D;outline-offset:-1px}
+.mo-gap{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;margin:0;padding:0 14px;border:0;border-radius:14px;background:#2A200F;color:#FAFAF7;font:700 15px var(--font);text-align:left;cursor:pointer}
+.mo-gap>svg:first-child{flex:none;fill:none;stroke:#F6A623;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mo-gap span{flex:1;min-width:0}
+
+/* the lists */
+.mo-sec{display:flex;flex-direction:column;gap:6px}
+.mo-sec h2,.mo-th{margin:4px 0 0;font-size:20px;font-weight:800;letter-spacing:-.01em}
+.mo-rows,.mo-groups,.mo-ws{display:flex;flex-direction:column}
+.mo-row,.mo-gh,.mo-ih,.mo-who{display:flex;align-items:center;gap:12px;width:100%;margin:0;border:0;background:none;color:var(--text);font-family:var(--font);text-align:left;cursor:pointer}
+.mo-row{min-height:60px;padding:8px 0;border-bottom:1px solid rgba(250,250,247,.1)}
+.mo-row:last-child{border-bottom:0}
+.mo-row.gone,.mo-item.gone{opacity:.62}
+.mo-dc{flex:none;width:38px;display:flex;flex-direction:column;align-items:center;line-height:1.1}
+.mo-dc b{font-size:18px;font-weight:900}
+.mo-dc span{font-size:12px;font-weight:600;color:#BEC2C7}
+.mo-rt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.mo-rt b{font-size:16px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mo-rt>span{font-size:13px;font-weight:600;line-height:1.35;color:#BEC2C7}
+.mo-ra{flex:none;font-size:16px;font-weight:800;font-variant-numeric:tabular-nums}
+.mo-more{align-self:flex-start;min-height:44px;margin:0;padding:0;border:0;background:none;color:var(--text);font:800 15px var(--font);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.mo-none0{margin:0;padding:6px 0;font-size:15px;font-weight:600;color:#BEC2C7}
+.mo-red{display:inline-block;padding:1px 7px;border-radius:8px;background:#A3251A;color:#fff;font-weight:800}
+.mo-amber{color:#F6A623;font-weight:700}
+.mo-seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:10px}
+.mo-seg .wm-seg{font-size:14px}
+.mo-grp,.mo-item{border-bottom:1px solid rgba(250,250,247,.1)}
+.mo-gh,.mo-ih{min-height:58px;padding:10px 0}
+.mo-gt{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.mo-gt>span:first-child{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.mo-gt b{font-size:16px;font-weight:800;min-width:0;overflow-wrap:anywhere}
+.mo-gt b:last-child{flex:none;font-variant-numeric:tabular-nums}
+.mo-gt small{font-size:13px;font-weight:600;color:#BEC2C7}
+.mo-gb{display:block;height:8px;border-radius:4px;background:rgba(250,250,247,.08);overflow:hidden}
+.mo-gb i{display:block;height:100%;border-radius:4px}
+.mo-gb i.gold{background:#F1C22D}
+.mo-gb i.blue{background:#5B8DEF}
+.mo-ih .mo-gb{height:6px}
+.mo-is{font-size:13px;font-weight:600;color:#BEC2C7}
+.mo-gh[aria-expanded=true] .mo-chev,.mo-ih[aria-expanded=true] .mo-chev{transform:rotate(90deg)}
+.mo-who{min-height:56px;padding:8px 0 8px 12px;border-top:1px solid rgba(250,250,247,.06)}
+.mo-wt{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.mo-wt>span{display:flex;justify-content:space-between;gap:10px}
+.mo-wt>span:first-child b{font-size:15px;font-weight:800}
+.mo-wt>span:nth-child(2){font-size:13px;font-weight:600;color:#BEC2C7}
+.mo-two{display:flex;height:7px;border-radius:4px;overflow:hidden;background:rgba(250,250,247,.08)}
+.mo-two i{display:block;height:100%;background:#F1C22D}
+.mo-two i.to{box-sizing:border-box;border:1.5px solid #F1C22D;border-left:0;background:rgba(241,194,45,.14)}
+.mo-two.big{height:12px;margin-top:14px;border-radius:6px}
+.mo-ti{flex:none;width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:rgba(91,141,239,.18)}
+.mo-ti svg{fill:none;stroke:#A9C4FA;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.mo-rc{flex:none;width:32px;height:40px;box-sizing:border-box;padding:7px 6px;border-radius:3px;background:#F4EFE2;display:flex;flex-direction:column;gap:4px}
+.mo-rc i{display:block;height:2px;background:#B9B2A2}
+.mo-rc i:nth-child(2n){width:70%}
+.mo-iopen{padding:4px 0 16px}
+
+/* an expense, open in place (a phone) or in its sheet (a laptop): the receipt, then what it was */
+.xi{display:flex;flex-direction:column;gap:12px}
+.xi-top{display:flex;align-items:flex-start;gap:14px}
+.xi-pic{flex:none;width:104px;display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--text);font:700 13px var(--font);text-align:center;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.xi-thumb{display:flex;align-items:center;justify-content:center;width:104px;height:138px;border-radius:10px;overflow:hidden;background:rgba(250,250,247,.08);box-shadow:inset 0 0 0 1px rgba(250,250,247,.14)}
+.xi-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+.xi-thumb .rc-paper{width:34px;height:34px;stroke:#8B8678}
+.xi-thumb .rc-cam{width:30px;height:30px;stroke:currentColor}
+.xi-wait,.xi-add{text-decoration:none}
+.xi-wait{color:#BEC2C7;cursor:default}
+.xi-add:has(input:focus-visible){outline:3px solid var(--text);outline-offset:2px;border-radius:10px}
+.xi-dl{flex:1;min-width:0;margin:0;display:flex;flex-direction:column;gap:9px}
+.xi-dl div{display:flex;flex-direction:column;gap:1px}
+.xi-dl dt{font-size:12.5px;font-weight:700;color:#BEC2C7}
+.xi-dl dd{margin:0;font-size:15px;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
+.xi-items{padding:0 12px 10px;border-radius:12px;background:rgba(250,250,247,.06)}
+.xi-tot{margin-top:8px;border-top:1px solid rgba(250,250,247,.14);font-weight:800}
+.xi .xd-acts,.xi .xd-ask,.xi .xd-gone,.xi .xd-said{margin-top:0}
+
+/* a client's card, + Add, Day paid or By event, and the years */
+.mo-paid{display:flex;justify-content:space-between;gap:10px;margin:8px 0 0;font-size:15px;font-weight:800}
+.mo-paid span+span{color:#BEC2C7;font-weight:700}
+.mo-steps{list-style:none;margin:12px 0 0;padding:0}
+.mo-steps li{display:flex;align-items:flex-start;gap:12px;padding:10px 0;border-bottom:1px solid rgba(250,250,247,.1)}
+.mo-steps li>span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.mo-steps li>span b{font-size:15px;font-weight:800}
+.mo-steps li>span span{font-size:13px;font-weight:600;color:#BEC2C7}
+.mo-steps li>b{flex:none;font-size:15px;font-weight:800;font-variant-numeric:tabular-nums}
+.mo-dot{flex:none;width:12px;height:12px;margin-top:4px;box-sizing:border-box;border-radius:50%}
+.mo-dot.gold{background:#F1C22D}
+.mo-dot.open{border:2px solid #F1C22D}
+.mo-dot.grey{border:2px solid #9A9584}
+.mo-cb{display:grid;gap:10px;margin-top:18px}
+.mo-cb .k{width:100%}
+.mo-choices,.mo-opts{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.mo-choice{display:flex;align-items:center;gap:14px;width:100%;min-height:72px;margin:0;padding:12px 14px;border:0;border-radius:14px;background:rgba(250,250,247,.06);color:var(--text);font-family:var(--font);text-align:left;cursor:pointer}
+.mo-ci{flex:none;width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center}
+.mo-ci svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mo-ci.pay{background:rgba(241,194,45,.2);color:#F1C22D}
+.mo-ci.cost{background:rgba(91,141,239,.22);color:#A9C4FA}
+.mo-ci.bond{background:rgba(250,250,247,.14);color:#FAFAF7}
+.mo-ct,.mo-opt{display:flex;flex-direction:column;gap:3px;min-width:0}
+.mo-ct{flex:1}
+.mo-ct b,.mo-opt b{font-size:16px;font-weight:800}
+.mo-ct span,.mo-opt span{font-size:13.5px;font-weight:600;line-height:1.35;color:#BEC2C7}
+.mo-opt{justify-content:center;width:100%;min-height:56px;margin:0;padding:12px 14px;border:1.5px solid rgba(250,250,247,.16);border-radius:14px;background:none;color:var(--text);font-family:var(--font);text-align:left;cursor:pointer}
+.mo-opt[aria-pressed=true]{border-color:#F1C22D;background:rgba(241,194,45,.1)}
+
+/* In the bank, and the bonds */
+.mo-bank{display:flex;flex-direction:column;gap:12px;padding:16px}
+.mo-lab0{margin:0;font-size:14px;font-weight:700;color:#BEC2C7}
+.mo-bank .mo-num{font-size:44px}
+.mo-bl{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.mo-bl>span:first-child{display:flex;justify-content:space-between;gap:10px;font-size:15px;font-weight:700}
+.mo-bl>span:first-child>span{display:inline-flex;align-items:center;gap:8px}
+.mo-bl b{font-variant-numeric:tabular-nums}
+.mo-bt{position:relative;display:block;height:12px;border-radius:6px;background:rgba(250,250,247,.06)}
+.mo-bt i{position:absolute;top:0;bottom:0;border-radius:6px}
+.mo-bt i.gold{background:#F1C22D}
+.mo-bt i.grey{background:#BEC2C7}
+.mo-bt i.blue{background:#5B8DEF}
+.mo-bondb{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;margin:0;padding:0;border:0;background:none;color:var(--text);font-family:var(--font);text-align:left;cursor:pointer}
+.mo-check{margin:0;font-size:14px;font-weight:600;line-height:1.45;color:#BEC2C7}
+.mo-bonds .brows{padding:0}
+.mo-bsum{margin:4px 0 6px;font-size:15px;font-weight:700}
+
 @media (min-width:1000px){
-  .db{padding:0;gap:28px}
-  .db-lead{font-size:19px;margin-top:-8px}
-  .db-cols{flex-direction:row;align-items:flex-start}
-  .db-cols section{flex:1 1 0;min-width:0}
+  .td-side{flex:0 1 480px;min-width:0}
+  .td-side .td-line{margin:0}
+  .mo{padding:0;gap:20px}
+  .mo-acts{display:flex;flex-wrap:wrap;gap:10px}
+  .mo-acts .k{border:0;font-family:var(--font)}
+  .mo-tiles{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+  .mo-cols{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(320px,1fr);gap:28px;align-items:start}
+  .mo-left,.mo-right{display:flex;flex-direction:column;gap:16px;min-width:0}
+  .mo-plot{height:250px}
+  .mo-up1{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;min-height:44px;margin:-8px 0 -12px;padding:0;border:0;background:none;color:#BEC2C7;font:700 14px var(--font);cursor:pointer}
+  .mo-th{margin:0}
+  .mo-bonds{display:flex;flex-direction:column}
+}
+@media (hover:hover) and (min-width:1000px){
+  .mo-bar:hover .mo-pill{background:rgba(250,250,247,.08)}
+  .mo-bar[aria-pressed=true]:hover .mo-pill{background:rgba(250,250,247,.14)}
+  .mo-bar:hover .mo-tip{display:block;position:absolute;left:50%;top:-6px;z-index:3;width:max-content;max-width:220px;padding:6px 10px;border-radius:8px;transform:translate(-50%,-100%);
+    background:#FAFAF7;color:#1C1B15;font-size:12px;font-weight:700;line-height:1.35;text-align:left;white-space:normal;pointer-events:none}
 }
 
 /* version 63: the invoice number beside a client's name (the opened month, the panel, To chase, Which client?) */
