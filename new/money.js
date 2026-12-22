@@ -72,9 +72,9 @@ function moData() {
   const outs = (S.data.expenses || []).map(e => ({ k: "out", row: e.row, amount: num(e.amount), day: e.date || null, ev: txt(e.invoice) ? evOf(e.invoice, e.date) : e.date || null, gone: !!e.removed, e }));
   const dues = [];
   books.filter(x => live(x.b)).forEach(x => x.f.plan.forEach((p, n) => {
-    const dep = n === 0 && x.f.stage === "waiting", due = p.due || null;
+    const dep = n === 0 && x.f.stage === "waiting" && x.f.deposit > 0, due = p.due || null;      /* a custom package can have no deposit: then it is all one payment */
     dues.push({ k: "soon", amount: num(p.amount), due, day: due ? (due < today ? today : due) : null, ev: x.f.date, x, dep,
-      what: dep ? (x.f.next && x.f.next.what === "Rest of deposit" ? "Rest of deposit" : "Deposit") : "Final payment" });
+      what: dep ? (x.f.next && x.f.next.what === "Rest of deposit" ? "Rest of deposit" : "Deposit") : n || x.f.received > 0 ? "Final payment" : "Full payment" });
   }));
   return { books, ins, outs, dues };
 }
@@ -546,7 +546,7 @@ function openMoCard(row) {
   const step = (cls, name, when, amt) => "<li><i class=\"mo-dot " + cls + "\" aria-hidden=\"true\"></i><span><b>" + esc(name) + "</b><span>" + when + "</span></span><b>" + amt + "</b></li>";
   const dueWhen = e => { const h = e.dep && heldOf(b), late = moLate(e); if (late) return "<span class=\"mo-red\">" + esc(moCount(late.days, "day") + " late, due " + moLong(late.what === "Deposit" ? f.next.due : e.due)) + "</span>";
     if (h && h.ended) return "<span class=\"mo-amber\">" + esc("Overdue since " + moLong(h.day)) + "</span>"; return esc(e.due ? (e.due < todayIso() ? "Was due " : "Due ") + moLong(e.due) : "No date yet"); };
-  const bond = f.bond === "none" ? "" : step("grey", "Bond", esc(bondState(f)[1]), money(f.bond === "held" ? f.bondHeld : num(f.bondAmount)));
+  const bond = f.bond === "none" || f.bond === "due" && (f.past || f.cancelled) ? "" : step("grey", "Bond", esc(bondState(f)[1]), money(f.bond === "held" ? f.bondHeld : num(f.bondAmount)));
   const left = f.cancelled ? "Cancelled, owes nothing" : f.free ? "Free event" : f.owing > 0 ? money(f.owing) + " to go" : "All paid";
   show("mocard", "<h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">" + esc(b.client) + "</h2><p class=\"sub\">" + esc(moKind(b) + ", " + (f.date ? moLong(f.date) : "no date yet")) + "</p>" +
     moTwoHtml(f, " big") +
@@ -759,7 +759,7 @@ Object.assign(TAPS, {
   },
   "mo-gap": el => { const ix = +el.dataset.ix; Object.assign(S.mo, { zoom: phone() ? 1 : 2, off: null, view: "bars", pick: { key: "m" + ix, from: ixIso(ix), to: ixLast(ix), name: MONTHS[ixYm(ix)[1]] + " " + ixYm(ix)[0], ix, end: ix } }); keepFocus(moFill); scrollTo({ top: 0, behavior: lessMotion() ? "auto" : "smooth" }); },
   "mo-card": el => openMoCard(+el.dataset.row),
-  "mo-log": el => { const row = +el.dataset.row, b = (S.data.bookings || []).find(x => x.row === row), f = b && moneyOf(b); openPayment(row, f && f.next ? f.next.amount : null); },
+  "mo-log": el => { const row = +el.dataset.row, b = (S.data.bookings || []).find(x => x.row === row), f = b && moneyOf(b); openPayment(row, f && f.next ? f.next.amount || f.owing : null); },
   "mo-book": el => openClient(+el.dataset.row),
   "mo-by": el => { S.mo.by = el.dataset.by; S.mo.group = ""; keepFocus(moFill); },
   "mo-group": el => { S.mo.group = S.mo.group === el.dataset.g ? "" : el.dataset.g; keepFocus(moFill); },
