@@ -137,7 +137,7 @@ SCREENS.clients = {
   html() {
     /* version 51: the phone opens on the year wall (wall.js), the month grid is what a month opens into; the laptop keeps its
        filter panel, its month grid with ‹ › and its list, with the wall's keys and twelve months above the grid */
-    if (phone()) return "<div class=\"cols\" data-screen=\"clients\">" + wallHtml(true) + "<div class=\"list\" id=\"list\"></div></div>";
+    if (phone()) return "<div class=\"cols\" data-screen=\"clients\"><div id=\"tdl\"></div>" + wallHtml(true) + "<div class=\"list\" id=\"list\"></div></div>";      /* version 70: Today's line (today.js) */
     return "<div class=\"cols\" data-screen=\"clients\"><div class=\"panel wm-card lp\" id=\"panel\" aria-label=\"Filter the calendar\"></div>" +
       "<div class=\"cal\">" + wallHtml(false) + "<div id=\"clashes\"></div>" +
       "<div class=\"caltile\"><div class=\"mbar\"><h2 class=\"mlabel\" id=\"mlabel\" aria-live=\"polite\"></h2>" +
@@ -146,7 +146,8 @@ SCREENS.clients = {
       "<div class=\"czoom\"><div class=\"ccube\"><div class=\"cface c0\"><div class=\"grid\" id=\"grid\"></div><i class=\"cshade\"></i></div><div class=\"cface c1\" aria-hidden=\"true\" inert><div class=\"grid\" id=\"gridnext\"></div><i class=\"cshade\"></i></div></div></div></div></div></div>" +
       "<div class=\"list\" id=\"list\"></div></div>";
   },
-  fill(first) { drawFilter(); drawCal(); drawList(); if (first) swipeHint(); }
+  side: () => "<div class=\"td-side\" id=\"tdl\"></div>",           /* version 70: on a laptop, Today's line beside the title */
+  fill(first) { drawTodayLine(); drawFilter(); drawCal(); drawList(); if (first) swipeHint(); }
 };
 
 /* ---------- filter: a panel on a laptop, a sheet on the phone ---------- */
