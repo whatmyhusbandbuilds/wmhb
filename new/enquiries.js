@@ -576,7 +576,6 @@ function bkCxSave(id, part, words, undo) {
     (part.remove || []).forEach(e => { const r = data.payments.find(y => y.row === e.row); if (r) r.removed = todayIso(); });      /* version 69: Undo of Deposit in */
     if (m) { if (!part.remove) Object.assign(m, now); recount(data, m.invoice); }
   };
-  if (part.remove && held && held.id === id && held.pay === held.prefill) held.pay = held.prefill = "";      /* the box fills again with what is due now */
   if (sheetPart !== "steps") { save("saveClient", arg, change).then(res => { if (res && laOpen(id)) { openSheet(id, true, words); focusQuietly($("#dlg-title", dlg)); } }); return; }
   laSay(id, words, undo, "");
   const done = laNow(id, () => save("saveClient", arg, change).then(res => !!res));
@@ -671,7 +670,7 @@ function laStatus(row, status, keep, lost) {
     lostReason: cut ? txt(lost && lost.reason) : "", closedOn: cut ? (back ? lost.closedOn : todayIso()) : "", lostNote: cut ? txt(lost && lost.note) : "" };
   const get = () => { const x = enquiryAt(row); return x ? now(x) : before; };
   const set = v => { const x = enquiryAt(row); if (x && v) Object.assign(x, v); };
-  const arg = Object.assign({ row, name: txt(q.name), status }, keep ? { keep: true } : {}, cut && lost ? { reason: value.lostReason } : {}, cut && back ? { closedOn: lost.closedOn } : {}, value.lostNote ? { note: value.lostNote } : {});
+  const arg = Object.assign({ row, name: txt(q.name), status, was: before.status }, keep ? { keep: true } : {}, cut && lost ? { reason: value.lostReason } : {}, cut && back ? { closedOn: lost.closedOn } : {}, value.lostNote ? { note: value.lostNote } : {});
   return laNow(id, () => saveLatest("status" + row, "setEnquiryStatus", arg, value, get, set));
 }
 /** What a change can put back: the status and Last reached out as they are now, and why and when it was cancelled (version 55). */

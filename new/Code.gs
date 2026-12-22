@@ -248,6 +248,24 @@ function setUpLabels() {
   console.log(said);
   return said;
 }
+/**
+ * Version 71: run once from the editor after the deploy: an edit made by hand on the tracker then moves the stamp on
+ * (trackerChanged), so both phones follow it. Until it has been run, opening the app reads the whole tracker, as before (ready_).
+ * Running it again makes no second one.
+ */
+function setUpWatch() {
+  const there = ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'trackerChanged');
+  if (!there) ScriptApp.newTrigger('trackerChanged').forSpreadsheet(SHEET_ID).onChange().create();
+  PropertiesService.getScriptProperties().setProperty(READY.watched, 'yes');
+  moveStamp_();
+  const said = there ? 'The tracker was already watched.' : 'The tracker is watched: an edit made by hand shows in the app.';
+  console.log(said);
+  return said;
+}
+/** The tracker was edited by hand (Google doesn't run this for the script's own writes). */
+function trackerChanged() {
+  moveStamp_();
+}
 
 /** Run this to lock out an old link. It makes a new key and shows it in the Execution log. */
 function newKey() {
@@ -292,7 +310,8 @@ function doGet() {
 
 /** Reads need the key. Changes need the key and are done one at a time. */
 const READS = {
-  getData: () => { makeMissingFolders_(); checkSentEmails_(); return { data: read_() }; },      // version 36: missing designs folders; version 40: booking emails sent
+  changed: () => ({ stamp: stamp_() }),                      // version 71: asked every 20 seconds by an open page; opens nothing
+  getData: arg => ({ data: (!arg.fresh && ready_()) || read_() }),      // version 71: the ready copy, unless Refresh was tapped (fresh); only ever the tracker, never Drive or Gmail
   listDesignPictures: arg => listDesignPictures_(arg),
   getBriefPhotos: arg => getBriefPhotos_(arg),
   getDesignFiles: arg => getDesignFiles_(arg),
@@ -335,11 +354,14 @@ function doPost(e) {
 
     requireKey_(request.k);
     if (fn === 'followGmail') return json_({ ok: true, result: followGmail_(arg) });      // version 68: Gmail labels only, no lock
+    if (fn === 'lookSent') { checkSentEmails_(0, [].concat(arg.rows || [])); return json_({ ok: true, result: {} }); }      // version 71: no lock while Gmail is asked
     if (has_(READS, fn)) return json_({ ok: true, result: READS[fn](arg) });
     if (has_(CHANGES, fn)) return json_({ ok: true, result: withLock_(() => once_(arg, () => inSave_(() => CHANGES[fn](arg)))) });
     throw new Error('Unknown request.');
   } catch (err) {
-    return json_({ ok: false, error: String((err && err.message) || err) });
+    const out = { ok: false, error: String((err && err.message) || err) };
+    if (err && err.taken) { out.ask = err.ask; try { out.data = ready_() || read_(); } catch (e) { /* the page's next check brings it */ } }      // version 71: the other phone was first
+    return json_(out);
   }
 }
 
@@ -399,8 +421,9 @@ function inSave_(work) {
     tx_ = null;
     return result;
   } catch (err) {
-    const stuck = undoSave_(), said = String((err && err.message) || err);
-    throw new Error(stuck ? said + ' ' + stuck : said);
+    const stuck = undoSave_();
+    if (!stuck) throw err;
+    throw new Error(String((err && err.message) || err) + ' ' + stuck);
   }
 }
 /** Puts back every cell the save changed, newest first, then undoes what it did in Drive. Says what it couldn't put back. */
@@ -412,7 +435,7 @@ function undoSave_() {
     try { one.range.setNumberFormats(one.formats).setValues(one.values); } catch (err) { stuck.push(one.where); }
   });
   t.undo.reverse().forEach(work => { try { work(); } catch (err) { /* the rest is still undone */ } });
-  try { SpreadsheetApp.flush(); } catch (err) { /* nothing more to do */ }
+  try { if (t.cells.length) moveStamp_(); } catch (err) { /* nothing more to do */ }
   return stuck.length ? 'Some of it couldn’t be put back (' + stuck.join(', ') + '). Tell Aadil.' : '';
 }
 /** Something a save did in Drive (a new file or folder, a new name, a move), and how to undo it if the save fails. */
@@ -430,7 +453,7 @@ function once_(arg, work) {
   if (kept) {
     const result = JSON.parse(kept);
     result.again = true;                      // already saved: nothing was written this time
-    result.data = read_();
+    result.data = ready_() || read_();
     return result;
   }
   const result = work(), small = Object.assign({}, result);
@@ -508,7 +531,7 @@ function checkRules_(writes) {
 
 /**
  * Writes a save's cells: every value checked against its cell's rule first, then each run of side-by-side cells on a row in one
- * go. What each cell held before is kept, so a failure part way puts it all back (inSave_).
+ * go. What each cell held before is kept, so a failure part way puts it all back (inSave_). Version 71: then the stamp moves on.
  */
 function writeAll_(writes) {
   const list = (writes || []).filter(Boolean);
@@ -525,6 +548,7 @@ function writeAll_(writes) {
     });
     range.setNumberFormats([nextFormats]).setValues([nextValues]);   // the format first, so a plain-text cell keeps a phone number's leading 0
   });
+  moveStamp_();
 }
 
 /** One write as the value and number format its cell gets. format = the cell's format now. */
@@ -654,6 +678,60 @@ function today_() {
   return Utilities.formatDate(new Date(), book_().getSpreadsheetTimeZone(), 'yyyy-MM-dd');
 }
 
+/* ---------- two phones in step, and a ready copy (version 71) ----------
+   The stamp says which state of the tracker an answer is from. It is new after every write (writeAll_, once the cells are in), a
+   save that was put back, the public form and an edit made by hand (setUpWatch), and it ends with the day where the tracker is,
+   as the Status formulas change at midnight. An open page asks for it every 20 seconds (changed) and reads again when it isn't
+   the one it has. A new id each time, not a count: two changes at the same moment can never end up as one.
+   Every whole read leaves its answer in the script's cache, squeezed, with the stamp taken before it began, so a change made
+   while it was reading makes it old. getData gives that copy while its stamp is still the newest; if not, or when Google has
+   emptied the cache, the tracker is read. The copy is only ever given to a request with the key, as read_'s answer is. */
+const READY = { stamp: 'STAMP', watched: 'WATCHED', copy: 'ready copy', seconds: 21600 };
+/** The stamp as it is now: '' before the first one. Opens nothing but the script's own properties. */
+function stamp_() {
+  const kept = String(PropertiesService.getScriptProperties().getProperty(READY.stamp) || '').split(' ');      // the id and the tracker's time zone
+  return kept[1] ? kept[0] + ' ' + Utilities.formatDate(new Date(), kept[1], 'yyyy-MM-dd') : '';
+}
+/** What was written goes in first, so nobody can read the old cells under the new stamp. Gives back the new stamp. */
+function moveStamp_() {
+  SpreadsheetApp.flush();
+  PropertiesService.getScriptProperties().setProperty(READY.stamp, Utilities.getUuid() + ' ' + book_().getSpreadsheetTimeZone());
+  return stamp_();
+}
+/** The ready copy, if it is still the newest; null when it isn't, there is none, or edits by hand aren't watched yet (setUpWatch). */
+function ready_() {
+  try {
+    const kept = PropertiesService.getScriptProperties().getProperty(READY.watched) && CacheService.getScriptCache().get(READY.copy);
+    if (!kept) return null;
+    const data = JSON.parse(Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(kept), 'application/x-gzip')).getDataAsString());
+    if (data.stamp !== stamp_()) return null;
+    data.readAt = Date.now();
+    return data;
+  } catch (err) { return null; }               // the tracker is read instead
+}
+/** Keeps a whole read as the ready copy, unless something changed meanwhile or a part of the tracker couldn't be read. */
+function keepReady_(data) {
+  try {
+    if (data.problems.length || data.stamp !== stamp_()) return;
+    CacheService.getScriptCache().put(READY.copy, Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(JSON.stringify(data))).getBytes()), READY.seconds);
+  } catch (err) { /* no ready copy this time */ }
+}
+/**
+ * Every hour (labelGmail): a new ready copy, so the first open of the morning is quick too. If the tracker isn't as the copy had
+ * it (an edit Google didn't tell us of, such as one made by another program), the stamp moves on, so open pages follow.
+ */
+function freshCopy_() {
+  try {
+    const kept = ready_(), now = read_(), text = data => JSON.stringify(Object.assign({}, data, { readAt: 0 }));
+    if (kept && kept.stamp === now.stamp && text(kept) !== text(now)) { moveStamp_(); read_(); }
+  } catch (err) { /* the next open reads the tracker */ }
+}
+/** Why nothing was written when the other phone was first: the answer brings the tracker as it is now (doPost). ask = the page asks
+    whether to do it all the same. */
+const taken_ = (words, ask) => Object.assign(new Error(words), { taken: true, ask: !!ask });
+const dayWords_ = iso => iso === today_() ? ' today' : /^\d{4}-\d{2}-\d{2}$/.test(iso) ? ' on ' + Number(iso.slice(8)) + ' ' + MONTH_NAMES[Number(iso.slice(5, 7)) - 1] : '';
+const dayOf_ = value => isDate_(value) ? Utilities.formatDate(value, book_().getSpreadsheetTimeZone(), 'yyyy-MM-dd') : '';
+
 /* ---------- reading ---------- */
 
 /**
@@ -661,7 +739,7 @@ function today_() {
  * Anything the tracker is missing is listed in problems, and the rest is still read.
  */
 function read_(lists, problems) {
-  const timeZone = book_().getSpreadsheetTimeZone();
+  const stamp = stamp_() || moveStamp_(), timeZone = book_().getSpreadsheetTimeZone();
   const day = value => isDate_(value) ? Utilities.formatDate(value, timeZone, 'yyyy-MM-dd') : '';
   const wrong = problems || [];
   const tryTo = (work, otherwise) => {
@@ -674,8 +752,9 @@ function read_(lists, problems) {
   if (!dropdowns['Event type']) wrong.push('Could not find the dropdown lists on the Settings tab.');
   if (!all.packages.length) wrong.push('Could not find the packages on the Prices tab.');
 
-  return {
+  const data = {
     readAt: Date.now(),
+    stamp: stamp,                                          // version 71
     today: Utilities.formatDate(new Date(), timeZone, 'yyyy-MM-dd'),
     bookings: readBookings_(day, wrong),
     enquiries: tryTo(() => readEnquiries_(day, wrong), []),
@@ -691,6 +770,8 @@ function read_(lists, problems) {
     gmail: gmailReady_(),                                  // version 40: false until Aadil runs approveGmail
     problems: wrong
   };
+  keepReady_(data);
+  return data;
 }
 
 /*
@@ -738,12 +819,13 @@ function approveGmail() {
   GmailApp.getAliases();
   return 'Gmail is approved.';
 }
-/** Whether Gmail can be used yet: remembered for 6 hours once it can, asked again on each read until then. */
+/** Whether Gmail can be used yet: asked again on each read until it can, then remembered, so a read never waits on Gmail (version
+    71), until the hourly run finds it refused. */
 function gmailReady_() {
   try {
-    const cache = CacheService.getScriptCache();
-    if (cache.get('gmailOk')) return true;
-    GmailApp.getAliases(); cache.put('gmailOk', '1', 21600); return true;
+    const props = PropertiesService.getScriptProperties();
+    if (props.getProperty('GMAIL_OK')) return true;
+    GmailApp.getAliases(); props.setProperty('GMAIL_OK', 'yes'); return true;
   } catch (err) { return false; }
 }
 /**
@@ -771,7 +853,6 @@ function createBookingDraft_(arg) {
     const made = draftTo_(to, subject, plain, { htmlBody: html, attachments: attachments, name: EMAIL.from }, chainOf_(row, was, to));
     const by = arg.by === 2 || arg.by === 1 ? String(arg.by) : was.by;      // version 69: a page from before it sends none
     cell.text = emailCell_(Object.assign(was, { draft: made.id, thread: made.thread, draftAt: String(Date.now()), by: by })); writeValue_(cell);      /* a locked in draft's parts are kept */
-    SpreadsheetApp.flush();
     return { draft: made.id, thread: made.thread, reply: made.reply, data: read_() };
   } catch (err) {
     if (gmailRefused_(err)) throw new Error(EMAIL.notApproved);
@@ -806,7 +887,6 @@ function createBookedDraft_(arg) {
     const made = draftTo_(to, tidy_(arg.subject, 200) || BOOKED_SUBJECT, plain, options, ids.thread || chainOf_(row, ids, to));
     Object.assign(ids, { booked: made.id, bookedThread: made.thread, bookedAt: String(Date.now()), bookedSent: '' });
     cell.text = emailCell_(ids); writeValue_(cell);
-    SpreadsheetApp.flush();
     return { draft: ids.booked, thread: made.thread, reply: made.reply, data: read_() };
   } catch (err) {
     if (gmailRefused_(err)) throw new Error(EMAIL.notApproved);
@@ -823,17 +903,20 @@ function bookedSentDay_(ids, zone, to, us) {
   return mine.length ? Utilities.formatDate(mine[mine.length - 1].getDate(), zone, 'yyyy-MM-dd') : '';
 }
 /**
- * On a read, at most every 5 minutes (version 68: and every hour by labelGmail, always = true): each booking with a draft's thread
- * and no "Invoice sent" date gets the date its email went, once that thread has it, and its two PDFs are filed. Quiet when it can't.
+ * Every hour by labelGmail (stop = when to stop, version 71), after a save that moves a client on (followGmail_), at most every 5
+ * minutes, and when the app opens or comes back with a draft waiting (lookSent, version 71: only = those bookings' rows); never on a
+ * read, as it can wait on Gmail and Drive (version 71). Each booking with a draft's thread and no "Invoice sent" date gets the date
+ * its email went, once that thread has it, and its two PDFs are filed. Quiet when it can't. Gives back true when it stopped before
+ * the end.
  * Version 68: the booking email can be a reply in the enquiry's chain, whose first message is the alert itself, so the sent email
  * is the one from us, to the booking's Email, sent after the draft was made (draftAt, when kept), with a PDF attached.
  * Version 69, in the hourly run only: when the kept thread has no sent invoice (the email went from another chain, finished by
  * hand), the first email from us to the booking's Email with a PDF named with its invoice number (sentByInvoice_).
  */
-function checkSentEmails_(always) {
+function checkSentEmails_(stop, only) {
   try {
     const cache = CacheService.getScriptCache();
-    if (!always) {
+    if (!stop && !only) {
       if (cache.get('sentChecked')) return;
       cache.put('sentChecked', '1', 300);
     }
@@ -845,32 +928,45 @@ function checkSentEmails_(always) {
     const emails = clients.sheet.getRange(first, need_(clients, 'Email'), count, 1).getDisplayValues();
     const invoices = money.sheet.getRange(first, need_(money, 'Invoice no.'), count, 1).getDisplayValues().map(v => String(v[0]).trim());
     const address = i => String(emails[i][0]).trim().toLowerCase();
-    let lists = null, us = null;
+    let us = null;
     for (let i = 0; i < count; i++) {
       const part = emailIds_(ids[i][0]), to = address(i);
-      if (!part.thread && !part.booked) continue;
+      if ((!part.thread && !part.booked) || (only && !only.includes(first + i))) continue;
+      if (stop && Date.now() > stop) return true;
       try { us = us || us_(); } catch (err) { return; }
       if (part.booked && !part.bookedSent) {                 /* version 41: the You're booked draft, once it has gone */
         let day = '';
         try { day = bookedSentDay_(part, zone, to, us); } catch (err) { if (gmailRefused_(err)) return; }
-        if (day) { lists = lists || lists_(); part.bookedSent = day; writeValue_(checked_(money, first + i, [{ heading: EMAIL.heading, type: 'text', text: emailCell_(part) }], lists)[0]); }
+        if (day) noteSent_(first + i, 'booked', part.booked, day);
       }
       const thread = part.thread;
       if (!thread || String(sent[i][0]).trim()) continue;
       let message = null;
       try { const found = GmailApp.getThreadById(thread); message = found ? sentInvoice_(found, to, Number(part.draftAt) || 0, us) : null; }
       catch (err) { if (gmailRefused_(err)) return; /* the thread is gone */ }
-      if (!message && always) {
+      if (!message && stop) {
         const others = invoices.filter((n, j) => j !== i && n && address(j) === to);      // another booking's on the same address
         try { message = sentByInvoice_(to, invoices[i], others, us); } catch (err) { if (gmailRefused_(err)) return; }
       }
       if (!message) continue;
-      fileInvoices_(first + i, message);                 // never stops the date being written
-      lists = lists || lists_();
-      writeValue_(checked_(money, first + i, [{ heading: EMAIL.sent, type: 'date', text: Utilities.formatDate(message.getDate(), zone, 'yyyy-MM-dd') }], lists)[0]);
+      if (noteSent_(first + i, 'draft', part.draft, Utilities.formatDate(message.getDate(), zone, 'yyyy-MM-dd'))) fileInvoices_(first + i, message);      // the date first, so two at once never file them twice
     }
-    SpreadsheetApp.flush();
-  } catch (err) { /* reading never fails for this */ }
+  } catch (err) { /* the next hour tries again */ }
+}
+/**
+ * Version 71: writes the day an email went, under the lock, which is never held while Gmail is asked. The cells are read again first:
+ * the other phone may have written the day, or made the draft again, meanwhile. which = 'draft' or 'booked', id = that draft's. True
+ * when it wrote.
+ */
+function noteSent_(row, which, id, day) {
+  return withLock_(() => {
+    const booked = which === 'booked', items = [{ heading: EMAIL.heading, type: 'text', text: '' }, { heading: EMAIL.sent, type: 'date', text: day }];
+    const cells = checked_(sideTab_(TAB.money), row, items, lists_()), ids = emailIds_(cells[0].cell.getDisplayValue());
+    if (ids[which] !== id || (booked ? ids.bookedSent : String(cells[1].cell.getDisplayValue()).trim())) return false;
+    if (booked) cells[0].text = emailCell_(Object.assign(ids, { bookedSent: day }));
+    writeValue_(cells[booked ? 0 : 1]);
+    return true;
+  });
 }
 /** Version 68: the booking email as it went: from us, to the client, not before its draft was made (since, when kept), with a PDF. */
 function sentInvoice_(thread, to, since, us) {
@@ -1090,7 +1186,7 @@ function labelMembers_(label) {
  * Gives back the counts: {label: {add, off}}, archive, inbox, unread (left in the inbox until read), cut.
  */
 function labelRun_(how) {
-  const dry = !!how.dry, only = how.only || '', started = Date.now(), stop = started + GMAIL.minutes * 60000;
+  const dry = !!how.dry, only = how.only || '', started = Date.now(), stop = how.stop || started + GMAIL.minutes * 60000;
   const store = PropertiesService.getScriptProperties(), saved = store.getProperties(), last = Number(saved['gm last']) || 0;
   const us = us_(), labels = gmailLabels_(!dry), every = gmailClients_(), list = every.list;
   const names = Object.keys(labels), members = {}, threads = new Map();
@@ -1210,16 +1306,23 @@ function labelRun_(how) {
   return { counts: counts, archive: archive.length, inbox: inbox.length, unread: Object.keys(wait).reduce((n, key) => n + wait[key].length, 0), cut: cut };
 }
 
-/** The hourly run (setUpLabels): every client's labels, then "Invoice sent" for booking emails that have gone. Logs counts only. */
+/**
+ * The hourly run (setUpLabels): a new ready copy (version 71), every client's labels, "Invoice sent" for booking emails that have
+ * gone, and missing designs folders. All of it stops at 4 minutes, and the rest carries on the next hour. Logs counts only.
+ */
 function labelGmail() {
+  const stop = Date.now() + GMAIL.minutes * 60000;
+  freshCopy_();
   try {
-    const done = labelRun_({});
+    const done = labelRun_({ stop: stop });
     const changes = Object.keys(done.counts).reduce((n, name) => n + done.counts[name].add + done.counts[name].off, 0);
     console.log('Gmail labels: ' + changes + ' label changes, ' + done.archive + ' archived, ' + done.unread + ' left in the inbox until read, ' + done.inbox + ' back to the inbox.' + (done.cut ? ' Stopped at 4 minutes; the rest carries on next hour.' : ''));
-    if (!done.cut) checkSentEmails_(true);
+    if (!done.cut && checkSentEmails_(stop)) console.log('Sent emails: stopped at 4 minutes; the rest carries on next hour.');
   } catch (err) {
+    if (gmailRefused_(err)) PropertiesService.getScriptProperties().deleteProperty('GMAIL_OK');
     console.error('Gmail labels stopped: ' + (gmailRefused_(err) ? 'Gmail isn’t approved.' : 'something went wrong (' + String((err && err.name) || 'error') + ').'));
   }
+  makeMissingFolders_(stop);
 }
 /** Run from the editor before the first real run: what labelGmail would change, as counts by label. Changes nothing. */
 function previewLabels() {
@@ -1234,7 +1337,8 @@ function previewLabels() {
 }
 /**
  * After a save that changes a stage, the page asks for that client's labels: arg = {row, id} for a booking, or {enquiry: {row, name}}.
- * Its own request, sent once the save is answered, so Gmail never fails or slows the save. Says nothing either way.
+ * Its own request, sent once the save is answered, so Gmail never fails or slows the save. Says nothing either way. Version 71: a new
+ * booking's designs folder is made here too, and sent emails looked for, so Drive can't hold up a save either.
  */
 function followGmail_(arg) {
   try {
@@ -1248,6 +1352,8 @@ function followGmail_(arg) {
     }
     if (key) labelRun_({ only: key });
   } catch (err) { /* the hourly run catches up */ }
+  makeMissingFolders_();
+  checkSentEmails_();
   return { ok: true };
 }
 
@@ -1596,6 +1702,7 @@ function enquire_(arg) {
     place('Status', 'New', 'General');
     if (tab.col['Got in touch by']) place('Got in touch by', 'Website form', 'General');
     sheet.getRange(row, firstCol, 1, width).setNumberFormats([formats]).setValues([values]);
+    try { moveStamp_(); } catch (err) { /* the enquiry is in; the hourly run moves it on */ }      // version 71: no ready copy is made here, as the visitor would wait for it
   });
 
   if (String(arg.copy) !== 'true') {                   // copy: true = the page's second send, a copy of an enquiry the current back end has already saved and alerted (version 33)
@@ -1667,31 +1774,15 @@ function emailAlert_(enquiry) {
     one of the Settings "Lost reason" list; closedOn: with keep, the Closed on day an Undo puts back. note (version 66): the words
     typed with Other. Call with the lock held. */
 function setEnquiryStatus_(arg) {
-  const status = String(arg.status || '').trim(), row = Number(arg.row);
-  const lists = lists_();
+  const status = String(arg.status || '').trim(), lists = lists_();
   const onSettings = lists['Enquiry status'] && lists['Enquiry status'].length ? lists['Enquiry status'] : ENQUIRY_STATUSES;
   if (!ENQUIRY_STATUSES.includes(status) || !onSettings.includes(status)) throw new Error('"' + status + '" is not an enquiry status on the Settings tab.');
 
-  const tab = enquiryTab_(), sheet = tab.sheet;
-  if (!(row > 1 && row <= sheet.getLastRow())) throw new Error('That enquiry is no longer there. Press Refresh.');
-  const line = sheet.getRange(row, 1, 1, tab.width);
-  const values = line.getValues()[0], formulas = line.getFormulas()[0];
-  const cell = heading => values[tab.col[heading] - 1];
-
-  if (String(cell('Name')).trim() !== String(arg.name).trim()) throw new Error('The enquiries have moved. Press Refresh and try again.');
-  if (String(cell('What happened')).trim() === 'Moved to bookings' || String(cell('Booking ID')).trim()) {
-    throw new Error('This enquiry is already booking ' + (String(cell('Booking ID')).trim() || 'on the Clients tab') + '. Change it on the Clients tab.');
-  }
-  ['Status', 'What happened', 'Booking ID'].forEach(heading => {
-    if (formulas[tab.col[heading] - 1]) throw new Error(heading + ' on the Enquiries tab holds a formula, so nothing was changed.');
-  });
-
+  const open = openEnquiry_(arg, status), tab = open.tab, cell = open.cell, row = open.row;
   const booking = status === 'Waiting on deposit' ? planBooking_(bookingFromEnquiry_(cell, arg.eventDate, lists), lists) : { id: '', row: 0, invoice: '', writes: [] };
   const skipped = [], chain = booking.row && tab.col[GMAIL.thread] ? String(cell(GMAIL.thread)).trim() : '';      // version 68: the enquiry's chain goes with it
   writeAll_(booking.writes.concat(closeWrites_(tab, row, status, booking.id, { keep: arg.keep === true, reason: arg.reason, closedOn: arg.closedOn, note: arg.note, lists: lists, skipped: skipped }),
     booking.row ? chainWrites_(booking.row, chain, lists) : []));      // version 47: the booking and the enquiry, all or nothing
-  if (booking.row) folderAtBooking_(booking.row);
-  SpreadsheetApp.flush();
   return { id: booking.id, row: booking.row, invoice: booking.invoice, skipped: skipped, data: read_(lists) };
 }
 
@@ -1712,7 +1803,6 @@ function reachedOut_(arg) {
   if (text !== '') checkValue_(REACHED, 'date', text, {});
   const before = cell(REACHED), was = isDate_(before) ? Utilities.formatDate(before, book_().getSpreadsheetTimeZone(), 'yyyy-MM-dd') : '';
   writeValue_({ cell: sheet.getRange(row, column), type: 'date', text: text, heading: REACHED });
-  SpreadsheetApp.flush();
   return { lastReached: text, was: was, data: read_() };
 }
 
@@ -1734,7 +1824,6 @@ function saveEnquiryNotes_(arg) {
   if (now === text) return { notes: text };
   if (now !== String(arg.was == null ? '' : arg.was)) return { conflict: true, notes: now };
   writeValue_({ cell: sheet.getRange(row, column), type: 'lines', text: text, heading: CALL_NOTES });
-  SpreadsheetApp.flush();
   return { notes: text };
 }
 /** Version 59: call notes as the cell keeps them: line endings made "\n", no control characters but new lines and tabs, nothing
@@ -1777,7 +1866,6 @@ function addEnquiry_(arg) {
   /* Received = now, in the same format as the public form's rows; the whole row goes in as one save (version 47) */
   const writes = checked_(tab, row, typed.concat(contact, [{ heading: 'Status', type: 'text', text: 'New' }, { heading: 'Received', type: 'now', text: 'now' }]), lists);
   writeAll_(writes);
-  SpreadsheetApp.flush();
   return { row: row, data: read_(lists) };
 }
 
@@ -1812,21 +1900,25 @@ function newerItems_(tab, items, skipped) {
 }
 
 /**
- * The enquiry row that a booking is being made from (Keen on the client sheet), checked: still there, the same name,
- * not booked already, no formulas in the cells that close it. Gives back {tab, row, cell}.
+ * The enquiry row that a booking is being made from (Keen on the client sheet) or whose status changes, checked: still there, the same
+ * name, no formulas in the cells that close it, not booked already, and not cancelled since the page read it (version 71: given.was =
+ * the status it had there). Gives back {tab, row, cell}.
  */
-function openEnquiry_(given) {
+function openEnquiry_(given, status) {
   const tab = enquiryTab_(), row = Number(given && given.row);
   if (!(row > 1 && row <= tab.sheet.getLastRow())) throw new Error('That enquiry is no longer there. Press Refresh.');
   const line = tab.sheet.getRange(row, 1, 1, tab.width), values = line.getValues()[0], formulas = line.getFormulas()[0];
   const cell = heading => tab.col[heading] ? values[tab.col[heading] - 1] : '';
   if (String(cell('Name')).trim() !== String(given.name).trim()) throw new Error('The enquiries have moved. Press Refresh and try again.');
-  if (String(cell('What happened')).trim() === 'Moved to bookings' || String(cell('Booking ID')).trim()) {
-    throw new Error('This enquiry is already booking ' + (String(cell('Booking ID')).trim() || 'on the Clients tab') + '.');
-  }
   ['Status', 'What happened', 'Booking ID'].forEach(heading => {
     if (formulas[tab.col[heading] - 1]) throw new Error(heading + ' on the Enquiries tab holds a formula, so nothing was changed.');
   });
+  if (String(cell('What happened')).trim() === 'Moved to bookings' || String(cell('Booking ID')).trim()) {
+    throw taken_('This enquiry is already booking ' + (String(cell('Booking ID')).trim() || 'on the Clients tab') + '.');
+  }
+  if (String(cell('Status')).trim() === 'Cancelled' && (status === 'Cancelled' || (status && has_(given, 'was') && given.was !== 'Cancelled'))) {
+    throw taken_('Already cancelled' + dayWords_(dayOf_(cell(LOST.closed))) + '.');
+  }
   return { tab: tab, row: row, cell: cell };
 }
 
@@ -1911,8 +2003,6 @@ function addBooking_(arg) {
   const more = chainWrites_(booking.row, from ? String(from.cell(GMAIL.thread)).trim() : '', lists)
     .concat(hold ? checked_(bookingTab_(TAB.money), booking.row, [{ heading: HOLD_UNTIL, type: 'date', text: hold }], lists) : []);
   writeAll_(booking.writes.concat(from ? closeWrites_(from.tab, from.row, 'Waiting on deposit', booking.id, { lists: lists }) : [], more));      // version 47: all or nothing
-  folderAtBooking_(booking.row);
-  SpreadsheetApp.flush();
   return { id: booking.id, row: booking.row, invoice: booking.invoice, data: read_(lists) };
 }
 
@@ -1923,14 +2013,6 @@ function nextNumber_(prefix, used, shown) {
   used.forEach(value => { const m = pattern.exec(String(value).trim()); if (m) highest = Math.max(highest, Number(m[1])); });
   const onSettings = pattern.exec(String(shown).trim());
   return onSettings && Number(onSettings[1]) > highest ? String(shown).trim() : prefix + '-' + ('0000' + (highest + 1)).slice(-Math.max(4, String(highest + 1).length));
-}
-
-/** Writes one booking (see planBooking_), then makes its designs folder. */
-function newBooking_(fields, lists, times, free) {
-  const booking = planBooking_(fields, lists, times, free);
-  writeAll_(booking.writes);
-  folderAtBooking_(booking.row);
-  return booking;
 }
 
 /**
@@ -2099,7 +2181,6 @@ function amount_(value, label) {
 function addPayment_(arg) {
   const lists = lists_(), lines = paymentLines_(arg);
   const row = addRows_(listTab_(TAB.payments), PAYMENT_FIELDS, lines, lists);
-  SpreadsheetApp.flush();
   return { row: row, rows: lines.map((line, i) => row + i), data: read_(lists) };
 }
 
@@ -2129,7 +2210,6 @@ function addExpense_(arg) {
   checkRules_(plan.writes);                  // each cell's own rules, before anything goes to Drive
   if (got.photo) plan.writes.find(write => write.heading === RECEIPTS.link).text = saveReceipt_(got.photo, line['Date'], line['What'], line['Amount']).getUrl();
   writeAll_(plan.writes);
-  SpreadsheetApp.flush();
   return { row: plan.first, rows: [plan.first], skipped: got.skipped, data: read_(lists) };
 }
 
@@ -2159,7 +2239,6 @@ function saveExpense_(arg) {
   checkRules_(writes);
   if (got.photo) writes.find(write => write.heading === RECEIPTS.link).text = saveReceipt_(got.photo, line['Date'], line['What'], line['Amount']).getUrl();
   writeAll_(writes);
-  SpreadsheetApp.flush();
 
   /* Then the receipt in Drive follows the date, what and amount. It never stops the save: if it can't, the app says so. */
   let note = '';
@@ -2445,7 +2524,6 @@ function testReceiptReading() {
 function removeEntries_(arg) {
   const lists = lists_();
   writeAll_(removeWrites_(arg.entries, arg.restore, lists, 3));
-  SpreadsheetApp.flush();
   return { data: read_(lists) };
 }
 
@@ -2520,6 +2598,10 @@ function enquiryRow_(arg) {
  * An enquiry: arg = {kind: 'enquiry', row, name, and any of source, status, eventDate, reason}. Waiting on deposit makes the
  *   booking, as setEnquiryStatus does, with the new source if one is given; Cancelled keeps the reason, as setEnquiryStatus does.
  * Version 55, a booking also takes review: one of the Settings "Review" list, for the Videos tab's Review cell.
+ * Version 71, never over the other phone's save: known = the rows of the payments on the page's screen, was = {heading: what the page
+ * had} for the cells being changed. Nothing is written when the booking is cancelled already, its bond is back already, the same payment
+ * went in within 3 days and isn't in known (the page asks; another: true logs it all the same), or a cell no longer holds what the page
+ * had. The reason comes with the tracker as it is now (taken_).
  */
 function saveClient_(arg) {
   const lists = lists_();
@@ -2536,6 +2618,8 @@ function saveClient_(arg) {
     onClients.push({ heading: 'Event date', type: 'date', text: date });
   }
   if (arg.cancel && arg.restore) throw new Error('A booking can be cancelled or set back, not both at once.');
+  const cancelled = (arg.cancel || arg.restore) && /^yes$/i.test(String(clients.sheet.getRange(row, need_(clients, 'Cancelled')).getDisplayValue()).trim());
+  if (arg.cancel && cancelled) throw taken_('Already cancelled' + dayWords_(clients.col[CANCELLED_ON] ? dayOf_(clients.sheet.getRange(row, clients.col[CANCELLED_ON]).getValue()) : '') + '.');
   if (arg.cancel) {
     const keep = arg.cancel.keep && typeof arg.cancel.keep === 'object' ? arg.cancel.keep : null, given = v => String(v == null ? '' : v).trim();
     const reason = tidy_(arg.cancel.reason, 330), none = !!keep && given(arg.cancel.refund) === '', refund = Number(arg.cancel.refund);      /* version 55: room for a picked Lost reason and the box's 300 */
@@ -2548,7 +2632,7 @@ function saveClient_(arg) {
     onClients.push.apply(onClients, newerItems_(clients, [{ heading: CANCELLED_ON, type: 'date', text: on }], skipped));
   }
   if (arg.restore) {
-    if (!/^yes$/i.test(String(clients.sheet.getRange(row, need_(clients, 'Cancelled')).getDisplayValue()).trim())) throw new Error('It isn’t cancelled.');
+    if (!cancelled) throw taken_('It isn’t cancelled.');
     Object.keys(CANCEL_FIELDS).forEach(heading => onClients.push({ heading: heading, type: CANCEL_FIELDS[heading], text: '' }));
     onClients.push.apply(onClients, newerItems_(clients, [{ heading: CANCELLED_ON, type: 'date', text: '' }], skipped));
   }
@@ -2592,13 +2676,37 @@ function saveClient_(arg) {
   let lines = [], first = 0;
   if (Array.isArray(arg.payments) && arg.payments.length) {
     lines = paymentLines_({ invoice: invoice, payments: arg.payments });
+    notPaidYet_(invoice, lines, arg.another ? null : arg.known);
     const plan = planRows_(listTab_(TAB.payments), PAYMENT_FIELDS, lines, lists);
     writes = writes.concat(plan.writes); first = plan.first;
   }
   if (!writes.length && !skipped.length) throw new Error('There is nothing to save.');
+  if (arg.was) unchanged_(writes, arg.was);
   writeAll_(writes);
-  SpreadsheetApp.flush();
   return { rows: lines.map((line, i) => first + i), skipped: skipped, data: read_(lists) };
+}
+
+/** Throws when the other phone logged one of these payments first, or gave the bond back (see saveClient_). */
+function notPaidYet_(invoice, lines, known) {
+  const since = dayOf_(new Date(Date.now() - 3 * 86400000)), paid = readPayments_(dayOf_, []).filter(p => p.invoice === invoice && !p.removed);
+  const held = paid.reduce((sum, p) => sum + (p.what === 'Bond in' ? p.amount : p.what === 'Bond back' ? -p.amount : 0), 0);
+  lines.forEach(line => {
+    const what = line['What'], amount = Number(line['Amount']), same = paid.filter(p => p.what === what), last = same[same.length - 1];
+    if (what === 'Bond back' && last && held < amount - 0.005) throw taken_('This bond was already given back' + dayWords_(last.date) + '.');
+    const twin = Array.isArray(known) && same.find(p => Math.abs(p.amount - amount) < 0.005 && p.date >= since && !known.includes(p.row));
+    if (twin) throw taken_('A $' + String(amount % 1 ? amount.toFixed(2) : amount).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + ' ' + (what === 'Hire' ? (same.length > 1 ? 'payment' : 'deposit') : what === 'Bond in' ? 'bond' : 'bond back') + ' was already logged' + dayWords_(twin.date) + '.', true);
+  });
+}
+/** Throws when a cell about to be written no longer holds what the page had (was, as read_ gave it), nor already what is to go in it. */
+function unchanged_(writes, was) {
+  const plain = value => String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
+  const now = write => write.type === 'date' ? dayOf_(write.cell.getValue()) : plain(write.type === 'time' ? write.cell.getDisplayValue() : write.cell.getValue());
+  const changed = writes.filter(w => has_(was, w.heading) && now(w) !== plain(was[w.heading]) && now(w) !== plain(w.text));
+  if (!changed.length) return;
+  throw taken_('Not saved, as the tracker has changed since you opened this. ' + changed.map(w => {
+    const shown = plain(w.cell.getDisplayValue().trim().replace(/\n+/g, ', '));
+    return (w.heading === HOLD_UNTIL ? 'Deposit due is' : w.heading === 'Notes' ? 'The notes are' : w.heading + ' is') + ' now ' + (shown ? '“' + (shown.length > 300 ? shown.slice(0, 300) + '…' : shown) + '”' : 'empty');
+  }).join(', ') + '. Yours is still here: tap again to save it.');
 }
 
 /** Confirm on an enquiry's sheet: how they got in touch, and its status. Call with the lock held. */
@@ -2608,7 +2716,7 @@ function saveEnquiry_(arg, lists) {
   if (status) {
     const onSettings = lists['Enquiry status'] && lists['Enquiry status'].length ? lists['Enquiry status'] : ENQUIRY_STATUSES;
     if (!ENQUIRY_STATUSES.includes(status) || !onSettings.includes(status)) throw new Error('"' + status + '" is not an enquiry status on the Settings tab.');
-    const open = openEnquiry_(arg);
+    const open = openEnquiry_(arg, status);
     row = open.row; cell = open.cell;
   } else {
     row = enquiryRow_(arg);
@@ -2626,8 +2734,6 @@ function saveEnquiry_(arg, lists) {
   }
   const skipped = [];
   writeAll_(writes.concat(booking.writes || [], status ? closeWrites_(tab, row, status, booking.id, { reason: arg.reason, lists: lists, skipped: skipped }) : []));      // version 47: all or nothing
-  if (booking.row) folderAtBooking_(booking.row);
-  SpreadsheetApp.flush();
   return { id: booking.id, row: booking.row, invoice: booking.invoice, skipped: skipped, data: read_(lists) };
 }
 
@@ -2787,14 +2893,11 @@ function clientFolder_(row, designs) {
 }
 
 /**
- * Version 36: the client's designs folder is made as soon as the booking is (Aadil: it should already be there when the client
- * goes from enquiry to Waiting on deposit). It never stops the booking: if it fails, the next read tries again.
+ * Version 36: each live booking whose Photos link is empty gets its designs folder, a few at a time (Aadil: it should already be
+ * there when the client goes from enquiry to Waiting on deposit). Quiet when it can't. Version 71: made just after the save that
+ * makes the booking (followGmail_) and every hour (stop = when to stop), never in a read or a save, as Drive can be slow to answer.
  */
-function folderAtBooking_(row) {
-  try { SpreadsheetApp.flush(); const place = clientFolder_(row, sideTab_(TAB.designs)); place.keepLink(); } catch (err) { /* the next read makes it */ }
-}
-/** On a read (getData): each live booking whose Photos link is empty gets its folder, a few at a time. Quiet when it can't. */
-function makeMissingFolders_() {
+function makeMissingFolders_(stop) {
   try {
     if (!PropertiesService.getScriptProperties().getProperty('DESIGNS_FOLDER')) return;
     const clients = bookingTab_(TAB.clients), designs = sideTab_(TAB.designs);
@@ -2805,11 +2908,11 @@ function makeMissingFolders_() {
     const links = designs.sheet.getRange(first, designs.col['Photos link'], count, 1).getDisplayValues();
     let made = 0;
     for (let i = 0; i < count && made < 8; i++) {
+      if (stop && Date.now() > stop) break;
       if (!String(names[i][0]).trim() || String(links[i][0]).trim() || /^yes$/i.test(String((cancelled[i] || [''])[0]).trim())) continue;
       try { const place = clientFolder_(first + i, designs); place.keepLink(); made++; } catch (err) { /* no invoice number yet, and so on */ }
     }
-    if (made) SpreadsheetApp.flush();
-  } catch (err) { /* reading never fails for a folder */ }
+  } catch (err) { /* the next hour tries again */ }
 }
 
 /** The folder Designs > Photos link points to, if it sits directly inside the designs folder; null otherwise. Makes nothing. */
@@ -2884,7 +2987,6 @@ function saveDesignFile_(arg) {
   if (was && was !== file.getId()) {
     try { const old = DriveApp.getFileById(was); if (inFolder_(old, place.folder)) old.setTrashed(true); } catch (err) { /* already gone: nothing to bin */ }
   }
-  SpreadsheetApp.flush();
   return { id: file.getId(), added: designDay_(file) };
 }
 
@@ -2982,7 +3084,7 @@ function linkDesignFile_(arg) {
   if (!file || file.isTrashed() || !inFolder_(file, folder)) throw new Error('That picture is no longer in the client’s folder. Press Refresh and try again.');
   if (boardFile_(file) || !/^image\/(jpeg|png)$/.test(String(file.getMimeType()))) throw new Error('That file is not a picture the app can use. Pick a PNG or a JPG.');
   const cell = checked_(designs, row, [{ heading: part.heading, type: 'text', text: file.getUrl() }], lists_())[0];
-  writeValue_(cell); SpreadsheetApp.flush();
+  writeValue_(cell);
   return { id: file.getId(), added: designDay_(file) };
 }
 
