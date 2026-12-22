@@ -2604,6 +2604,8 @@ dialog.dkw{--paper:#F4F1E7;--pline:rgba(28,27,21,.16);--pmute:rgba(28,27,21,.66)
 
 /* ---------- version 72: the action line, Open and Closed, and Details (Aadil, 22 Dec 2026) ---------- */
 .tl-head.ph{align-items:center}
+.tl-head:has(.en-sw){column-gap:8px}
+.tl-head:has(.en-sw) .tl-pick{padding-right:0}
 .tl-head .en-sw{margin-left:auto}
 .en-sw{flex:none;display:flex;align-items:center;gap:7px;min-height:44px;padding:0;border:0;border-radius:12px;background:none;box-shadow:none;color:var(--mute);font:800 14px var(--font);white-space:nowrap;text-shadow:none}
 .en-sw[aria-checked=true]{color:var(--text)}
@@ -2637,7 +2639,8 @@ div.en-c{display:block;padding:0}
 .en-s{align-items:center;gap:10px;min-height:54px;padding:7px 12px 8px 8px;border-radius:14px}
 .en-s .tl-box{flex-basis:40px;padding:3px 0;border-width:1.5px;border-radius:9px}
 .en-s .tl-box b{font-size:16px}
-.en-s .tl-box span{font-size:11.5px}
+.en-s .tl-box span{font-size:11.5px;line-height:12px;white-space:nowrap}
+.en-s .tl-box .en-7{font-size:10px;letter-spacing:-.02em}      /* "no date", "May ’28": seven letters stay on one line */
 .en-s .tl-mid{gap:0}
 .en-n{display:flex;align-items:baseline;gap:8px}
 .en-s .tl-n{flex:1;min-width:0;min-height:0;padding:0;font-size:16px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -2668,7 +2671,7 @@ div.en-c{display:block;padding:0}
 .et-pad .act{margin-top:10px;padding:0}
 .act-b,.act-e{display:flex;align-items:flex-start;gap:8px;width:100%;min-height:44px;padding:11px;box-sizing:border-box;border:1px solid rgba(250,250,247,.14);border-radius:12px;background:#121214;box-shadow:none;color:var(--text);font:800 15px/20px var(--font);text-align:left;text-shadow:none}
 .act-b.none{border-color:rgba(241,194,45,.55);color:#F1C22D}
-.shut .act-b{border-color:rgba(250,250,247,.09);color:#A3A7AD}
+.shut .act-b,.act-b.shut{border-color:rgba(250,250,247,.09);color:#A3A7AD}
 .act-b span{flex:1;min-width:0;overflow-wrap:anywhere}
 .act-i{flex:none;margin-top:2px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .act-e{padding:10.5px;border:1.5px solid #F1C22D;background:#0B0B0C;cursor:text}
@@ -2710,5 +2713,7 @@ div.en-c{display:block;padding:0}
 .toast button{flex:none;min-height:44px;margin:0;padding:0 10px;border:0;border-radius:8px;background:none;box-shadow:none;color:#1C1B15;font:900 15px var(--font);text-decoration:underline;text-shadow:none}
 .toast button:focus-visible{outline:2px solid #1C1B15;outline-offset:-4px}
 @media (prefers-reduced-motion:reduce){.en-sw i,.en-sw i::after{transition:none}}
-/* the smallest phones: the number under the title, the four spans two by two */
-@media (max-width:359px){.tl-head:has(.en-sw){column-gap:4px}.tl-head:has(.en-sw) .tl-pick{padding-right:0}.tl-head .en-sw{gap:5px}.tl-head .tl-open:has(+.en-sw){order:1;flex-basis:100%}.dt-4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* the title, the number and Details on one row from 375 up; the number under the title below that. The four spans two by two on the smallest */
+@media (max-width:389px){.tl-head:has(.en-sw){column-gap:4px}.tl-head .en-sw{gap:5px}}
+@media (max-width:374px){.tl-head .tl-open:has(+.en-sw){order:1;flex-basis:100%}}
+@media (max-width:359px){.dt-4{grid-template-columns:repeat(2,minmax(0,1fr))}}

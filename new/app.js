@@ -448,11 +448,11 @@ function keepFocus(fn) {
   const a = document.activeElement, id = a && a.dataset && a.dataset.fid, at = a && a.tagName === "TEXTAREA" ? [a.selectionStart, a.selectionEnd] : null; fn();
   if (id) { const el = document.querySelector("[data-fid=\"" + id + "\"]"); if (el) { focusQuietly(el); if (at && el.tagName === "TEXTAREA") el.setSelectionRange(at[0], at[1]); } }      /* never scrolls: a plain focus() scrolled a swiped row's box sideways in WebKit (version 22); a box typed in keeps its place (version 69) */
 }
-/* How the last thing was done: by a key, or by a touch or a click. Focus is moved for someone using keys; after a touch or
-   a click it stays where it is, since Safari draws its focus ring on whatever a script focuses (the white box round Board,
-   version 22). */
+/* How the last thing was done: by a key, or by a touch or a click. Typing in a box isn't using keys, a phone's Done included; Tab
+   is. Focus is moved for someone using keys; after a touch or a click it stays where it is, since Safari draws its focus ring on
+   whatever a script focuses (the white box round Board, version 22). */
 let keyed = false;
-document.addEventListener("keydown", e => { if (!e.metaKey && !e.ctrlKey && !e.altKey) keyed = true; }, true);
+document.addEventListener("keydown", e => { if (!e.metaKey && !e.ctrlKey && !e.altKey && (e.key === "Tab" || !/^(INPUT|TEXTAREA)$/.test(e.target.tagName))) keyed = true; }, true);
 ["pointerdown", "touchstart", "mousedown"].forEach(t => document.addEventListener(t, () => { keyed = false; }, { capture: true, passive: true }));
 /** Moves focus to el only for someone using keys. */
 function focusForKeys(el) { if (el && keyed) el.focus({ preventScroll: true }); }
@@ -462,7 +462,7 @@ function focusQuietly(el) {
   if (!keyed) { el.classList.add("qf"); el.addEventListener("blur", () => el.classList.remove("qf"), { once: true }); }
   el.focus({ preventScroll: true });
 }
-document.addEventListener("keydown", () => { const a = document.activeElement; if (a && a.classList && a.classList.contains("qf")) a.classList.remove("qf"); }, true);
+document.addEventListener("keydown", () => { const a = document.activeElement; if (keyed && a && a.classList && a.classList.contains("qf")) a.classList.remove("qf"); }, true);
 function troubleHtml() {
   const lines = S.trouble ? [S.trouble] : (S.data && S.data.problems || []).slice(0, 4);
   if (!lines.length) return "";

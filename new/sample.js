@@ -149,7 +149,10 @@ function demoAnswer(fn, arg) {
         Object.assign(eq(13, "Fetu", "Instagram @sample.fetu", "Wedding", long(at(80)), "", "Cancelled", "Cancelled"), { received: at(-20), lostReason: "Price", closedOn: at(-15) }),
         /* version 58: today's website form, a phone number and no venue yet, so booking it must keep the number and say "To be confirmed" */
         Object.assign(eq(14, "Maia and Leo", "Phone 021 555 0172", "Wedding", long(mon(11, 6)), "Venue: Not sure yet", "Open", "", "", "Website form"), { received: at(0) }),
-        Object.assign(eq(15, "Theo", "Phone 021 555 0136", "Engagement party", long(at(88)), "", "Closed"), { received: at(-6), action: "Waiting on their venue", closedUntil: at(40) })
+        Object.assign(eq(15, "Theo", "Phone 021 555 0136", "Engagement party", long(at(88)), "", "Closed"), { received: at(-6), action: "Waiting on their venue", closedUntil: at(40) }),
+        /* a month and no day in December and in January, the year's two ends; Marama has been reached, with no action written since */
+        Object.assign(eq(16, "Marama", "Instagram @sample.marama", "Birthday", MONTHS[11] + " " + dParts(todayIso()).y, "", "Open", "", "", "", "", at(-4)), { received: at(-5) }),
+        Object.assign(eq(17, "Pita", "Instagram @sample.pita", "Engagement party", MONTHS[0] + " " + dParts(mon(11, 1)).y, "", "Open"), { received: at(-2), action: "Picking a day. Ask on Monday" })
       ],
       payments: [
         pay(-45, 5, 240, "Hire"), pay(-40, 2, 240, "Hire"), pay(-36, 1, 250, "Hire"), pay(-30, 4, 240, "Hire"),

@@ -12,7 +12,7 @@
 const ACT_MOST = 140, ACT_SOON = 700, ACT_SAID = 2500;
 const enName = q => withoutBrackets(txt(q.name));
 /** The day of their event: a month with no day is its last day; "" with none. */
-const enEvent = e => e.day || (e.month ? addDays(isoOf(+e.month.slice(0, 4), +e.month.slice(5, 7), 1), -1) : "");
+const enEvent = e => e.day || (e.month ? new Date(Date.UTC(+e.month.slice(0, 4), +e.month.slice(5, 7), 0)).toISOString().slice(0, 10) : "");
 /** " 2027" when the day is 330 days or more away. */
 const yearAway = iso => eqDays(todayIso(), iso) >= 330 ? " " + iso.slice(0, 4) : "";
 /** "Closed until Mon 22 Mar", "Closed, no date", "Opened again today" or "Opened again Mon 22 Mar"; "" for any other. day: how the day is written. */
@@ -25,13 +25,13 @@ const enSwitch = () => eqList !== "enq" ? "" : "<button type=\"button\" class=\"
 /** An open or closed enquiry: three buttons (their page, the label, the action line), or the short card. */
 function enCard(e) {
   const q = e.q, at = "c" + q.row, who = esc(enName(q)), shut = e.kind === "closed" ? " shut" : "", event = enEvent(e), far = event && eqDays(todayIso(), event) > 364 ? " ’" + event.slice(2, 4) : "";
-  const box = "<b>" + (e.day ? dParts(e.day).d : "?") + "</b> <span>" + (e.key ? dParts(e.key).mo + far : "no date") + "</span>";
+  const box = "<b>" + (e.day ? dParts(e.day).d : "?") + "</b> <span" + (e.key && !far ? "" : " class=\"en-7\"") + ">" + (e.key ? dParts(e.key).mo + far : "no date") + "</span>";
   const btn = (cls, tap, more) => "<button type=\"button\" class=\"" + cls + "\" data-do=\"" + tap + "\" data-row=\"" + q.row + "\" data-fid=\"tl-" + q.row + "\" " + more + ">";
   if (!enDetails && enGrown !== q.row) {
     const line = actClean(actText(q)), came = e.asked ? "Came in " + agoWords(Math.max(0, eqDays(e.asked, todayIso()))) : "", none = !line && !shut && "action" in q;
     return "<li class=\"tl-it\">" + btn("tl-card en-c en-s" + shut, "en-grow", "aria-expanded=\"false\"") + "<span class=\"sr\">Show " + who + "’s card. </span><span class=\"tl-box\">" + box + "</span> " +
       "<span class=\"tl-mid\"><span class=\"en-n\"><span class=\"tl-n\">" + esc(e.name) + "</span> <span class=\"en-r\">" + (shut ? e.until ? enWords(e, dayMon) : "Closed" : e.again ? "Open again" : "") + "</span></span> " +
-      "<span class=\"en-l" + (none ? " none" : "") + "\">" + esc(line || [came, none ? "Add an action" : ""].filter(Boolean).join(". ")) + "</span></span></button></li>";
+      "<span class=\"en-l" + (none ? " none" : "") + "\">" + esc(line || [none ? "Add an action" : "", came].filter(Boolean).join(". ")) + "</span></span></button></li>";
   }
   const words = enWords(e);
   return "<li class=\"tl-it\"><div class=\"tl-card en-c" + shut + "\">" + btn("en-top", "tl-open", "aria-haspopup=\"dialog\"") + "<span class=\"sr\">Open " + who + "’s page. </span>" +
@@ -87,7 +87,7 @@ const actHtml = (e, at) => !("action" in e.q) ? "" : "<div class=\"act\" data-ac
 function actIn(q, at) {
   const s = actOf(q), who = esc(enName(q)), pen = etSvg("pen", "act-i", 15), text = esc(actClean(actText(q)));
   return (actAt === at ? "<label class=\"act-e\">" + pen + "<textarea id=\"act-box\" data-fid=\"act-box\" rows=\"1\" maxlength=\"" + ACT_MOST + "\" enterkeyhint=\"done\" autocapitalize=\"sentences\" aria-label=\"Action for " + who + "\" placeholder=\"What did they say? What’s next?\">" + esc(s.text) + "</textarea></label>"
-    : "<button type=\"button\" class=\"act-b" + (text ? "" : " none") + "\" data-do=\"act-open\" data-at=\"" + at + "\" data-fid=\"act-" + at + "\" aria-label=\"" + (text ? "Change the action for " + who + ": " + text : "Add an action for " + who) + "\">" + pen + "<span>" + (text || "Add an action") + "</span></button>") +
+    : "<button type=\"button\" class=\"act-b" + (text ? "" : eqKind(q) === "closed" ? " shut" : " none") + "\" data-do=\"act-open\" data-at=\"" + at + "\" data-fid=\"act-" + at + "\" aria-label=\"" + (text ? "Change the action for " + who + ": " + text : "Add an action for " + who) + "\">" + pen + "<span>" + (text || "Add an action") + "</span></button>") +
     "<p class=\"act-s" + (s.line ? s.line.ok ? " ok" : " not" : "") + "\" role=\"status\">" + actLine(s) + "</p>";
 }
 /** The line drawn again wherever it shows; the box she is typing in is left alone, but for its Saved. */

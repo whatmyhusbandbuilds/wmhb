@@ -39,7 +39,8 @@ function dbTasks() {
   dbEnquiries().sort((a, b) => (a.key || "9") < (b.key || "9") ? -1 : (a.key || "9") > (b.key || "9") ? 1 : a.q.row - b.q.row).forEach(e => {
     const type = txt(e.q.type), when = e.day ? "on " + fmt(e.day) : e.month ? "in " + MONTHS[+e.month.slice(5, 7) - 1] : "";
     const what = type ? type + (when ? " " + when : ", no date yet") : when ? when.charAt(0).toUpperCase() + when.slice(1) : "No date yet";
-    add("enquiry", "q" + e.q.row, (e.again ? "Follow up " : "Reply to ") + e.name, what + ", " + (e.again ? enWords(e).replace("O", "o") : "no action written yet"), "q" + e.q.row);
+    const last = !e.again && isoDay(e.q.lastReached);
+    add("enquiry", "q" + e.q.row, (e.again ? "Follow up " : last ? "Add an action for " : "Reply to ") + e.name, what + ", " + (e.again ? enWords(e).replace("O", "o") : (last ? "last reached out " + fmt(last) + ", " : "") + "no action written yet"), "q" + e.q.row);
   });
   booked.filter(x => x.f.stage === "waiting" && !x.f.free && x.f.total > 0).forEach(x =>
     add("deposit", id(x), "Remind " + x.b.client + " about their deposit", dbDepositWords(x) + (x.f.date ? ", event " + fmt(x.f.date) : ""), "m" + x.b.row));
