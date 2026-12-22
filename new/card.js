@@ -149,13 +149,10 @@ function cardFace(item) {
   if (!item.booking) return enquiryFace(item);
   const b = item.ref, f = moneyOf(b), where = [txt(b.venue), txt(b.suburb)].filter(Boolean).join(", "), times = timesWords(timesOf(b));
   const paid = f.bond === "held" || f.bond === "back", leaf = dueLeaf(item);
-  /* the shield opens the bond on the Money sheet (version 24): the same look, a 44 px place to tap. A bond not paid yet says
-     when it is due just left of it, the date Money's bonds list shows ("Due 12 Dec"), and past it a white "Late 28 Nov"
-     (version 25); the date is part of the same button */
-  const bdue = !paid && f.balanceDue ? f.balanceDue : null, blate = !!bdue && bdue < todayIso(), bp = bdue && dParts(bdue);
-  const btag = bdue ? "<span class=\"fbdue" + (blate ? " late" : "") + "\">" + (blate ? "Late " : "Due ") + bp.d + " " + bp.mo + "</span>" : "";
-  const bsaid = paid ? "Bond paid" : "Bond still to pay" + (bdue ? (blate ? ", it was due " : ", due ") + fmt(bdue) : "");
-  const shield = item.kind === "booked" && f.bond !== "none" ? "<button type=\"button\" class=\"fshb" + (bdue ? " hasdue" : "") + "\" data-act=\"bond\" data-fid=\"fc-bond\" aria-label=\"" + bsaid + ". Open the bond, " + esc(b.client) + "\">" + btag + SHIELD(paid).replace("width=\"15\" height=\"17\"", "width=\"18\" height=\"20\"") + "</button>" : "";
+  /* the shield opens the bond on the Money sheet (version 24): the same look, a 44 px place to tap. Version 69: a bond not in yet
+     is optional, so it has no due day or late tag beside it */
+  const bsaid = paid ? "Bond paid" : "Bond not in yet";
+  const shield = item.kind === "booked" && f.bond !== "none" ? "<button type=\"button\" class=\"fshb\" data-act=\"bond\" data-fid=\"fc-bond\" aria-label=\"" + bsaid + ". Open the bond, " + esc(b.client) + "\">" + SHIELD(paid).replace("width=\"15\" height=\"17\"", "width=\"18\" height=\"20\"") + "</button>" : "";
   const dp = f.date && dParts(f.date);
   const lines = [times || "Time not set yet", [txt(b.type), f.free ? "free event" : txt(b.pkg)].filter(Boolean).join(", "), where || "Venue not set yet"];
   return "<div class=\"fbk s-" + item.kind + (leaf ? " hasleaf" : "") + "\">" +
@@ -184,7 +181,7 @@ function cardFace(item) {
  */
 function checklistLeft(b) {
   const f = moneyOf(b);
-  return f.cancelled || f.past ? null : readyOf({ b, f }).filter(r => !r.done).length;
+  return f.cancelled || f.past ? null : readyOf({ b, f }).filter(r => !r.done && !r.optional).length;
 }
 /** The card's Checklist button. Rows left: the checklist's own red with "3 to do" over a small "Checklist" (white with red
     writing on the red Waiting on deposit card, so it stands out there too); all done, past or cancelled: as before. */

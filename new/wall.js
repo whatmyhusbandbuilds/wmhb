@@ -65,8 +65,7 @@ const daysTo = iso => Math.round((ms(iso) - ms(todayIso())) / DAY);
 const CLOCK = "<svg class=\"yclk\" aria-hidden=\"true\" width=\"12\" height=\"12\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M12 7.5V12l3 2\"/></svg>";
 /**
  * The next money due on a booking, and when: { w, said, tone } or null. tone: "late", "soon" (in NEEDS.due days or fewer) or "".
- *  - booked and paid, bond not paid: "Bond due tomorrow", by the date the card shows beside the shield (moneyOf's balanceDue);
- *    past it, "Bond late, was due Sat 28 Nov" (lateOf knows only the deposit and the final payment);
+ * Version 69: never the bond, which is optional ("Bond not in yet" in the row's words, never due or late).
  *  - deposit in: "Balance $450 due Sat 9 Jan", by the date Money's "Next:" shows;
  *  - waiting on deposit: only close in, when the deposit is due with the rest (version 49: otherwise it has a hold, not a due day).
  * Money lateOf already calls late ("Deposit 2 days late") is left to it, so it is never said twice.
@@ -75,8 +74,7 @@ function dueNext(i) {
   if (!i.booking) return null;
   const f = moneyOf(i.ref); if (f.cancelled || f.past || f.free) return null;
   let what, iso;
-  if (i.kind === "booked") { if (f.bond !== "due" || !f.balanceDue) return null; what = "Bond"; iso = f.balanceDue; }
-  else if (i.kind === "deposit" || i.kind === "waiting") {
+  if (i.kind === "deposit" || i.kind === "waiting") {
     const n = f.next; if (!n || !n.due || lateOf(i.ref)) return null;
     what = n.what === "Balance" ? "Balance " + money(n.amount) : n.what; iso = n.due;
   } else return null;
@@ -104,7 +102,7 @@ function todoNames(i) {
 }
 /** Why a month needs him (the red "!"): money late, a hold that has ended, a follow-up due or an enquiry so close it would be
     due now, a day with more bookings than guestbooks (or an enquiry on a day both are out), a bond to return; and since version
-    52, money due soon, a bond gone late, and things still to do close to the day. In words. */
+    52, money due soon and things still to do close to the day. In words. */
 function needsOf(its) {
   const why = [], add = w => { if (!why.includes(w)) why.push(w); }, own = i => plain(i) + "’s";
   its.forEach(i => {
@@ -137,7 +135,7 @@ function rowParts(i, full) {
     if (due) put(due.w, due.tone, !!due.tone);
     if (due && i.kind === "deposit") status = "Deposit received";           /* the balance's own words say what is left to pay */
     if (hold) put(hold.words, "", hold.ended);
-    if (i.kind === "booked") { if (f.bond === "held" || f.bond === "back") put("Bond paid"); else if (f.bond === "due" && !due) put("Bond still to pay"); }      /* no day to tell yet */
+    if (i.kind === "booked") { if (f.bond === "held" || f.bond === "back") put("Bond paid"); else if (f.bond === "due" && !f.past) put("Bond not in yet"); }      /* version 69: optional, never due */
     if (f.past && !f.cancelled && f.bond === "held") put("Bond to return", "", true);
   } else {
     if (i.due) put("Follow-up due", "", true);

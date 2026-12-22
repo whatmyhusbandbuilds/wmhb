@@ -86,11 +86,13 @@ const FREE_SKIPS = ["deposit", "fee", "bond"];
 function readyOf(x) {
   return Object.keys(TICKS).filter(key => (key !== "battery" || needsBattery(x.b)) && !(x.f.free && FREE_SKIPS.includes(key))).map(key => {
     const t = TICKS[key], hand = key === "bond" || key === "deposit" ? "" : handOf((x.b[t[1]] || {})[t[2]]), auto = autoOf(key, x);
-    const r = { key, label: t[3], auto, hand, done: auto || !!hand };
+    const r = { key, label: t[3], auto, hand, done: auto || !!hand, optional: key === "bond" && x.f.bond === "due" };      /* version 69: a bond not in yet is optional */
     r.answer = answerOf(key, x, r);
     return r;
   });
 }
+/** The rows that count towards "N of M ready": all but an optional one (version 69). */
+const counted = ready => ready.filter(r => !r.optional);
 /** A style's short name: "Style 4: Arch" is "Arch", the wmhb default is "Default". */
 const styleShort = name => /^wmhb default$/i.test(txt(name)) ? "Default" : txt(name).replace(/^Style \d+:\s*/i, "");
 /** The quick answer on the right of a checklist row (version 21). */
@@ -98,7 +100,7 @@ function answerOf(key, x, r) {
   const f = x.f, b = x.b, d = b.designs || {};
   if (key === "deposit") return f.deposit == null ? (r.done ? "In" : "Due") : money(f.deposit) + (r.done ? " in" : " due");
   if (key === "fee") return f.total > 0 && f.received >= f.total ? "Paid" : f.total > 0 ? money(f.owing) + " to go" : "No total yet";
-  if (key === "bond") return f.bond === "none" ? "Not needed" : f.bond === "held" ? "Paid" : f.bond === "back" ? "Given back" : "Not paid";
+  if (key === "bond") return f.bond === "none" ? "Not needed" : f.bond === "held" ? "Paid" : f.bond === "back" ? "Given back" : "Optional, not in yet";
   if (key === "venue") return txt(b.venue) || "Venue?";
   if (key === "start") return timesWords(timesOf(b)) || "Not set";
   if (key === "battery") return "Bring the power station";
@@ -146,13 +148,13 @@ function detailRows(b) {
   }).join("");
 }
 function eventCard(x) {
-  const b = x.b, row = b.row, open = !!S.eopen[row], packOpen = !!S.popen[row], ready = readyOf(x), done = ready.filter(r => r.done).length, packed = packedOf(b);
+  const b = x.b, row = b.row, open = !!S.eopen[row], packOpen = !!S.popen[row], ready = readyOf(x), need = counted(ready), done = need.filter(r => r.done).length, packed = packedOf(b);
   return "<div class=\"ecard wm-card\" data-ecard=\"" + row + "\"><button class=\"ehead\" type=\"button\" data-do=\"ev-open\" data-row=\"" + row + "\" data-fid=\"eh-" + row + "\" aria-expanded=\"" + open + "\">" +
     "<span class=\"top\"><span><span class=\"n\">" + esc(b.client) + "</span><span class=\"s\">" + eventLine(x) + "</span>" + (gbLine(row) ? "<span class=\"s egb\">" + gbLine(row) + "</span>" : "") + "</span><span class=\"in\">" + daysAway(x.f.date) + "</span>" + PLUS + "</span>" +
-    "<span class=\"bars\" role=\"img\" aria-label=\"" + done + " of " + ready.length + " ready\">" + ready.map(r => "<i" + (r.done ? " class=\"on\"" : "") + "></i>").join("") + "</span><span class=\"cnt\">" + done + " of " + ready.length + " ready</span></button>" +
+    "<span class=\"bars\" role=\"img\" aria-label=\"" + done + " of " + need.length + " ready\">" + need.map(r => "<i" + (r.done ? " class=\"on\"" : "") + "></i>").join("") + "</span><span class=\"cnt\">" + done + " of " + need.length + " ready</span></button>" +
     "<div class=\"coll" + (open ? " open" : "") + "\" id=\"ev-" + row + "\"><div><div class=\"ebody\">" +
     "<div class=\"shead\"><h3>The details</h3></div><div class=\"drows\">" + detailRows(b) + "</div>" +
-    "<div class=\"shead\"><h3>Ready?</h3><span class=\"left\">" + leftToSort(ready.length - done) + "</span></div><div class=\"rrows\">" + ready.map(r => readyRow(r, row)).join("") + "</div>" +
+    "<div class=\"shead\"><h3>Ready?</h3><span class=\"left\">" + leftToSort(need.length - done) + "</span></div><div class=\"rrows\">" + ready.map(r => readyRow(r, row)).join("") + "</div>" +
     "<button class=\"phead\" type=\"button\" data-do=\"ev-pack\" data-row=\"" + row + "\" data-fid=\"ep-" + row + "\" aria-expanded=\"" + packOpen + "\"><span><span>Packing list</span><span class=\"pcnt\">" + packed.length + " of " + packingList().length + " packed</span></span><span class=\"plus sm\" aria-hidden=\"true\"><i></i><i class=\"v\"></i></span></button>" +
     "<div class=\"coll" + (packOpen ? " open" : "") + "\" id=\"ep-" + row + "\"><div><div class=\"prows\">" + packingList().map((item, n) =>
       "<button class=\"rrow" + (packed.includes(item) ? " on" : "") + "\" type=\"button\" data-do=\"ev-item\" data-item=\"" + n + "\" data-row=\"" + row + "\" data-fid=\"ei-" + n + "-" + row + "\" aria-pressed=\"" + packed.includes(item) + "\">" + box(packed.includes(item)) + "<span class=\"lab\">" + esc(item) + "</span></button>").join("") + "</div></div></div>" +
@@ -160,7 +162,7 @@ function eventCard(x) {
 }
 /** One checklist row: red until it is ready, then green, swept across from its box, with its answer on the right. A tap opens
     why (or what is missing). where = which list it is in ("et" on Event day, "dt" on the Details sheet), so ids stay apart. */
-const readyLabel = r => r.label + ": " + r.answer + ", " + (r.done ? "ready" : "not yet") + ". Why";
+const readyLabel = r => r.label + ": " + r.answer + (r.optional ? "" : ", " + (r.done ? "ready" : "not yet")) + ". Why";
 function readyRow(r, row, where) {
   return "<button class=\"rrow rbox" + (r.done ? " on" : "") + "\" type=\"button\" data-do=\"ev-why\" data-key=\"" + r.key + "\" data-row=\"" + row + "\" data-fid=\"" + (where || "et") + "-" + r.key + "-" + row + "\" aria-haspopup=\"dialog\" aria-label=\"" + esc(readyLabel(r)) + "\">" +
     "<span class=\"rsweep\" aria-hidden=\"true\"></span>" + box(r.done) + "<span class=\"lab\">" + r.label + "</span><span class=\"ans\">" + esc(r.answer) + "</span></button>";
@@ -174,19 +176,19 @@ function setRow(el, done) {
 }
 function drawEvents() {
   const host = $("#e-cards"); if (!host) return;
-  const list = comingEvents(), key = list.map(x => x.b.row + gbLine(x.b.row) + ":" + readyOf(x).map(r => r.key).join(" ")).join(",") + "|" + packingList().length;      /* a guestbook changing, or a checklist gaining or losing a row (version 54: a battery row, a free event), draws the cards again */
+  const list = comingEvents(), key = list.map(x => x.b.row + gbLine(x.b.row) + ":" + readyOf(x).map(r => r.key + (r.optional ? "?" : "")).join(" ")).join(",") + "|" + packingList().length;      /* a guestbook changing, or a checklist gaining or losing a row (version 54: a battery row, a free event), draws the cards again */
   if (host.dataset.key !== key) {          /* the first time, or the events themselves have changed: draw the cards */
     host.dataset.key = key;
     host.innerHTML = list.map(eventCard).join("") || "<p class=\"empty\">No events coming up.</p>";
     return;
   }
   list.forEach(x => {                        /* otherwise bring each card up to date where it stands */
-    const b = x.b, card = $("[data-ecard=\"" + b.row + "\"]", host), ready = readyOf(x), done = ready.filter(r => r.done).length, packed = packedOf(b);
+    const b = x.b, card = $("[data-ecard=\"" + b.row + "\"]", host), ready = readyOf(x), need = counted(ready), done = need.filter(r => r.done).length, packed = packedOf(b);
     $(".n", card).textContent = b.client; $(".s", card).innerHTML = eventLine(x); $(".in", card).textContent = daysAway(x.f.date);
-    $$(".bars i", card).forEach((bar, n) => bar.classList.toggle("on", ready[n].done));
-    $(".bars", card).setAttribute("aria-label", done + " of " + ready.length + " ready"); $(".cnt", card).textContent = done + " of " + ready.length + " ready";
+    $$(".bars i", card).forEach((bar, n) => bar.classList.toggle("on", need[n].done));
+    $(".bars", card).setAttribute("aria-label", done + " of " + need.length + " ready"); $(".cnt", card).textContent = done + " of " + need.length + " ready";
     $(".drows", card).innerHTML = detailRows(b);
-    $(".left", card).textContent = leftToSort(ready.length - done);
+    $(".left", card).textContent = leftToSort(need.length - done);
     ready.forEach(r => { const el = $(".rrows [data-key=" + r.key + "]", card); setRow(el, r.done); el.setAttribute("aria-label", readyLabel(r)); $(".ans", el).textContent = r.answer; });
     $(".pcnt", card).textContent = packed.length + " of " + packingList().length + " packed";
     $$(".prows .rrow", card).forEach((el, n) => setRow(el, packed.includes(packingList()[n])));
@@ -222,7 +224,7 @@ function whyFacts(key, x, r) {
     if (f.bond === "none") out.push("No bond needed for this package.");
     else if (f.bond === "back") { const p = last("Bond back"); out.push("Bond given back" + (p && p.date ? " on " + day_(p.date) : "") + "."); }
     else if (f.bond === "held") { const p = last("Bond in"); out.push("Bond: " + money(f.bondHeld) + " in" + (p && p.date ? " on " + day_(p.date) : "") + "."); }
-    else out.push("Bond not paid yet" + (f.bondAmount ? " (" + money(f.bondAmount) + ")" : "") + (f.balanceDue ? ". Due " + fmt(f.balanceDue) : "") + ".");
+    else out.push("Optional, not in yet" + (f.bondAmount ? " (" + money(f.bondAmount) + ")" : "") + ". It doesn’t count against ready.");      /* version 69 */
   } else if (key === "design") {
     const n = dsCount(b), lost = dsGoneParts(b).map(k => DS_PART_NAME[k].toLowerCase());
     out.push(n === DS_KEYS.length ? "All " + DS_KEYS.length + " design pictures added." : n ? n + " of the " + DS_KEYS.length + " design pictures added." : "No design pictures added yet.");
@@ -309,10 +311,10 @@ let detailsFor = 0;
 function openDetails(row) {
   const b = eventAt(row); if (!b) { hide(); return; }
   detailsFor = row;
-  const x = { b, f: moneyOf(b) }, ready = readyOf(x), done = ready.filter(r => r.done).length;
+  const x = { b, f: moneyOf(b) }, ready = readyOf(x), need = counted(ready), done = need.filter(r => r.done).length;
   const line = [typeShown(b), x.f.date ? dayOf(x.f.date) : "", timesWords(timesOf(b)), txt(b.invoice)].filter(Boolean).map(part => "<span class=\"nw\">" + esc(part) + "</span>").join(", ");
   show("details", "<h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">" + esc(b.client) + "</h2><p class=\"sub\">" + line + "</p>" +
-    "<div class=\"shead dsh\"><h3>Ready?</h3><span class=\"left\">" + done + " of " + ready.length + " ready</span></div><div class=\"rrows\">" + ready.map(r => readyRow(r, row, "dt")).join("") + "</div>" +
+    "<div class=\"shead dsh\"><h3>Ready?</h3><span class=\"left\">" + done + " of " + need.length + " ready</span></div><div class=\"rrows\">" + ready.map(r => readyRow(r, row, "dt")).join("") + "</div>" +
     "<button class=\"btn big done\" type=\"button\" data-do=\"close\" data-fid=\"dt-done\">Done</button>");
   dlg.setAttribute("aria-label", "Details");
 }

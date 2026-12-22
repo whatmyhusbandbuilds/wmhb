@@ -270,7 +270,7 @@ function bkCard(x) {
     const pd = bkPaid(x); late = pd[1] === "late";
     lines += bkLine(BK_MONEY, pd[0], "mo" + (pd[1] ? " " + pd[1] : ""));
     if (f.past && f.bond === "held") lines += " <span class=\"tl-amb\">Bond to give back, " + money(f.bondHeld) + "</span>";
-    else if (f.bond === "due") lines += bkLine(BK_MONEY, "Bond " + money(f.bondAmount) + " not paid yet", "mo");
+    else if (f.bond === "due" && !f.past) lines += bkLine(BK_MONEY, "Bond not in yet", "mo");      /* version 69: never late, and nothing after the event */
     const i = !f.past && (S.items || []).find(y => y.id === "b" + b.row), left = i && todoNames(i);
     if (left) lines += bkLine(BK_TODO(), "To do: " + left, "td");
   }
@@ -489,8 +489,8 @@ function etCxHtml(q) {
    save (bkSave, client.js): Deposit in and Log payment the amount in the box, the bond tick, Remove once the row has asked.
    Ticked steps aren't buttons: a booking isn't set back. Cancel booking opens the cancel sheet, for an event still to come.
    Version 67: a cancelled booking gets the page too, with its rail off (bkCxHtml below). */
-/** Something still to finish on a booking: a balance owing, a bond held or a bond not paid. */
-const bkLeft = f => f.owing > 0 || f.bond === "held" || f.bond === "due";
+/** Something still to finish on a booking: a balance owing or a bond held. A bond never paid is not (version 69: it is optional). */
+const bkLeft = f => f.owing > 0 || f.bond === "held";
 /** The pill by where the money is: [key, words]. Done once the event has been and nothing is left. */
 function bkPill(f) {
   if (f.past && !bkLeft(f)) return ["done", "Done"];
@@ -500,6 +500,8 @@ function bkPill(f) {
 }
 /** "Booking email sent 19 Dec, yesterday" (day = how its day is written), "Booking email drafted, not sent yet", "Booking email not sent yet". */
 const bkMail = (x, day) => x.sent ? "Booking email sent " + day(x.sent) + ", " + agoWords(Math.max(0, eqDays(x.sent, todayIso()))) : txt(x.b.emailDraft) ? "Booking email drafted, not sent yet" : "Booking email not sent yet";
+/** Version 69: an email not made yet on the booking's page, with the key that opens its sheet. */
+const bkEmailKey = (words, fid, label) => "<div class=\"bk-em\"><p class=\"bk-em-p\">" + words + "</p><button class=\"k k-ivory wide et-book\" type=\"button\" data-do=\"" + fid + "\" data-fid=\"" + fid + "\"" + (held && held.saving ? " disabled" : "") + ">" + label + "</button></div>";
 /** "Priya is booked.", or "Ella and Noah are booked." for two people or a business. */
 const bkWho = b => { const w = bookWho({ name: txt(b.client), type: b.type }); return w === "them" ? withoutBrackets(txt(b.client)) + " are booked." : w + " is booked."; };
 function bkPage(b) {
@@ -513,9 +515,11 @@ function bkPage(b) {
   const key = (cls, fid, words, arrow) => "<button class=\"k " + cls + " wide et-book\" type=\"button\" data-do=\"bk-pay\" data-fid=\"" + fid + "\"" + (busy ? " disabled" : "") + "><span>" + (busy ? "Saving…" : words) + "</span>" + (arrow && !busy ? etSvg("arrow", "et-ar") : "") + "</button>";
   const link = (fid, tap, words) => "<button type=\"button\" class=\"linkbtn\" data-do=\"" + tap + "\" data-fid=\"" + fid + "\">" + words + "</button>";
   const depBody = !total ? "<div class=\"bk-links\">" + link("bk-details", "bk-det", "See Details") + "</div>"
-    : payPart(b) + key("k-gold", "bk-deposit", "Deposit in", true) + "<div class=\"bk-links\">" + (emailBlock(b) ? link("bk-mail", "bk-det", "See the email") : "") +
+    : payPart(b) + key("k-gold", "bk-deposit", "Deposit in", true) + (inv && !sent && !txt(b.emailDraft) && !off ? bkEmailKey("No booking email yet", "bk-email", "Make the booking email") : "") +
+      "<div class=\"bk-links\">" + (sent || txt(b.emailDraft) ? link("bk-mail", "bk-det", "See the email") : "") +
       (heldOf(b) && !hold.open && !hold.said ? link("bk-hold", "hold-open", "Change due day") : "") + "</div>" + (hold.open || hold.said ? holdPart(b) : "");
-  const bookBody = f.free ? "" : (total ? payPart(b) + (f.owing > 0 ? key("k-ivory", "bk-log", "Log payment") : "") : "") + bondPart(b) +
+  const bookBody = f.free ? "" : (bookedOffered(b) && !txt(b.bookedDraft) && !/^\d{4}-\d{2}-\d{2}$/.test(txt(b.bookedSent)) ? bkEmailKey("Locked in email not made yet", "bk-locked", "Make the locked in email") : "") +
+    (total ? payPart(b) + (f.owing > 0 ? key("k-ivory", "bk-log", "Log payment") : "") : "") + bondPart(b, true) +
     "<h3 class=\"sh\" id=\"bk-pays\" tabindex=\"-1\">Payments so far</h3>" + (pays.length ? "<div class=\"hrows\">" + pays.map(p => historyRow(p, true)).join("") + "</div>" : "<p class=\"none\">Nothing logged yet.</p>");
   const lines = [came ? "Came in " + fmt(came) : q ? "Came in" : "Added as a booking", "Said yes",
     !dep ? (off ? "No deposit paid" : total ? dp[0] : "No total yet") : f.free ? "No deposit: a free event" : "Deposit in" + (first ? " " + fmt(first) : ""),
@@ -567,7 +571,12 @@ function bkCxSave(id, part, words, undo) {
   const b = whoOf(id); if (!b) return;
   const arg = Object.assign({ kind: "booking", row: b.row, id: b.id, invoice: b.invoice }, part), c = part.cancel;
   const now = part.restore ? BK_LIVE : c ? { cancelled: "Yes", cancelReason: c.reason, refund: c.refund, refundSent: c.keep.refundSent, cancelledOn: c.keep.cancelledOn } : { refundSent: part.refundSent ? todayIso() : "" };
-  const change = data => { const m = data.bookings.find(x => x.row === b.row); if (m) { Object.assign(m, now); recount(data, m.invoice); } };
+  const change = data => {
+    const m = data.bookings.find(x => x.row === b.row);
+    (part.remove || []).forEach(e => { const r = data.payments.find(y => y.row === e.row); if (r) r.removed = todayIso(); });      /* version 69: Undo of Deposit in */
+    if (m) { if (!part.remove) Object.assign(m, now); recount(data, m.invoice); }
+  };
+  if (part.remove && held && held.id === id && held.pay === held.prefill) held.pay = held.prefill = "";      /* the box fills again with what is due now */
   if (sheetPart !== "steps") { save("saveClient", arg, change).then(res => { if (res && laOpen(id)) { openSheet(id, true, words); focusQuietly($("#dlg-title", dlg)); } }); return; }
   laSay(id, words, undo, "");
   const done = laNow(id, () => save("saveClient", arg, change).then(res => !!res));
@@ -889,7 +898,7 @@ Object.assign(TAPS, {
   },
   "la-undo": () => {
     const s = laSaid; if (!s || !s.undo) return;
-    if (s.id[0] === "b") { bkCxSave(s.id, s.undo, "Put back as it was.", null); return; }      /* version 67: a booking's page */
+    if (s.id[0] === "b") { bkCxSave(s.id, s.undo, s.undo.remove ? bkUndoWords(s.id) : "Put back as it was.", null); return; }      /* version 67: a booking's page (version 69: and Deposit in) */
     const row = +s.id.slice(1), q = enquiryAt(row), u = s.undo; if (!q) return;
     const now = laBefore(q); delete laHow[row];
     laSay(s.id, "Put back as it was.", null, "undo");

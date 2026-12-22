@@ -75,8 +75,8 @@ function demoAnswer(fn, arg) {
     const cost = (days, what, type, amount, inv, more) => Object.assign({ date: at(days), what, type, amount, invoice: inv ? ref("INV", inv) : "", notes: "", removed: "", receipt: "", items: [], product: "" }, more || {});
     demoDb = {
       bookings: [
-        /* version 53, the Dashboard: City Expo's videos went and its clips are cleared, so its Next step is Ask for review; Olivia's
-           videos haven't gone (Send videos) */
+        /* version 53: City Expo's videos went and its clips are cleared, so its Next step is Ask for review; Olivia's videos
+           haven't gone (Send videos) */
         bk(5, 1, "City Expo", at(-25), "Expo / show", "Showgrounds", "Market hire", 250, { videos: { sent: at(-22), clipsOk: "Yes" } }),
         bk(6, 2, "Olivia", at(-10), "Birthday", "Golf Resort", "Celebration hire", 910),
         /* version 41: Charlotte's booking email went and her deposit is in, so You're booked is ready to make; Tane has paid in full and his is a draft */
@@ -336,6 +336,9 @@ function demoAnswer(fn, arg) {
     if (free && Object.keys(f).some(k => ["Custom price", "Highlight reel", "Custom board and screen", "No power point", "Second event", "Host hours", "Extra hours", "Extra days", "Travel fee", "Discount"].includes(k) && String(f[k]).trim())) throw told("A free event has no price or extras.");
     if (free && f["Package"] && !/^free event$/i.test(f["Package"])) throw told("A free event has no package.");
     if (free && !f["Event date"]) throw told("A free event needs its date.");
+    const hold = String(f.holdUntil || "").trim();                 /* version 69: the deposit's due day picked at Book, as addBooking_ */
+    if (hold && (free || !/^\d{4}-\d{2}-\d{2}$/.test(hold))) throw told(free ? "A free event has no deposit to be due." : "Pick the day the deposit is due.");
+    if (hold && /^\d{4}-\d{2}-\d{2}$/.test(f["Event date"] || "") && hold > f["Event date"]) throw told("The deposit can’t be due after the event.");
     fromList("How they found us", f["How they found us"]);
     if (f["Custom price"] && !/^custom$/i.test(f["Package"] || "")) throw told("A custom price is only for the Custom package.");
     const from = q ? enquirySource(q) : { source: "", handle: "" };
@@ -347,6 +350,7 @@ function demoAnswer(fn, arg) {
       priced: true, highlight: f["Highlight reel"] || "", customBoard: f["Custom board and screen"] || "", noPowerPoint: f["No power point"] || "", secondEvent: f["Second event"] || "",
       hostHours: num(f["Host hours"]), extraHours: num(f["Extra hours"]), extraDays: num(f["Extra days"]), travelFee: num(f["Travel fee"]), discount: num(f["Discount"]) });
     if (free) { const made = db.bookings[db.bookings.length - 1]; made.pkg = "Free event"; made.invoice = ""; made.priced = false; invoice = ""; }      /* no invoice number used */
+    if (hold) db.bookings[db.bookings.length - 1].holdUntil = hold;
     if (times["Start time"]) { const tp = times["Start time"].split(":").map(Number); db.bookings[db.bookings.length - 1].eventDay.startTime = (tp[0] % 12 || 12) + ":" + String(tp[1]).padStart(2, "0") + (tp[0] < 12 ? " AM" : " PM"); }      /* as a sheet shows a time */
     if (q) { q.status = "Waiting on deposit"; q.what = "Moved to bookings"; q.bookingId = id; closeLost(q, q.status, {}); }
   } else if (fn === "createBookingDraft") {
@@ -358,7 +362,8 @@ function demoAnswer(fn, arg) {
     db.drafts = db.drafts || [];
     if (b.emailDraft) db.drafts.push({ deleted: b.emailDraft });
     b.emailDraft = "sampledraft" + (100 + db.drafts.length); b.emailThread = "samplethread" + (100 + db.drafts.length);
-    db.drafts.push({ made: b.emailDraft, to: b.email, subject: arg.subject, files: (arg.files || []).map(f => f.name) });
+    if (arg.by === 1 || arg.by === 2) b.emailBy = String(arg.by);      /* version 69: who signed it */
+    db.drafts.push({ made: b.emailDraft, to: b.email, subject: arg.subject, by: arg.by, html: arg.html, plain: arg.plain, files: (arg.files || []).map(f => f.name) });
     more = { draft: b.emailDraft, thread: b.emailThread };
   } else if (fn === "createBookedDraft") {
     /* version 41: the You're booked draft: a reply in the booking email's thread once that went, or a new draft. Never sent */
@@ -370,7 +375,7 @@ function demoAnswer(fn, arg) {
     if (b.bookedDraft) db.drafts.push({ deleted: b.bookedDraft });
     const reply = !!(b.emailThread && b.invoiceSent);
     b.bookedDraft = "samplebooked" + (100 + db.drafts.length); b.bookedSent = "";
-    db.drafts.push({ made: b.bookedDraft, reply, to: b.email, files: (arg.files || []).map(f => f.name) });
+    db.drafts.push({ made: b.bookedDraft, reply, to: b.email, subject: arg.subject, html: arg.html, plain: arg.plain, files: (arg.files || []).map(f => f.name) });
     more = { draft: b.bookedDraft, thread: reply ? b.emailThread : "samplethreadbooked", reply };
   } else if (fn === "addEnquiry") {
     /* as addEnquiry_ in Code.gs (version 28): a new row at the bottom of Enquiries, Received today, Status New */
@@ -584,7 +589,7 @@ function demoAnswer(fn, arg) {
       /* version 39: the Money tab's extras under the names the tracker's read gives them */
       highlightReel: b.highlightReel != null ? b.highlightReel : b.highlight || "", customDesign: b.customDesign != null ? b.customDesign : b.customBoard || "",
       status, total, received, owing, deposit: formulaDeposit(b), cancelledOn: hasHeading("Cancelled on") ? b.cancelledOn || "" : "", nextStep: status === "Waiting on deposit" ? "Get deposit" : status === "Deposit received" ? "Balance due"
-        : status === "Done" ? (!txt((b.videos || {}).sent) ? "Send videos" : /^(none yet)?$/i.test(txt((b.videos || {}).review)) ? "Ask for review" : "") : "",      /* version 53: what the Dashboard's Today reads; version 56: None yet as empty, as the tracker's formula */
+        : status === "Done" ? (!txt((b.videos || {}).sent) ? "Send videos" : /^(none yet)?$/i.test(txt((b.videos || {}).review)) ? "Ask for review" : "") : "",      /* version 53: as the tracker's formula (the review question reads it); version 56: None yet as empty */
       bond: of(db.payments, b.invoice, "Bond back") ? "Returned" : of(db.payments, b.invoice, "Bond in") ? "Held" : "", costs: of(db.expenses, b.invoice)
     });
   });
@@ -615,7 +620,8 @@ function demoAnswer(fn, arg) {
       return Object.assign({ row: 5 + i, client: who(x.invoice) }, x, m ? { receipt: m[1], notes: x.notes.replace(m[0], " ").replace(/\s+/g, " ").trim() } : {}); }),
     reports: { income, expenses: spent, profit: income - spent, expected: bookings.reduce((s, b) => s + b.owing, 0), bondsHeld: held, bank: income - spent + held },
     lists: db.lists, packages: db.packs.map(p => ({ name: p[0], price: p[2] === "" ? null : p[2] })), prices, packing: PACKING, videosFolder: db.videosFolder || "",
-    pay: db.pay || { bank: "Sample Bank", accountName: "Sample Name", accountNumber: "00-0000-0000000-00", signedBy: "Sample Name", phone: "021 555 0100" },
+    pay: db.pay || { bank: "Sample Bank", accountName: "Sample Name", accountNumber: "00-0000-0000000-00", signedBy: "Alex Sample", phone: "021 555 0100",
+      signer2: "Jo Sample", signer2Phone: "021 555 0102" },      /* version 69: the Second signer rows */
     gmail: db.gmail !== false,                       /* version 40: Gmail approved (db.gmail = false shows the sheet before it is) */      /* version 39: made up; the real ones are only ever on the tracker's Settings tab */
     problems: []
   };
