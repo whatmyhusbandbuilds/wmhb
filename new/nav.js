@@ -176,7 +176,7 @@ function findPick(id) {
     S.ym = [p.y, p.m]; S.wst = null; drawCal(); drawList(); drawBar(); scrollTo(0, 0);      /* version 51: the key their month is under, that month picked */
     /* the phone: out of their row in the list, or out of their month's tile when the row is below the toolbar (version 60: the
        list holds the whole month); the laptop: their day */
-    const row = $("#wpanel .yrow[data-item=\"" + it.id + "\"]"), seen = row && row.getBoundingClientRect().bottom <= $("#tbar").getBoundingClientRect().top;
+    const row = $("#wpanel .yrow[data-item=\"" + it.id + "\"]"), seen = row && row.getBoundingClientRect().bottom <= $("#tbar").offsetTop;
     const cell = phone() ? (seen ? row : $("#wtiles .wmt[aria-pressed=true]")) : $$("#grid [data-iso]").find(c => c.dataset.iso === it.date);
     if (cell && item) { openDayCard(cell, item, keyed); return; }
   }
