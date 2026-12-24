@@ -434,6 +434,7 @@ function keen(q) {
   const ct = txt(q.contact), m = /^(phone|instagram)\s+(.+)$/i.exec(ct);      /* everything after "Phone " or "Instagram ", as the sample back end and Code.gs read it */
   const c = m ? { source: /^p/i.test(m[1]) ? "Text or call" : "Instagram", handle: m[2].trim() } : sourceOf({ contact: ct }, true), col = { "Text or call": "Phone", Instagram: "Instagram", Email: "Email" }[c.source];
   if (col && !(col === "Email" && values.Email)) values[col] = c.handle;      /* version 58: the Instagram or phone column on its own, whatever Got in touch by says */
+  if (!values["Phone"] && waOf(q)) values["Phone"] = waOf(q);      /* version 73: the enquiry page's WhatsApp number. Its line stays in Notes */
   if (src.source) values["Got in touch by"] = src.source;          /* not boxes on the form: they go with it, so the source carries over */
   if (src.handle) values["Handle or number"] = src.handle;
   if (src.source === "Website form" && settingsList("How they found us").includes("Website")) values["How they found us"] = "Website";      /* version 55: it came from the website's form */

@@ -295,10 +295,10 @@ function openBond(row) {
   focusQuietly(tick);
 }
 /* ---------- an enquiry's card: Contact, Book them, Details, Not going ahead (each as on the enquiry sheet) ---------- */
-/** Every way to reach an enquiry, as links: [words, address]: from how they got in touch, and from their contact words when
-    those are a number, a handle or an email (a website form enquiry that left a phone number can still be called). */
-const enquiryLinks = q => { const seen = new Set();
-  return contactRows(q, true).concat(contactRows({ contact: q.contact }, true)).reduce((all, r) => all.concat(r[2].filter(l => !seen.has(l[1]) && seen.add(l[1])).map(l => [l[0] + " " + r[1], l[1]])), []); };
+/** Every way to reach an enquiry, as links: [words, address]: the buttons on its page, in their order (version 73), then any app that
+    opens at a handle, from how they got in touch and their contact words. */
+const enquiryLinks = q => { const first = reachLinks(q).map(l => [l[3], l[2]]), seen = new Set(first.map(l => l[1]));
+  return contactRows(q, true).concat(contactRows({ contact: q.contact }, true)).reduce((all, r) => all.concat(r[2].filter(l => l[0] === "Open" && !seen.has(l[1]) && seen.add(l[1])).map(l => [l[0] + " " + r[1], l[1]])), first); };
 function goTo(url) { const a = document.createElement("a"); a.href = url; if (/^https:/.test(url)) { a.target = "_blank"; a.rel = "noopener"; } document.body.appendChild(a); a.click(); a.remove(); }
 /** The buttons give way to a question or a choice (or come back), and the card grows or shrinks to fit, still in the middle. */
 function cardPanel(html, panel) {

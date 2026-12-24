@@ -852,7 +852,12 @@ button.stag::after{content:"";position:absolute;left:-4px;right:-4px;top:-7px;bo
 .dcontact .crows{align-self:stretch}
 .dcontact .crow{min-height:48px;gap:8px}
 .dcontact .crow .cl{display:none}                 /* the card's own "Contact" label says it; the links name the number or address */
-.dcontact .crow .cv{overflow-wrap:normal;word-break:normal}
+/* version 73: a phone has three buttons; where they don't fit beside what the row says, they go under it (Event day, a client's page) */
+.dcontact .crow{flex-wrap:wrap}
+.dcontact .ca{flex-shrink:1;flex-wrap:wrap;justify-content:flex-end}
+.ci-c .r:has(.ci-mini:nth-child(3)){flex-wrap:wrap;gap:6px 10px;padding:4px 0}
+.dcontact .crow .cv,.ci-c .r:has(.ci-mini:nth-child(3)) .v{flex:1 1 auto}
+.dcontact .ca,.ci-c .a{margin-left:auto}
 .dcontact .crow:last-child{border-bottom:0}
 .pknone{margin:14px 0 4px}
 
@@ -1714,8 +1719,9 @@ body.hq-on input,body.hq-on textarea{-webkit-user-select:text;user-select:text} 
 .la-c{font-size:15px;font-weight:700;color:var(--text);overflow-wrap:anywhere}
 .la-acts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}
 .la-acts.n1{grid-template-columns:1fr}
-.la-acts.n2{grid-template-columns:repeat(2,1fr)}
+.la-acts.n2,.la-acts.n4{grid-template-columns:repeat(2,1fr)}
 .la-act{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:64px;border-radius:14px;color:var(--text);font-size:14px;font-weight:800;text-decoration:none}
+@media (max-width:359px){.la-acts{gap:6px}.la-act{font-size:13px}}
 .la-act svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .la-foot:has(#said:empty):has(#err:empty){display:none}
 .la-foot .said:empty{display:none}

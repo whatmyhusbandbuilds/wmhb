@@ -282,22 +282,23 @@ function sourceTag(src, who, inRow) {
   return who ? "<button type=\"button\" class=\"stag" + (src.source ? "" : " none") + "\" data-do=\"src-open\" data-who=\"" + who + "\" data-fid=\"src-" + who + "\" aria-haspopup=\"dialog\" aria-label=\"How they got in touch: " + esc(src.source || "not set") + ". Change it\">" + inner + "</button>"
     : src.source ? "<span class=\"stag\">" + inner + "</span>" : "";
 }
-/* NZ numbers for WhatsApp: 021 555 0101 is +64 21 555 0101 */
+/* NZ numbers for WhatsApp: 021 555 0101 is +64 21 555 0101. 00 at the start means + (version 73) */
 const telOf = n => txt(n).replace(/[^\d+]/g, "");
-const intlOf = n => { const d = telOf(n).replace(/^\+/, ""); return /^0/.test(d) ? "64" + d.slice(1) : d; };
+const intlOf = n => { const d = telOf(n).replace(/^(\+|00)/, ""); return /^0/.test(d) ? "64" + d.slice(1) : d; };
+const waLink = n => "https://wa.me/" + intlOf(n);
 /**
- * Every way to reach a client, as rows: [label, what it says, [[link words, address], ...]]. A phone can be called or texted,
- * an email emailed, and a handle opens its app.
+ * Every way to reach a client, as rows: [label, what it says, [[link words, address], ...]]. A phone can be called, texted or messaged on
+ * WhatsApp (version 73), an email emailed, and a handle opens its app.
  */
 function contactRows(x, enquiry) {
   const src = sourceOf(x, enquiry), rows = [], seen = new Set();
   const add = (label, value, links) => { const key = label + "|" + value.toLowerCase(); if (!value || seen.has(key)) return; seen.add(key); rows.push([label, value, links]); };
-  const phoneOf = v => [["Call", "tel:" + telOf(v)], ["Text", "sms:" + telOf(v)]];
+  const phoneOf = v => [["Call", "tel:" + telOf(v)], ["Text", "sms:" + telOf(v)], ["WhatsApp", waLink(v)]];
   const handle = src.handle, bare = handle.replace(/^@/, "");
   if (src.source === "Instagram" && handle) add("Instagram", "@" + bare, [["Open", "https://instagram.com/" + encodeURIComponent(bare)]]);
   if (src.source === "Messenger" && handle) add("Messenger", handle, [["Open", "https://m.me/" + encodeURIComponent(bare)]]);
   if (src.source === "TikTok" && handle) add("TikTok", "@" + bare, [["Open", "https://www.tiktok.com/@" + encodeURIComponent(bare)]]);
-  if (src.source === "WhatsApp" && handle) add("WhatsApp", handle, [["Open", "https://wa.me/" + intlOf(handle)]]);
+  if (src.source === "WhatsApp" && handle) add("WhatsApp", handle, [["Open", waLink(handle)]]);
   if (src.source === "Text or call" && handle) add("Phone", handle, phoneOf(handle));
   if (src.source === "Email" && /@/.test(handle)) add("Email", handle, [["Email", "mailto:" + handle]]);
   if (!enquiry) {

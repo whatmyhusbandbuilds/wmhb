@@ -152,7 +152,12 @@ function demoAnswer(fn, arg) {
         Object.assign(eq(15, "Theo", "Phone 021 555 0136", "Engagement party", long(at(88)), "", "Closed"), { received: at(-6), action: "Waiting on their venue", closedUntil: at(40) }),
         /* a month and no day in December and in January, the year's two ends; Marama has been reached, with no action written since */
         Object.assign(eq(16, "Marama", "Instagram @sample.marama", "Birthday", MONTHS[11] + " " + dParts(todayIso()).y, "", "Open", "", "", "", "", at(-4)), { received: at(-5) }),
-        Object.assign(eq(17, "Pita", "Instagram @sample.pita", "Engagement party", MONTHS[0] + " " + dParts(mon(11, 1)).y, "", "Open"), { received: at(-2), action: "Picking a day. Ask on Monday" })
+        Object.assign(eq(17, "Pita", "Instagram @sample.pita", "Engagement party", MONTHS[0] + " " + dParts(mon(11, 1)).y, "", "Open"), { received: at(-2), action: "Picking a day. Ask on Monday" }),
+        /* version 73, as the enquiry page sends them: an email with a WhatsApp line, one from overseas, and one with only an email (an
+           apostrophe and digits in it, so it must never read as a phone number) */
+        Object.assign(eq(18, "Isla and Finn", "isla.finn@example.com", "Wedding", long(at(131)), "Venue: Sample Vineyard, Matakana\nWhatsApp: 021 555 0100\nAbout 80 guests", "Open", "", "", "Website form"), { received: at(-1) }),
+        Object.assign(eq(19, "Zara Quinn", "zara.quinn@example.com", "Birthday", long(at(66)), "Venue: Not sure yet\nWhatsApp: +61 412 555 010\nAbout 50 guests", "Open", "", "", "Website form"), { received: at(-3) }),
+        Object.assign(eq(20, "Sam O’Sample", "sam.o'sample19950412@example.com", "Engagement party", long(at(94)), "Venue: Sample Hall", "Open", "", "", "Website form"), { received: at(-4) })
       ],
       payments: [
         pay(-45, 5, 240, "Hire"), pay(-40, 2, 240, "Hire"), pay(-36, 1, 250, "Hire"), pay(-30, 4, 240, "Hire"),
