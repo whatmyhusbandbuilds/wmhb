@@ -328,37 +328,43 @@ function openClosed() {
 }
 
 /* ---------- look A: the enquiry's sheet ---------- */
-/** How to reach them, from the contact and how they got in touch: a phone (Call and Text), an email, an Instagram handle. */
+/** The phone number in some words, "" with none. Never the digits of an email address or a handle (version 73). */
+const phoneIn = v => { const m = /[(+]*\d[\d\s().-]{5,}\d/.exec(txt(v).replace(/[^\s<>(),;/]*@[^\s<>(),;/]*/g, " ")), n = m ? m[0].replace(/\D/g, "").length : 0; return n >= 7 && n <= 15 ? m[0] : ""; };
+/** The number on the enquiry page's "WhatsApp: 021 555 0100" line, any country's, "" without one (version 73). */
+const waOf = q => phoneIn((/^\s*whatsapp:(.*)/im.exec(txt(q.message)) || [])[1]);
+/** How to reach them, from the contact, how they got in touch and the WhatsApp line: a phone, a WhatsApp number (the phone when there is
+    no line), an email, an Instagram handle. shown = what the line under the name says. */
 function reachOf(q) {
   const src = sourceOf(q, true), contact = txt(q.contact), handle = txt(src.handle), both = contact + " " + handle;
-  const digits = v => (v.match(/\d/g) || []).length;
-  const phoneAt = v => { const m = /(\+?\d[\d\s().-]{5,}\d)/.exec(v); return m && digits(m[1]) >= 7 && digits(m[1]) <= 15 ? m[1].trim() : ""; };
-  const phone = (["Text or call", "WhatsApp"].includes(src.source) && phoneAt(handle)) || phoneAt(contact);
-  const email = (/[^\s@<>"',;]+@[^\s@<>"',;]+\.[A-Za-z]{2,}/.exec(both) || [])[0] || "";
+  const phone = (["Text or call", "WhatsApp"].includes(src.source) && phoneIn(handle)) || phoneIn(contact), wa = waOf(q);
+  const email = (/[^\s@<>"',;][^\s@<>",;]*@[^\s@<>"',;]+\.[A-Za-z]{2,}/.exec(both) || [])[0] || "";
   const insta = (src.source === "Instagram" && handle ? handle : /instagram/i.test(contact) ? (/@([A-Za-z0-9._]{1,30})/.exec(contact) || [])[0] || "" : "").replace(/^@/, "");
-  return { phone, email, insta, shown: phone || email || (insta ? "@" + insta : "") || contact };
+  return { phone, wa: wa || phone, email, insta, shown: wa ? [wa, email] : [phone || email || (insta ? "@" + insta : "") || contact] };
 }
 const LA_ICON = {
   call: "<path d=\"M6.6 3.5h2.6l1.4 4-2 1.4a12 12 0 0 0 6.5 6.5l1.4-2 4 1.4v2.6a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z\"/>",
   text: "<path d=\"M5 4.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-4.5 3.5v-3.5H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z\"/>",
   email: "<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><path d=\"M3.5 6.5l8.5 6.5 8.5-6.5\"/>",
-  insta: "<rect x=\"3.5\" y=\"3.5\" width=\"17\" height=\"17\" rx=\"5\"/><circle cx=\"12\" cy=\"12\" r=\"4\"/><circle cx=\"17.2\" cy=\"6.8\" r=\".6\"/>"
+  insta: "<rect x=\"3.5\" y=\"3.5\" width=\"17\" height=\"17\" rx=\"5\"/><circle cx=\"12\" cy=\"12\" r=\"4\"/><circle cx=\"17.2\" cy=\"6.8\" r=\".6\"/>",
+  wa: SOURCE_ICON.WhatsApp
 };
-/** The buttons that reach them: Call and Text with a number, Instagram instead of Text with only a handle, Email with an email. */
+/** The ways to reach them, in order: [key, words, address, what a screen reader says]. A phone: Call, Text, WhatsApp. Only a WhatsApp number:
+    WhatsApp, Call (version 73). Only a handle: Instagram. An email: Email, last. The calendar's card has the same (enquiryLinks). */
+function reachLinks(q) {
+  const r = reachOf(q), n = r.phone || r.wa, call = ["call", "Call", "tel:" + telOf(n), "Call " + n], wa = ["wa", "WhatsApp", waLink(r.wa), "WhatsApp " + r.wa];
+  return (r.phone ? [call, ["text", "Text", "sms:" + telOf(n), "Text " + n], wa] : r.wa ? [wa, call] : r.insta ? [["insta", "Instagram", "https://instagram.com/" + encodeURIComponent(r.insta), "Open @" + r.insta + " on Instagram"]] : [])
+    .concat(r.email ? [["email", "Email", "mailto:" + r.email, "Email " + r.email]] : []);
+}
 function reachButtons(q) {
-  const r = reachOf(q), btns = [];
-  const a = (k, words, href, said) => btns.push("<a class=\"la-act wm-card\" href=\"" + esc(href) + "\"" + (/^https:/.test(href) ? " target=\"_blank\" rel=\"noopener\"" : "") + " data-do=\"la-reach\" data-row=\"" + q.row + "\" data-fid=\"la-" + k + "\" aria-label=\"" + esc(said) + "\">" +
+  const btns = reachLinks(q).map(([k, words, href, said]) => "<a class=\"la-act wm-card\" href=\"" + esc(href) + "\"" + (/^https:/.test(href) ? " target=\"_blank\" rel=\"noopener\"" : "") + " data-do=\"la-reach\" data-row=\"" + q.row + "\" data-fid=\"la-" + k + "\" aria-label=\"" + esc(said) + "\">" +
     "<svg aria-hidden=\"true\" width=\"22\" height=\"22\" viewBox=\"0 0 24 24\">" + LA_ICON[k] + "</svg><span>" + words + "</span></a>");
-  if (r.phone) { a("call", "Call", "tel:" + telOf(r.phone), "Call " + r.phone); a("text", "Text", "sms:" + telOf(r.phone), "Text " + r.phone); }
-  else if (r.insta) a("insta", "Instagram", "https://instagram.com/" + encodeURIComponent(r.insta), "Open @" + r.insta + " on Instagram");
-  if (r.email) a("email", "Email", "mailto:" + r.email, "Email " + r.email);
   return btns.length ? "<div class=\"la-acts n" + btns.length + "\">" + btns.join("") + "</div>" : "<p class=\"none\">No number or email to reach them on yet.</p>";
 }
 /* ---------- version 50: the enquiry's sheet as a timeline (Aadil's pick C) ----------
    Under the top (kicker, status pill, name, the two dates, how they got in touch), its steps on one rail: Open, Waiting on
    deposit, Booked (version 72). Open holds Call and Text and the action line, and the key that books them is under it. Cancel
    enquiry is a red link under everything; tapping it swaps that row for the question, and what was just done (with Undo) takes
-   the row for 10 seconds. Call, Text, Instagram and Email stamp "Last reached out" and leave the status as it is. */
+   the row for 10 seconds. Call, Text, WhatsApp, Instagram and Email stamp "Last reached out" and leave the status as it is. */
 /* laSaid = {id, text, undo, kind}: what was just done (undo: {status, until, lastReached} to put back, or null).
    laAsk = the enquiry row whose "Cancel …?" question is open. laHow = how an enquiry was last reached from this phone today.
    laWhy = the reason picked in that question (version 55): the tracker's Lost reason list, and one is needed to cancel.
@@ -394,7 +400,7 @@ function laDates(e, more) {
 /** The quiet line under a step's title, for where the enquiry is up to. */
 function etLines(q, e) {
   const today = todayIso(), last = isoDay(q.lastReached), how = laHow[q.row] && laHow[q.row].day === today && last === today ? laHow[q.row].how : "";
-  const reached = { call: "Called today", text: "Texted today", email: "Emailed today", insta: "Messaged today" }[how] || (last ? "Reached out " + (last === today ? "today" : fmt(last)) : "");
+  const reached = { call: "Called today", text: "Texted today", wa: "WhatsApped today", email: "Emailed today", insta: "Messaged today" }[how] || (last ? "Reached out " + (last === today ? "today" : fmt(last)) : "");
   const came = e.asked ? "Came in " + fmt(e.asked) + ", " + agoWords(Math.max(0, eqDays(e.asked, today))) : "Came in", inv = e.booking && txt(e.booking.invoice);
   return { open: e.kind === "closed" || e.again ? enWords(e) : reached || came, book: e.kind === "booked" ? "Booked" + (inv ? " as " + inv : "") : "When they say yes" };
 }
@@ -418,7 +424,7 @@ function lookAHtml(q) {
   return "<div class=\"pk-k et-k\">Enquiry " + labHtml(e, "p" + q.row) + "</div>" +
     "<h2 id=\"dlg-title\" tabindex=\"-1\" class=\"tight\">" + esc(q.name) + "</h2>" + (what ? "<p class=\"sub\">" + esc(what) + "</p>" : "") +
     laDates(e, cxLine(lost, "la-d")) +
-    "<div class=\"la-how\">" + sourceTag(src, "q" + q.row) + (r.shown && r.shown !== src.source ? " <span class=\"la-c\">" + esc(r.shown) + "</span>" : "") + "</div>" +
+    "<div class=\"la-how\">" + sourceTag(src, "q" + q.row) + r.shown.filter(v => v && v !== src.source).map(v => " <span class=\"la-c\">" + esc(v) + "</span>").join("") + "</div>" +
     (notes ? cnSwitch(q) + "<div id=\"la-steps\"" + (laSide ? " hidden" : "") + ">" : "") +
     (full ? "<div class=\"warn\">Both guestbooks are out on " + fmt(e.day) + ". Check before booking " + esc(withoutBrackets(q.name)) + ".</div>" : "") +
     "<div class=\"et" + (off ? " off" : "") + "\" id=\"et\" role=\"group\" aria-label=\"Where this enquiry is up to\">" +
@@ -821,12 +827,12 @@ Object.assign(TAPS, {
     if (e.kind === "booked" && e.booking) { openSheet("b" + e.booking.row, false, "", "steps"); return; }        /* a booked one: its booking's page (version 65) */
     openSheet("q" + e.q.row); sheetReturn = openClosed;                                       /* look A; closing it goes back to the list */
   },
-  /* Call, Text, Instagram or Email (the link itself opens the phone, Messages, Instagram or email): today stamped, quietly */
+  /* Call, Text, WhatsApp, Instagram or Email (the link itself opens the phone, Messages, WhatsApp, Instagram or email): today stamped, quietly */
   "la-reach": el => {
     const row = +el.dataset.row, q = enquiryAt(row); if (!q || !["open", "closed"].includes(eqKind(q))) return;
     const how = el.dataset.fid.replace(/^la-/, ""), before = laBefore(q);
     laHow[row] = { how, day: todayIso() };
-    laSay("q" + row, ({ call: "Calling.", text: "Text opened.", insta: "Instagram opened.", email: "Email opened." }[how] || "Opened.") + " Marked as reached out today.", { lastReached: before.lastReached }, "reach");
+    laSay("q" + row, ({ call: "Calling.", text: "Text opened.", wa: "WhatsApp opened.", insta: "Instagram opened.", email: "Email opened." }[how] || "Opened.") + " Marked as reached out today.", { lastReached: before.lastReached }, "reach");
     laReach(row); laFocusSaid();
   },
   /* Set back to Open on a cancelled one (its first step's line, or the link). New is the word an older script or tracker knows it by */
