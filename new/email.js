@@ -185,8 +185,8 @@ const emPiecesHtml = s => s.map(x => Array.isArray(x) ? "<b>" + esc(x[0]).replac
 const emPiecesText = s => s.map(x => Array.isArray(x) ? x[0] : x).join("");
 /**
  * Any client email's body (version 50): the 600 px wrapper; the paragraphs (a bold one for a heading, and a list for a run of list
- * lines), the last of them the sign-off; then the signature Gmail's own makes (Aadil's: the logo on the left by its link, a yellow
- * line down the middle, the signer's name and phone on the right). The same words as plain text, with the signature's plain lines.
+ * lines), the last of them the sign-off; then the signature (the logo by its link, and under it the signer's name, phone and the
+ * rest, each line with its own yellow line: version 74). The same words as plain text, with the signature's plain lines.
  * Version 69: a box left empty is left out, and what was typed in one is plain text. The logo is a link, never a file.
  */
 function emailRender(list, signer) {
@@ -200,16 +200,17 @@ function emailRender(list, signer) {
     html.push("<ul style=\"margin:0 0 14px;padding-left:22px\">" + run.map(x => "<li style=\"margin:0 0 4px\">" + line(x) + "</li>").join("") + "</ul>");
     text.push(run.map(x => "- " + plain(x)).join("\n"));
   }
-  /* version 62: one <div> per line, never <br>: the Gmail phone app keeps a cell of divs together, but splits a cell of <br> lines */
-  const details = [name ? "<div style=\"font-size:16px;line-height:22px;color:#1c1b15;font-weight:bold\">" + esc(name) + "</div>" : "", "<div style=\"color:#1c1b15;font-weight:bold\">What My Husband Builds</div>", "<div style=\"font-size:12px\">Video guestbook hire, Auckland and Hamilton</div>",
-    phone ? "<div><a href=\"tel:" + esc(emTel(phone)) + "\" style=\"color:#1c1b15;text-decoration:none\">" + esc(phone) + "</a></div>" : "", "<div><a style=\"color:#1c1b15;text-decoration:none\" href=\"mailto:team@wmhb.co.nz\">team@wmhb.co.nz</a></div>",
-    "<div><a href=\"https://www.instagram.com/whatmyhusbandbuilds/\" style=\"color:#1c1b15;text-decoration:none;font-weight:bold\">@whatmyhusbandbuilds</a> on Instagram</div>"].filter(Boolean).join("");
-  const signature = "<table style=\"border-collapse:collapse;font-family:Arial,Helvetica,sans-serif;color:#1c1b15\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tbody><tr>" +
-    "<td style=\"padding:0 14px 0 0;vertical-align:middle\"><a href=\"https://wmhb.co.nz\"><img style=\"display:block;width:116px;height:116px;border:0\" src=\"" + EMAIL_WORDS.logo + "\" width=\"116\" height=\"116\" alt=\"What My Husband Builds\"></a></td>" +
-    "<td style=\"border-left:3px solid #f1c22d;padding:0 0 0 14px;vertical-align:middle;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:18px;color:#5c5a50\">" + details + "</td></tr></tbody></table>";
+  /* version 74: no table, and nothing inherited. The Gmail phone app cuts a draft just before "What My Husband Builds" and puts the rest
+     in a box outside ours, so each line carries its own yellow line, font, size and colour, and the cut can't be seen */
+  const line = (css, words) => "<div style=\"border-left:3px solid #f1c22d;padding:0 0 0 14px;font-family:Arial,Helvetica,sans-serif;" + css + "\">" + words + "</div>", ink = "font-size:13px;line-height:18px;color:#1c1b15";
+  const signature = "<div style=\"margin:0 0 10px\"><a href=\"https://wmhb.co.nz\"><img style=\"display:block;width:116px;height:116px;border:0\" src=\"" + EMAIL_WORDS.logo + "\" width=\"116\" height=\"116\" alt=\"What My Husband Builds\"></a></div>" +
+    [name ? line("font-size:16px;line-height:22px;color:#1c1b15;font-weight:bold", esc(name)) : "", line(ink + ";font-weight:bold", "What My Husband Builds"), line("font-size:12px;line-height:18px;color:#5c5a50", "Video guestbook hire, Auckland and Hamilton"),
+      phone ? line(ink, "<a href=\"tel:" + esc(emTel(phone)) + "\" style=\"color:#1c1b15;text-decoration:none\">" + esc(phone) + "</a>") : "", line(ink, "<a style=\"color:#1c1b15;text-decoration:none\" href=\"mailto:team@wmhb.co.nz\">team@wmhb.co.nz</a>"),
+      line("font-size:13px;line-height:18px;color:#5c5a50", "<a href=\"https://www.instagram.com/whatmyhusbandbuilds/\" style=\"color:#1c1b15;text-decoration:none;font-weight:bold\">@whatmyhusbandbuilds</a> on Instagram")].join("");
   const body = "<div style=\"max-width:600px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:21px;color:#1C1B15\">" + html.join("") + signature + "</div>";
   const sign = [name, "What My Husband Builds", "Video guestbook hire, Auckland and Hamilton", phone, "team@wmhb.co.nz", "@whatmyhusbandbuilds on Instagram"].filter(Boolean);
-  return { html: body, plain: text.join("\n\n") + "\n\n" + sign.join("\n") + "\n" };
+  /* version 74: GmailApp breaks an emoji into symbols, so the email has its number code and the plain words go without it */
+  return { html: body.replace(/[\u{10000}-\u{10FFFF}]/gu, c => "&#" + c.codePointAt(0) + ";"), plain: (text.join("\n\n") + "\n\n" + sign.join("\n") + "\n").replace(/ ?[\u{10000}-\u{10FFFF}]/gu, "") };
 }
 
 /* ---------- the locked in email (version 41, renamed in version 69): once the deposit is in, a draft reply in the client's chain ----------
